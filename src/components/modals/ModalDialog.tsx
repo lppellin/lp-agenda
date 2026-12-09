@@ -24,26 +24,30 @@ export function ModalDialog({
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog) return;
 
     if (open) {
       if (!triggerRef.current && document.activeElement instanceof HTMLElement) {
         triggerRef.current = document.activeElement;
       }
-      if (!dialog.open) {
+      if (dialog && !dialog.open) {
         dialog.showModal();
       }
-    } else {
-      if (dialog.open) {
-        dialog.close();
-      }
-      if (triggerRef.current && document.contains(triggerRef.current)) {
-        const el = triggerRef.current;
-        triggerRef.current = null;
-        requestAnimationFrame(() => el.focus());
-      } else {
-        triggerRef.current = null;
-      }
+      return () => {
+        if (dialog?.open) {
+          dialog.close();
+        }
+        if (triggerRef.current && document.contains(triggerRef.current)) {
+          const el = triggerRef.current;
+          triggerRef.current = null;
+          requestAnimationFrame(() => el.focus());
+        } else {
+          triggerRef.current = null;
+        }
+      };
+    }
+
+    if (dialog?.open) {
+      dialog.close();
     }
   }, [open]);
 

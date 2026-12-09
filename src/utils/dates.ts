@@ -27,6 +27,50 @@ export function offsetDateTimeISO(days: number, hour: number, minute = 0): strin
   return `${toDateStr(d)}T${pad(hour)}:${pad(minute)}`;
 }
 
+export function addHoursToTime(timeStr: string, hours = 1): string {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(timeStr.trim());
+  if (!match) return '10:00';
+  const totalMinutes = Math.min(23 * 60 + 59, Number(match[1]) * 60 + Number(match[2]) + hours * 60);
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  return `${pad(h)}:${pad(m)}`;
+}
+
+export interface TimeSuggestionChip {
+  id: string;
+  label: string;
+  title: string;
+  date: string;
+  time: string;
+  endTime: string;
+  iso: string;
+}
+
+export function getTimeSuggestionChips(): TimeSuggestionChip[] {
+  const presets = [
+    { id: 'today-noon', label: 'Hoje 12h', title: 'Hoje ao meio-dia (12:00)', days: 0, hour: 12 },
+    { id: 'today-evening', label: 'Hoje 19h', title: 'Hoje à noite (19:00)', days: 0, hour: 19 },
+    { id: 'tomorrow-morning', label: 'Amanhã 8h', title: 'Amanhã de manhã (08:00)', days: 1, hour: 8 },
+    { id: 'tomorrow-noon', label: 'Amanhã 12h', title: 'Amanhã ao meio-dia (12:00)', days: 1, hour: 12 },
+    { id: 'tomorrow-evening', label: 'Amanhã 19h', title: 'Amanhã à noite (19:00)', days: 1, hour: 19 },
+    { id: 'next-week', label: 'Semana que vem', title: '+7 dias ao meio-dia (12:00)', days: 7, hour: 12 }
+  ];
+
+  return presets.map((p) => {
+    const date = offsetDateStr(p.days);
+    const time = `${pad(p.hour)}:00`;
+    return {
+      id: p.id,
+      label: p.label,
+      title: p.title,
+      date,
+      time,
+      endTime: addHoursToTime(time, 1),
+      iso: `${date}T${time}`
+    };
+  });
+}
+
 export function uid(prefix = 'id'): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }

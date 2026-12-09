@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, CalendarPlus, Check, CheckSquare, Plus, Star } from 'lucide-react';
 import type { CalendarEvent, TaskItem } from '../../../shared/types';
@@ -6,9 +6,40 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { getChecklistStats, isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
 import { stripMarkdown } from '../../utils/markdown';
 
-type TodayEntry =
+type AgendaEntry =
   | { kind: 'event'; time: string; allDay: boolean; raw: CalendarEvent }
   | { kind: 'task'; time: string; allDay: false; raw: TaskItem };
+
+type UpcomingRange = 3 | 7;
+
+const UPCOMING_DAYS_STORAGE_KEY = 'lp_agenda_home_upcoming_days';
+
+function readUpcomingRange(): UpcomingRange {
+  try {
+    return localStorage.getItem(UPCOMING_DAYS_STORAGE_KEY) === '3' ? 3 : 7;
+  } catch {
+    return 7;
+  }
+}
+
+function getEntriesForDate(dateStr: string, events: CalendarEvent[], items: TaskItem[]): AgendaEntry[] {
+  const entries: AgendaEntry[] = [];
+  events
+    .filter((e) => e.date === dateStr)
+    .forEach((e) => entries.push({ kind: 'event', time: e.allDay ? '00:00' : e.startTime || '09:00', allDay: e.allDay, raw: e }));
+  items
+    .filter((i) => i.reminderEnabled && i.reminderAt && i.reminderAt.slice(0, 10) === dateStr)
+    .forEach((i) => entries.push({ kind: 'task', time: i.reminderAt.slice(11, 16) || '09:00', allDay: false, raw: i }));
+
+  entries.sort((a, b) => (a.allDay === b.allDay ? a.time.localeCompare(b.time) : a.allDay ? -1 : 1));
+  return entries;
+}
+
+function formatUpcomingDayLabel(date: Date, offset: number): string {
+  const shortMonth = MONTHS_PT[date.getMonth()].slice(0, 3);
+  const base = `${WEEKDAYS_SHORT[date.getDay()]}, ${date.getDate()} ${shortMonth}`;
+  return offset === 1 ? `Amanhã · ${base}` : base;
+}
 
 export function HomeView() {
   const {
@@ -24,31 +55,54 @@ export function HomeView() {
     toggleItemStarred
   } = useWorkspace();
 
+  const [upcomingDays, setUpcomingDays] = useState<UpcomingRange>(readUpcomingRange);
+
   // Keep right Acompanhamento panel expanded by default when entering Home
   useEffect(() => {
     setRightPanelOpen(true);
   }, [setRightPanelOpen]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(UPCOMING_DAYS_STORAGE_KEY, String(upcomingDays));
+    } catch {
+      // ignore storage errors
+    }
+  }, [upcomingDays]);
+
   const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const day = now.getDate();
   const todayStr = toDateStr(now);
   const hour = now.getHours();
   const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
-  const fullDateLabel = `${WEEKDAYS_SHORT[now.getDay()]}, ${now.getDate()} de ${MONTHS_PT[now.getMonth()]} de ${now.getFullYear()}`;
+  const fullDateLabel = `${WEEKDAYS_SHORT[now.getDay()]}, ${day} de ${MONTHS_PT[month]} de ${year}`;
 
-  const entries: TodayEntry[] = [];
-  events
-    .filter((e) => e.date === todayStr)
-    .forEach((e) => entries.push({ kind: 'event', time: e.allDay ? '00:00' : e.startTime || '09:00', allDay: e.allDay, raw: e }));
-  items
-    .filter((i) => i.reminderEnabled && i.reminderAt && i.reminderAt.slice(0, 10) === todayStr)
-    .forEach((i) => entries.push({ kind: 'task', time: i.reminderAt.slice(11, 16) || '09:00', allDay: false, raw: i }));
-
-  entries.sort((a, b) => (a.allDay === b.allDay ? a.time.localeCompare(b.time) : a.allDay ? -1 : 1));
-
+  const entries = useMemo(() => getEntriesForDate(todayStr, events, items), [todayStr, events, items]);
   const allDayEntries = entries.filter((e) => e.allDay);
   const timedEntries = entries.filter((e) => !e.allDay);
 
-  const renderEntry = (entry: TodayEntry) => {
+  const upcomingGroups = useMemo(() => {
+    const groups: Array<{ dateStr: string; label: string; entries: AgendaEntry[] }> = [];
+    for (let offset = 1; offset <= upcomingDays; offset++) {
+      const d = new Date(year, month, day + offset);
+      const dateStr = toDateStr(d);
+      const dayEntries = getEntriesForDate(dateStr, events, items);
+      if (dayEntries.length > 0) {
+        groups.push({
+          dateStr,
+          label: formatUpcomingDayLabel(d, offset),
+          entries: dayEntries
+        });
+      }
+    }
+    return groups;
+  }, [year, month, day, upcomingDays, events, items]);
+
+  const upcomingTotal = upcomingGroups.reduce((sum, group) => sum + group.entries.length, 0);
+
+  const renderEntry = (entry: AgendaEntry) => {
     if (entry.kind === 'event') {
       const ev = entry.raw;
       const snippet = stripMarkdown(ev.description);
@@ -194,75 +248,140 @@ export function HomeView() {
       </div>
 
       <div className="view-scroll">
-        <div style={{ maxWidth: 740, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <h2 style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>Agenda de hoje</h2>
-              <span className="badge">{entries.length}</span>
-            </div>
-            <Link to="/calendario" style={{ fontSize: 12, fontWeight: 500, color: 'var(--primary-text)' }}>
-              Ver calendário →
-            </Link>
-          </div>
-
-          {allDayEntries.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
-                Dia inteiro
-              </div>
-              <div className="item-list">
-                {allDayEntries.map(renderEntry)}
-              </div>
-            </div>
-          )}
-
-          {timedEntries.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {allDayEntries.length > 0 && (
-                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
-                  Horários
-                </div>
-              )}
-              <div className="item-list">
-                {timedEntries.map(renderEntry)}
-              </div>
-            </div>
-          )}
-
-          {entries.length === 0 && (
+        <div style={{ maxWidth: 740, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 28 }}>
+          <section style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div
               style={{
-                borderRadius: 16,
-                border: '1px dashed var(--border)',
-                padding: 36,
-                textAlign: 'center',
                 display: 'flex',
-                flexDirection: 'column',
                 alignItems: 'center',
-                gap: 10
+                justifyContent: 'space-between'
               }}
             >
-              <div style={{ fontSize: 14, color: 'var(--muted)' }}>
-                Nenhum evento ou lembrete agendado para hoje.
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <h2 style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>Agenda de hoje</h2>
+                <span className="badge">{entries.length}</span>
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
-                  <CalendarPlus size={14} aria-hidden="true" />
-                  <span>Evento</span>
-                </button>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
-                  <Plus size={14} aria-hidden="true" />
-                  <span>Tarefa</span>
-                </button>
+              <Link to="/calendario" style={{ fontSize: 12, fontWeight: 500, color: 'var(--primary-text)' }}>
+                Ver calendário →
+              </Link>
+            </div>
+
+            {allDayEntries.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
+                  Dia inteiro
+                </div>
+                <div className="item-list">
+                  {allDayEntries.map(renderEntry)}
+                </div>
+              </div>
+            )}
+
+            {timedEntries.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {allDayEntries.length > 0 && (
+                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
+                    Horários
+                  </div>
+                )}
+                <div className="item-list">
+                  {timedEntries.map(renderEntry)}
+                </div>
+              </div>
+            )}
+
+            {entries.length === 0 && (
+              <div
+                style={{
+                  borderRadius: 16,
+                  border: '1px dashed var(--border)',
+                  padding: 36,
+                  textAlign: 'center',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 10
+                }}
+              >
+                <div style={{ fontSize: 14, color: 'var(--muted)' }}>
+                  Nenhum evento ou lembrete agendado para hoje.
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
+                    <CalendarPlus size={14} aria-hidden="true" />
+                    <span>Evento</span>
+                  </button>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
+                    <Plus size={14} aria-hidden="true" />
+                    <span>Tarefa</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 20, borderTop: '1px solid var(--border)' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <h2 style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>Próximos dias</h2>
+                <span className="badge">{upcomingTotal}</span>
+              </div>
+              <div className="segmented" role="group" aria-label="Período dos próximos dias">
+                {([3, 7] as const).map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    className={`segmented-btn ${upcomingDays === days ? 'active' : ''}`}
+                    aria-pressed={upcomingDays === days}
+                    onClick={() => setUpcomingDays(days)}
+                  >
+                    {days} dias
+                  </button>
+                ))}
               </div>
             </div>
-          )}
+
+            {upcomingGroups.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                {upcomingGroups.map((group) => (
+                  <div key={group.dateStr} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <h3 style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>
+                        {group.label}
+                      </h3>
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                        {group.entries.length}
+                      </span>
+                    </div>
+                    <div className="item-list">
+                      {group.entries.map(renderEntry)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div
+                style={{
+                  borderRadius: 16,
+                  border: '1px dashed var(--border)',
+                  padding: 24,
+                  textAlign: 'center',
+                  fontSize: 13,
+                  color: 'var(--muted)'
+                }}
+              >
+                Nenhum evento ou lembrete nos próximos {upcomingDays} dias.
+              </div>
+            )}
+          </section>
         </div>
       </div>
     </div>

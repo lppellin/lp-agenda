@@ -64,6 +64,7 @@ interface WorkspaceContextValue {
   saveEvent: (ev: CalendarEvent, isNew: boolean) => Promise<void>;
   importEvents: (events: CalendarEvent[]) => Promise<void>;
   deleteEvent: (id: string) => Promise<void>;
+  clearAllItemsAndEvents: () => Promise<void>;
   createList: (name: string, color: string) => Promise<TaskList>;
   deleteList: (id: string) => Promise<void>;
   createColumn: (name: string, color: string) => Promise<KanbanColumn>;
@@ -404,6 +405,30 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [snapshot.events, notify]
   );
 
+  const clearAllItemsAndEvents = useCallback(async () => {
+    const itemsCount = snapshot.items.length;
+    const eventsCount = snapshot.events.length;
+    if (itemsCount === 0 && eventsCount === 0) return;
+
+    setSnapshot((prev) => ({ ...prev, items: [], events: [] }));
+    setEditingItemId(null);
+    setNewItemDefaults(null);
+    setEditingEventId(null);
+    setNewEventDate(null);
+    firedRemindersRef.current.clear();
+
+    try {
+      await api.clearAllItemsAndEvents();
+    } catch {
+      notify('Limpo localmente', 'Sem conexão com a API Cloudflare no momento');
+    }
+
+    const parts: string[] = [];
+    if (itemsCount > 0) parts.push(`${itemsCount} ${itemsCount === 1 ? 'tarefa' : 'tarefas'}`);
+    if (eventsCount > 0) parts.push(`${eventsCount} ${eventsCount === 1 ? 'evento' : 'eventos'}`);
+    notify('Agenda limpa', `${parts.join(' e ')} removidos.`, 'success');
+  }, [snapshot.items.length, snapshot.events.length, notify]);
+
   const createList = useCallback(
     async (name: string, color: string): Promise<TaskList> => {
       const list: TaskList = { id: uid('list'), name, color, position: snapshot.lists.length };
@@ -552,6 +577,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       saveEvent,
       importEvents,
       deleteEvent,
+      clearAllItemsAndEvents,
       createList,
       deleteList,
       createColumn,
@@ -566,6 +592,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, newEventDate, openEventModal, openNewEventModal, closeEventModal,
       saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, saveEvent, importEvents, deleteEvent,
+      clearAllItemsAndEvents,
       createList, deleteList, createColumn, updateColumn, deleteColumn, toasts, notify, dismissToast
     ]
   );

@@ -13,14 +13,18 @@ import {
   Search,
   Smartphone,
   Sun,
-  Upload
+  Trash2,
+  Upload,
+  X
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { isOverdue } from '../../utils/dates';
+import { ModalDialog } from '../modals/ModalDialog';
 
 export function TopSearchBar() {
   const {
     items,
+    events,
     backendMode,
     theme,
     toggleTheme,
@@ -33,15 +37,19 @@ export function TopSearchBar() {
     setImportModalOpen,
     openNewItemModal,
     openNewEventModal,
+    clearAllItemsAndEvents,
     notify
   } = useWorkspace();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [clearModalOpen, setClearModalOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   const overdueCount = items.filter((i) => isOverdue(i)).length;
+  const totalDataCount = items.length + events.length;
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -194,6 +202,35 @@ export function TopSearchBar() {
                 {theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
               </span>
             </button>
+
+            <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
+
+            <button
+              type="button"
+              role="menuitem"
+              className="dropdown-item"
+              disabled={totalDataCount === 0}
+              style={{
+                opacity: totalDataCount === 0 ? 0.5 : 1,
+                cursor: totalDataCount === 0 ? 'not-allowed' : 'pointer'
+              }}
+              onClick={() => {
+                setUserMenuOpen(false);
+                setClearModalOpen(true);
+              }}
+            >
+              <Trash2 size={15} color="var(--error-text)" aria-hidden="true" />
+              <div>
+                <div style={{ fontWeight: 500, fontSize: 13, color: 'var(--error-text)' }}>
+                  Apagar eventos e tarefas
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                  {totalDataCount === 0
+                    ? 'Nenhum item para apagar'
+                    : `${items.length} ${items.length === 1 ? 'tarefa' : 'tarefas'} · ${events.length} ${events.length === 1 ? 'evento' : 'eventos'}`}
+                </div>
+              </div>
+            </button>
           </div>
         )}
       </div>
@@ -294,6 +331,76 @@ export function TopSearchBar() {
           <PanelRight size={16} aria-hidden="true" />
         </button>
       </div>
+
+      <ModalDialog
+        open={clearModalOpen}
+        onClose={() => {
+          if (!clearing) setClearModalOpen(false);
+        }}
+        ariaLabelledBy="clear-all-modal-title"
+        boxClassName="modal-box sm"
+      >
+        <div className="modal-header">
+          <span id="clear-all-modal-title" style={{ fontWeight: 600, fontSize: 14, color: 'var(--error-text)' }}>
+            Apagar todos os eventos e tarefas
+          </span>
+          <button
+            type="button"
+            className="btn btn-icon btn-sm"
+            style={{ border: 0 }}
+            aria-label="Fechar modal"
+            disabled={clearing}
+            onClick={() => setClearModalOpen(false)}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
+            Tem certeza que deseja apagar permanentemente{' '}
+            <strong>
+              {items.length} {items.length === 1 ? 'tarefa/projeto' : 'tarefas e projetos'}
+            </strong>{' '}
+            e{' '}
+            <strong>
+              {events.length} {events.length === 1 ? 'evento' : 'eventos'}
+            </strong>
+            ?
+          </p>
+          <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
+            Esta ação não pode ser desfeita. Suas listas personalizadas e colunas do Kanban serão mantidas.
+          </p>
+        </div>
+
+        <div className="modal-footer" style={{ justifyContent: 'flex-end', gap: 8 }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={clearing}
+            onClick={() => setClearModalOpen(false)}
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            disabled={clearing}
+            onClick={async () => {
+              setClearing(true);
+              try {
+                await clearAllItemsAndEvents();
+                setClearModalOpen(false);
+              } finally {
+                setClearing(false);
+              }
+            }}
+          >
+            <Trash2 size={14} aria-hidden="true" />
+            <span>{clearing ? 'Apagando…' : 'Apagar tudo'}</span>
+          </button>
+        </div>
+      </ModalDialog>
     </header>
   );
 }

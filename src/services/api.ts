@@ -190,6 +190,12 @@ export const api = {
     }
   },
 
+  async clearAllItemsAndEvents(): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest('/api/clear', { method: 'DELETE' });
+    }
+  },
+
   async createList(list: TaskList): Promise<void> {
     if (backendMode === 'd1') {
       await apiRequest('/api/lists', { method: 'POST', body: JSON.stringify(list) });

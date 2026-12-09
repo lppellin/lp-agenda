@@ -354,6 +354,24 @@ app.delete('/api/events/:id', async (c) => {
   return c.json({ deleted: true });
 });
 
+// --- CLEAR ALL ITEMS & EVENTS ---
+app.delete('/api/clear', async (c) => {
+  const db = c.env.DB;
+  await db.batch([
+    db.prepare('DELETE FROM checklist_items'),
+    db.prepare('DELETE FROM checklists'),
+    db.prepare('DELETE FROM comments'),
+    db.prepare('DELETE FROM items'),
+    db.prepare('DELETE FROM calendar_events')
+  ]);
+  try {
+    await db.prepare("DELETE FROM search_index WHERE entity_type IN ('item', 'event')").run();
+  } catch {
+    // FTS5 table might not exist yet if migration 0002 hasn't been applied
+  }
+  return c.json({ deleted: true });
+});
+
 // --- CUSTOM TASK LISTS ---
 app.post('/api/lists', async (c) => {
   const list = await c.req.json<TaskList>();

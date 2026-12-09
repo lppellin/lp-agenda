@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
+import { Bell, Check, CheckSquare, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import type { CalendarEvent, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { ModalDialog } from '../../components/modals/ModalDialog';
 import { getChecklistStats, isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
 import { stripMarkdown } from '../../utils/markdown';
 
@@ -84,44 +85,39 @@ export function CalendarView() {
     }
 
     return (
-      <>
+      <div className="cal-month-wrap">
         <div className="cal-weekdays">
           {WEEKDAYS_SHORT.map((w) => (
             <div key={w} className="cal-weekday">{w}</div>
           ))}
         </div>
-        <div style={{ flex: 1, overflowY: 'auto' }}>
-          <div className="cal-month-grid">
-            {cells.map((d) => {
-              const dateStr = toDateStr(d);
-              const inMonth = d.getMonth() === month;
-              const isToday = dateStr === todayStr;
-              const entries = getEntriesForDate(dateStr);
+        <div className="cal-month-grid">
+          {cells.map((d) => {
+            const dateStr = toDateStr(d);
+            const inMonth = d.getMonth() === month;
+            const isToday = dateStr === todayStr;
+            const entries = getEntriesForDate(dateStr);
+            const dayLabel = `${d.getDate()} de ${MONTHS_PT[d.getMonth()]} de ${d.getFullYear()}`;
 
-              return (
-                <div
-                  key={dateStr}
-                  className={`cal-day-cell ${inMonth ? '' : 'outside'}`}
-                  onClick={() => setQuickDate(dateStr)}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span
-                      style={{
-                        width: 24,
-                        height: 24,
-                        borderRadius: 999,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: 12,
-                        fontWeight: isToday ? 700 : 500,
-                        background: isToday ? 'var(--primary)' : 'transparent',
-                        color: isToday ? 'var(--primary-fg)' : 'var(--fg)'
-                      }}
-                    >
-                      {d.getDate()}
-                    </span>
-                  </div>
+            return (
+              <div
+                key={dateStr}
+                className={`cal-day-cell ${inMonth ? '' : 'outside'}`}
+                onClick={() => setQuickDate(dateStr)}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className={`cal-day-trigger ${isToday ? 'today' : ''}`}
+                    aria-label={`Criar evento ou tarefa em ${dayLabel}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setQuickDate(dateStr);
+                    }}
+                  >
+                    {d.getDate()}
+                  </button>
+                </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 3, overflow: 'hidden' }}>
                     {entries.slice(0, 4).map((entry) => {
@@ -178,10 +174,12 @@ export function CalendarView() {
                           <button
                             type="button"
                             className={`check-circle ${overdue ? 'overdue' : ''} ${task.completed ? 'done' : ''}`}
-                            style={{ width: 13, height: 13 }}
+                            style={{ width: 14, height: 14 }}
+                            aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+                            aria-pressed={task.completed}
                             onClick={() => toggleItemCompleted(task.id)}
                           >
-                            {task.completed && <Check size={9} strokeWidth={3} />}
+                            {task.completed && <Check size={9} strokeWidth={3} aria-hidden="true" />}
                           </button>
                           <Link
                             to={`/calendario?item=${encodeURIComponent(task.id)}`}
@@ -201,7 +199,7 @@ export function CalendarView() {
                               whiteSpace: 'nowrap',
                               textDecoration: task.completed ? 'line-through' : 'none',
                               opacity: task.completed ? 0.6 : 1,
-                              color: overdue ? 'var(--error)' : 'var(--fg)'
+                              color: overdue ? 'var(--error-text)' : 'var(--fg)'
                             }}
                           >
                             <span className="mono" style={{ opacity: 0.75 }}>{entry.time}</span>
@@ -218,8 +216,7 @@ export function CalendarView() {
               );
             })}
           </div>
-        </div>
-      </>
+      </div>
     );
   };
 
@@ -277,11 +274,12 @@ export function CalendarView() {
                     <button
                       type="button"
                       className="btn btn-icon btn-sm"
-                      style={{ width: 24, height: 24, border: 0 }}
+                      style={{ width: 26, minHeight: 26, border: 0 }}
                       onClick={() => setQuickDate(day.str)}
+                      aria-label={`Adicionar em ${day.date.getDate()}/${day.date.getMonth() + 1}`}
                       title={`Adicionar em ${day.date.getDate()}/${day.date.getMonth() + 1}`}
                     >
-                      <Plus size={14} />
+                      <Plus size={14} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -347,8 +345,8 @@ export function CalendarView() {
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-                            <span className="mono" style={{ fontSize: 11, color: overdue ? 'var(--error)' : 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                              <Bell size={11} /> {entry.time}
+                            <span className="mono" style={{ fontSize: 11, color: overdue ? 'var(--error-text)' : 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                              <Bell size={11} aria-hidden="true" /> {entry.time}
                             </span>
                             {task.isProject && <span className="badge badge-primary" style={{ fontSize: 10, padding: '1px 6px' }}>Proj</span>}
                           </div>
@@ -357,9 +355,11 @@ export function CalendarView() {
                               type="button"
                               className={`check-circle ${overdue ? 'overdue' : ''} ${task.completed ? 'done' : ''}`}
                               style={{ width: 15, height: 15, marginTop: 1 }}
+                              aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+                              aria-pressed={task.completed}
                               onClick={() => toggleItemCompleted(task.id)}
                             >
-                              {task.completed && <Check size={10} strokeWidth={3} />}
+                              {task.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
                             </button>
                             <Link
                               to={`/calendario?item=${encodeURIComponent(task.id)}`}
@@ -378,7 +378,7 @@ export function CalendarView() {
                                 wordBreak: 'break-word',
                                 textDecoration: task.completed ? 'line-through' : 'none',
                                 opacity: task.completed ? 0.6 : 1,
-                                color: overdue ? 'var(--error)' : 'var(--fg)'
+                                color: overdue ? 'var(--error-text)' : 'var(--fg)'
                               }}
                             >
                               {task.title}
@@ -440,15 +440,17 @@ export function CalendarView() {
       const stats = getChecklistStats(task);
       return (
         <div key={`it_${task.id}`} className={`item-card ${overdue ? 'overdue' : ''}`} style={{ padding: '12px 14px' }}>
-          <div className="mono" style={{ width: 64, flexShrink: 0, fontSize: 12, color: overdue ? 'var(--error)' : 'var(--fg)', display: 'flex', alignItems: 'center', gap: 4 }}>
-            <Bell size={12} /> {entry.time}
+          <div className="mono" style={{ width: 64, flexShrink: 0, fontSize: 12, color: overdue ? 'var(--error-text)' : 'var(--fg)', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <Bell size={12} aria-hidden="true" /> {entry.time}
           </div>
           <button
             type="button"
             className={`check-circle ${overdue ? 'overdue' : ''} ${task.completed ? 'done' : ''}`}
+            aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+            aria-pressed={task.completed}
             onClick={() => toggleItemCompleted(task.id)}
           >
-            {task.completed && <Check size={11} strokeWidth={3} />}
+            {task.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
           </button>
           <Link
             to={`/calendario?item=${encodeURIComponent(task.id)}`}
@@ -461,7 +463,7 @@ export function CalendarView() {
             style={{ flex: 1, minWidth: 0 }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 14, fontWeight: 500, textDecoration: task.completed ? 'line-through' : 'none', opacity: task.completed ? 0.6 : 1, color: overdue ? 'var(--error)' : 'var(--fg)' }}>
+              <span style={{ fontSize: 14, fontWeight: 500, textDecoration: task.completed ? 'line-through' : 'none', opacity: task.completed ? 0.6 : 1, color: overdue ? 'var(--error-text)' : 'var(--fg)' }}>
                 {task.title}
               </span>
               {task.isProject && <span className="badge badge-primary">Projeto</span>}
@@ -470,7 +472,11 @@ export function CalendarView() {
                   <span className="dot" style={{ background: list.color }} /> {list.name}
                 </span>
               )}
-              {task.isProject && stats.total > 0 && <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>☑ {stats.done}/{stats.total}</span>}
+              {task.isProject && stats.total > 0 && (
+                <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                  <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}
+                </span>
+              )}
             </div>
           </Link>
         </div>
@@ -524,13 +530,14 @@ export function CalendarView() {
           )}
 
           {entries.length === 0 && (
-            <div
+            <button
+              type="button"
               onClick={() => setQuickDate(dayStr)}
-              style={{ borderRadius: 16, border: '1px dashed var(--border)', padding: 36, textAlign: 'center', cursor: 'pointer' }}
+              style={{ width: '100%', borderRadius: 16, border: '1px dashed var(--border-control)', background: 'transparent', padding: 36, textAlign: 'center', cursor: 'pointer' }}
             >
               <div style={{ fontSize: 14, color: 'var(--muted)' }}>Nenhum evento ou lembrete neste dia</div>
-              <div style={{ fontSize: 12, color: 'var(--primary)', marginTop: 6, fontWeight: 500 }}>Clique para agendar</div>
-            </div>
+              <div style={{ fontSize: 12, color: 'var(--primary-text)', marginTop: 6, fontWeight: 500 }}>Agendar evento ou lembrete</div>
+            </button>
           )}
         </div>
       </div>
@@ -542,33 +549,45 @@ export function CalendarView() {
       <div className="view-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button type="button" className="btn btn-sm" onClick={() => navigatePeriod('today')}>Hoje</button>
-          <div style={{ display: 'inline-flex', borderRadius: 8, border: '1px solid var(--border)', overflow: 'hidden' }}>
-            <button type="button" className="btn btn-icon btn-sm" style={{ border: 0, borderRadius: 0 }} onClick={() => navigatePeriod('prev')}>
-              <ChevronLeft size={16} />
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon btn-sm"
+              aria-label="Período anterior"
+              onClick={() => navigatePeriod('prev')}
+            >
+              <ChevronLeft size={16} aria-hidden="true" />
             </button>
-            <button type="button" className="btn btn-icon btn-sm" style={{ border: 0, borderLeft: '1px solid var(--border)', borderRadius: 0 }} onClick={() => navigatePeriod('next')}>
-              <ChevronRight size={16} />
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon btn-sm"
+              aria-label="Próximo período"
+              onClick={() => navigatePeriod('next')}
+            >
+              <ChevronRight size={16} aria-hidden="true" />
             </button>
           </div>
-          <h1 style={{ margin: 0, fontSize: 15, fontWeight: 600, marginLeft: 4 }}>{periodTitle}</h1>
+          <h1 className="view-title" style={{ marginLeft: 4 }}>{periodTitle}</h1>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <div className="hide-mobile" style={{ display: 'flex', gap: 4 }}>
             <button
               type="button"
-              className="btn btn-sm"
-              style={{ borderColor: showEvents ? 'var(--primary)' : 'var(--border)', background: showEvents ? 'var(--accent)' : 'transparent' }}
+              className={`smart-tab ${showEvents ? 'active' : ''}`}
+              style={{ border: 0, cursor: 'pointer', background: showEvents ? 'var(--active-bg)' : 'transparent' }}
               onClick={() => setShowEvents((v) => !v)}
             >
+              <span className="dot" aria-hidden="true" style={{ background: 'var(--primary-text)' }} />
               Eventos
             </button>
             <button
               type="button"
-              className="btn btn-sm"
-              style={{ borderColor: showReminders ? 'var(--primary)' : 'var(--border)', background: showReminders ? 'var(--accent)' : 'transparent' }}
+              className={`smart-tab ${showReminders ? 'active' : ''}`}
+              style={{ border: 0, cursor: 'pointer', background: showReminders ? 'var(--active-bg)' : 'transparent' }}
               onClick={() => setShowReminders((v) => !v)}
             >
+              <span className="dot" aria-hidden="true" style={{ background: 'var(--warning)' }} />
               Lembretes
             </button>
           </div>
@@ -581,8 +600,13 @@ export function CalendarView() {
             ))}
           </div>
 
-          <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(toDateStr(cursor))}>
-            <Plus size={14} /> <span className="hide-mobile">Evento</span>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            aria-label="Criar novo evento"
+            onClick={() => openNewEventModal(toDateStr(cursor))}
+          >
+            <Plus size={14} aria-hidden="true" /> <span className="hide-mobile">Evento</span>
           </button>
         </div>
       </div>
@@ -591,14 +615,28 @@ export function CalendarView() {
         {view === 'month' ? renderMonth() : view === 'week' ? renderWeek() : renderDay()}
       </div>
 
-      {/* Day quick create popover */}
-      {quickDate && (
-        <div className="modal-backdrop" onClick={() => setQuickDate(null)}>
-          <div className="modal-box sm" style={{ maxWidth: 340 }} onClick={(e) => e.stopPropagation()}>
+      {/* Day quick create modal */}
+      <ModalDialog
+        open={quickDate !== null}
+        onClose={() => setQuickDate(null)}
+        ariaLabelledBy="cal-quick-create-title"
+        boxClassName="modal-box sm"
+        boxStyle={{ maxWidth: 340 }}
+      >
+        {quickDate && (
+          <>
             <div className="modal-header">
-              <span style={{ fontWeight: 600, fontSize: 14 }}>Criar em {quickDate.split('-').reverse().join('/')}</span>
-              <button type="button" className="btn btn-icon btn-sm" style={{ border: 0 }} onClick={() => setQuickDate(null)}>
-                <X size={16} />
+              <span id="cal-quick-create-title" style={{ fontWeight: 600, fontSize: 14 }}>
+                Criar em {quickDate.split('-').reverse().join('/')}
+              </span>
+              <button
+                type="button"
+                className="btn btn-icon btn-sm"
+                style={{ border: 0 }}
+                aria-label="Fechar modal"
+                onClick={() => setQuickDate(null)}
+              >
+                <X size={16} aria-hidden="true" />
               </button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -642,9 +680,9 @@ export function CalendarView() {
                 <span style={{ fontSize: 12, color: 'var(--muted)' }}>Checklists, comentários e Kanban</span>
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </ModalDialog>
     </div>
   );
 }

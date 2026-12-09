@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Bell, Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
@@ -57,9 +58,11 @@ function PanelBody({ onClose }: { onClose: () => void }) {
           className={`check-circle ${overdue ? 'overdue' : ''} ${item.completed ? 'done' : ''}`}
           style={{ marginTop: 2 }}
           onClick={() => toggleItemCompleted(item.id)}
-          title="Concluir"
+          aria-label={item.completed ? `Reabrir ${item.title}` : `Concluir ${item.title}`}
+          aria-pressed={item.completed}
+          title={item.completed ? 'Reabrir' : 'Concluir'}
         >
-          {item.completed && <Check size={11} strokeWidth={3} />}
+          {item.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
         </button>
 
         <Link
@@ -78,12 +81,12 @@ function PanelBody({ onClose }: { onClose: () => void }) {
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 }}>
             {item.isProject && <span className="badge badge-primary">Projeto</span>}
             {overdue ? (
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--error)' }}>
+              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--error-text)' }}>
                 {formatRelativeOverdue(item.reminderAt)}
               </span>
             ) : item.reminderEnabled && item.reminderAt ? (
               <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                <Bell size={11} />
+                <Bell size={11} aria-hidden="true" />
                 {formatReminderShort(item.reminderAt)}
               </span>
             ) : null}
@@ -115,7 +118,7 @@ function PanelBody({ onClose }: { onClose: () => void }) {
     <>
       <div
         style={{
-          height: 48,
+          height: 46,
           padding: '0 14px',
           borderBottom: '1px solid var(--border)',
           display: 'flex',
@@ -124,14 +127,14 @@ function PanelBody({ onClose }: { onClose: () => void }) {
           flexShrink: 0
         }}
       >
-        <span style={{ fontWeight: 600, fontSize: 14 }}>Acompanhamento</span>
-        <button type="button" className="btn btn-sm" style={{ border: 0, height: 28, padding: '0 6px', color: 'var(--muted)' }} onClick={onClose}>
+        <span style={{ fontWeight: 600, fontSize: 13 }}>Acompanhamento</span>
+        <button type="button" className="btn btn-ghost btn-sm" style={{ minHeight: 28, padding: '0 6px' }} onClick={onClose}>
           <span>Ocultar</span>
-          <ChevronRight size={15} />
+          <ChevronRight size={14} aria-hidden="true" />
         </button>
       </div>
 
-      <div style={{ flex: 1, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="right-panel-scroll">
         <section>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
             <h2
@@ -141,13 +144,13 @@ function PanelBody({ onClose }: { onClose: () => void }) {
                 fontWeight: 700,
                 textTransform: 'uppercase',
                 letterSpacing: '0.06em',
-                color: 'var(--error)',
+                color: 'var(--error-text)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6
               }}
             >
-              <span className="dot" style={{ background: 'var(--error)' }} />
+              <span className="dot" aria-hidden="true" style={{ background: 'var(--error-text)' }} />
               Atrasadas
             </h2>
             <span className={`badge ${overdueItems.length ? 'badge-error' : ''}`}>{overdueItems.length}</span>
@@ -198,11 +201,11 @@ function PanelBody({ onClose }: { onClose: () => void }) {
       <div style={{ padding: 10, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
         <button
           type="button"
-          className="btn btn-sm"
+          className="btn btn-ghost btn-sm"
           style={{ width: '100%' }}
           onClick={() => openNewItemModal()}
         >
-          <Plus size={14} />
+          <Plus size={14} aria-hidden="true" />
           <span>Nova tarefa / projeto</span>
         </button>
       </div>
@@ -213,6 +216,15 @@ function PanelBody({ onClose }: { onClose: () => void }) {
 export function RightFocusPanel() {
   const { items, rightPanelOpen, setRightPanelOpen, mobileDrawerOpen, setMobileDrawerOpen } = useWorkspace();
   const overdueCount = items.filter((i) => isOverdue(i)).length;
+
+  useEffect(() => {
+    if (!mobileDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileDrawerOpen, setMobileDrawerOpen]);
 
   return (
     <>
@@ -225,9 +237,10 @@ export function RightFocusPanel() {
           type="button"
           className="right-rail-collapsed"
           onClick={() => setRightPanelOpen(true)}
+          aria-label={`Expandir painel de Acompanhamento (${overdueCount} atrasadas)`}
           title="Expandir painel de Acompanhamento"
         >
-          <ChevronLeft size={16} color="var(--muted)" />
+          <ChevronLeft size={16} color="var(--muted)" aria-hidden="true" />
           <span className="vertical-label">Em andamento &amp; Atrasadas</span>
           <span
             className="badge"
@@ -247,7 +260,13 @@ export function RightFocusPanel() {
 
       {mobileDrawerOpen && (
         <div className="mobile-drawer-backdrop" onClick={() => setMobileDrawerOpen(false)}>
-          <div className="mobile-drawer" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="mobile-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Acompanhamento de tarefas"
+            onClick={(e) => e.stopPropagation()}
+          >
             <PanelBody onClose={() => setMobileDrawerOpen(false)} />
           </div>
         </div>

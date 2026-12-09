@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, CalendarPlus, Check, Plus } from 'lucide-react';
+import { Bell, CalendarPlus, Check, CheckSquare, Plus } from 'lucide-react';
 import type { CalendarEvent, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { getChecklistStats, isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
@@ -61,25 +61,20 @@ export function HomeView() {
               openEventModal(ev.id);
             }
           }}
-          className="item-card"
-          style={{ borderLeft: `4px solid ${ev.color}`, padding: '12px 14px' }}
+          className="item-row"
         >
-          <div className="mono" style={{ width: 64, flexShrink: 0, fontSize: 12, paddingTop: 2 }}>
-            <div style={{ fontWeight: 600 }}>{ev.allDay ? 'Dia todo' : ev.startTime}</div>
+          <div className="mono" style={{ width: 58, flexShrink: 0, fontSize: 12, paddingTop: 2 }}>
+            <div style={{ fontWeight: 500 }}>{ev.allDay ? 'Dia todo' : ev.startTime}</div>
             {!ev.allDay && ev.endTime && <div style={{ color: 'var(--muted)' }}>{ev.endTime}</div>}
           </div>
+          <div aria-hidden="true" style={{ width: 2, alignSelf: 'stretch', borderRadius: 999, background: ev.color, flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 14, fontWeight: 600 }}>{ev.title}</span>
-              <span
-                className="badge"
-                style={{ background: `color-mix(in srgb, ${ev.color} 18%, transparent)`, color: 'var(--fg)' }}
-              >
-                Evento
-              </span>
+              <span style={{ fontSize: 14, fontWeight: 500 }}>{ev.title}</span>
+              <span className="badge badge-primary">Evento</span>
             </div>
             {snippet && (
-              <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {snippet}
               </p>
             )}
@@ -95,31 +90,33 @@ export function HomeView() {
     const snippet = stripMarkdown(task.description);
 
     return (
-      <div key={`it_${task.id}`} className={`item-card ${overdue ? 'overdue' : ''}`} style={{ padding: '12px 14px' }}>
+      <div key={`it_${task.id}`} className="item-row">
         <div
           className="mono"
           style={{
-            width: 64,
+            width: 58,
             flexShrink: 0,
             fontSize: 12,
             paddingTop: 2,
             display: 'flex',
             alignItems: 'center',
             gap: 4,
-            color: overdue ? 'var(--error)' : 'var(--fg)',
-            fontWeight: overdue ? 600 : 500
+            color: overdue ? 'var(--error-text)' : 'var(--muted)',
+            fontWeight: overdue ? 600 : 400
           }}
         >
-          <Bell size={12} />
+          <Bell size={11} aria-hidden="true" />
           {entry.time}
         </div>
         <button
           type="button"
           className={`check-circle ${overdue ? 'overdue' : ''} ${task.completed ? 'done' : ''}`}
           style={{ marginTop: 2 }}
+          aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+          aria-pressed={task.completed}
           onClick={() => toggleItemCompleted(task.id)}
         >
-          {task.completed && <Check size={11} strokeWidth={3} />}
+          {task.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
         </button>
         <Link
           to={`/?item=${encodeURIComponent(task.id)}`}
@@ -138,7 +135,7 @@ export function HomeView() {
                 fontWeight: 500,
                 textDecoration: task.completed ? 'line-through' : 'none',
                 opacity: task.completed ? 0.6 : 1,
-                color: overdue ? 'var(--error)' : 'var(--fg)'
+                color: overdue ? 'var(--error-text)' : 'var(--fg)'
               }}
             >
               {task.title}
@@ -151,8 +148,8 @@ export function HomeView() {
               </span>
             )}
             {task.isProject && stats.total > 0 && (
-              <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-                ☑ {stats.done}/{stats.total}
+              <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}
               </span>
             )}
           </div>
@@ -168,61 +165,62 @@ export function HomeView() {
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <div className="view-header" style={{ background: 'color-mix(in srgb, var(--sidebar) 75%, var(--card))' }}>
+      <div className="view-header">
         <div>
-          <h1 style={{ margin: 0, fontSize: 18, fontWeight: 600, letterSpacing: '-0.01em' }}>{greeting}</h1>
-          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{fullDateLabel}</div>
+          <h1 className="view-title-lg">{greeting}</h1>
+          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{fullDateLabel}</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
-            <CalendarPlus size={15} color="var(--success)" />
-            <span>+ Evento</span>
+            <CalendarPlus size={14} aria-hidden="true" />
+            <span>Evento</span>
           </button>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
-            <Plus size={15} />
-            <span>+ Tarefa</span>
+            <Plus size={14} aria-hidden="true" />
+            <span>Tarefa</span>
           </button>
         </div>
       </div>
 
       <div className="view-scroll">
-        <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ maxWidth: 740, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
-              paddingBottom: 10,
-              borderBottom: '1px solid var(--border)'
+              justifyContent: 'space-between'
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="dot" style={{ background: 'var(--primary)' }} />
-              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Agenda de hoje</h2>
+              <h2 style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>Agenda de hoje</h2>
               <span className="badge">{entries.length}</span>
             </div>
-            <Link to="/calendario" style={{ fontSize: 12, fontWeight: 500, color: 'var(--primary)' }}>
-              Ver calendário completo →
+            <Link to="/calendario" style={{ fontSize: 12, fontWeight: 500, color: 'var(--primary-text)' }}>
+              Ver calendário →
             </Link>
           </div>
 
           {allDayEntries.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
                 Dia inteiro
               </div>
-              {allDayEntries.map(renderEntry)}
+              <div className="item-list">
+                {allDayEntries.map(renderEntry)}
+              </div>
             </div>
           )}
 
           {timedEntries.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {allDayEntries.length > 0 && (
-                <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)' }}>
+                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
                   Horários
                 </div>
               )}
-              {timedEntries.map(renderEntry)}
+              <div className="item-list">
+                {timedEntries.map(renderEntry)}
+              </div>
             </div>
           )}
 
@@ -244,10 +242,12 @@ export function HomeView() {
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
-                  + Evento
+                  <CalendarPlus size={14} aria-hidden="true" />
+                  <span>Evento</span>
                 </button>
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
-                  + Tarefa
+                  <Plus size={14} aria-hidden="true" />
+                  <span>Tarefa</span>
                 </button>
               </div>
             </div>

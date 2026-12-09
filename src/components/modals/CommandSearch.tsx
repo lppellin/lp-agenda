@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { ModalDialog } from './ModalDialog';
 import { formatReminderShort, isOverdue } from '../../utils/dates';
 import { stripMarkdown } from '../../utils/markdown';
 
@@ -174,58 +175,70 @@ export function CommandSearch() {
   const safeIdx = Math.min(selectedIdx, Math.max(0, rows.length - 1));
 
   return (
-    <div className="modal-backdrop" onClick={() => setSearchOpen(false)}>
-      <div className="modal-box" style={{ maxWidth: 600 }} onClick={(e) => e.stopPropagation()}>
-        <div
-          style={{
-            padding: '12px 14px',
-            borderBottom: '1px solid var(--border)',
-            background: 'var(--sidebar)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10
+    <ModalDialog
+      open={searchOpen}
+      onClose={() => setSearchOpen(false)}
+      ariaLabel="Pesquisa global"
+      boxClassName="modal-box"
+      boxStyle={{ maxWidth: 600 }}
+    >
+      <div
+        style={{
+          padding: '12px 14px',
+          borderBottom: '1px solid var(--border)',
+          background: 'var(--sidebar)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10
+        }}
+      >
+        <Search size={17} color="var(--primary-text)" aria-hidden="true" />
+        <input
+          ref={inputRef}
+          type="text"
+          className="cmd-search-input"
+          aria-label="Pesquisar em toda a conta"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setSelectedIdx(0);
           }}
-        >
-          <Search size={17} color="var(--primary)" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSelectedIdx(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                setSelectedIdx((i) => (i + 1) % Math.max(1, rows.length));
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setSelectedIdx((i) => (i - 1 + Math.max(1, rows.length)) % Math.max(1, rows.length));
-              } else if (e.key === 'Enter' && rows[safeIdx]) {
-                e.preventDefault();
-                setSearchOpen(false);
-                rows[safeIdx].onSelect();
-              }
-            }}
-            placeholder="Buscar em toda a conta (eventos, tarefas, checklists, comentários, listas)..."
-            style={{
-              flex: 1,
-              border: 0,
-              outline: 'none',
-              background: 'transparent',
-              fontSize: 14
-            }}
-          />
-          <kbd className="kbd">ESC</kbd>
-        </div>
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setSelectedIdx((i) => (i + 1) % Math.max(1, rows.length));
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setSelectedIdx((i) => (i - 1 + Math.max(1, rows.length)) % Math.max(1, rows.length));
+            } else if (e.key === 'Enter' && rows[safeIdx]) {
+              e.preventDefault();
+              setSearchOpen(false);
+              rows[safeIdx].onSelect();
+            }
+          }}
+          placeholder="Buscar em toda a conta (eventos, tarefas, checklists, comentários, listas)…"
+        />
+        <kbd className="kbd">ESC</kbd>
+      </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', padding: 8, maxHeight: 420, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {rows.length === 0 ? (
-            <div style={{ padding: 32, textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>
-              Nenhum resultado para "<strong>{query}</strong>".
+      <div className="cmd-results">
+        {rows.length === 0 ? (
+          <div style={{ padding: 32, textAlign: 'center', color: 'var(--muted)', fontSize: 13, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+            <div>
+              Nenhum resultado para “<strong>{query}</strong>”.
             </div>
-          ) : (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setQuery('');
+                inputRef.current?.focus();
+              }}
+            >
+              Limpar busca
+            </button>
+          </div>
+        ) : (
             rows.map((row, idx) => {
               const active = idx === safeIdx;
               const style: React.CSSProperties = {
@@ -251,7 +264,7 @@ export function CommandSearch() {
                         style={{
                           fontSize: 13,
                           fontWeight: 500,
-                          color: row.overdue ? 'var(--error)' : 'var(--fg)',
+                          color: row.overdue ? 'var(--error-text)' : 'var(--fg)',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap'
@@ -327,9 +340,8 @@ export function CommandSearch() {
           }}
         >
           <span>↑↓ navegar · Enter abrir · Ctrl+Click nova aba</span>
-          <span>{rows.length} {rows.length === 1 ? 'resultado' : 'resultados'}</span>
+          <span className="mono">{rows.length} {rows.length === 1 ? 'resultado' : 'resultados'}</span>
         </div>
-      </div>
-    </div>
+    </ModalDialog>
   );
 }

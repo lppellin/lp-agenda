@@ -18,6 +18,7 @@ export interface ToastItem {
 
 export interface ItemModalDefaults {
   isProject?: boolean;
+  starred?: boolean;
   reminderEnabled?: boolean;
   reminderAt?: string;
   listId?: string;
@@ -58,6 +59,7 @@ interface WorkspaceContextValue {
   saveItem: (item: TaskItem, isNew: boolean) => Promise<void>;
   deleteItem: (id: string) => Promise<void>;
   toggleItemCompleted: (id: string) => Promise<void>;
+  toggleItemStarred: (id: string) => Promise<void>;
   moveItemToColumn: (itemId: string, colId: string) => Promise<void>;
   saveEvent: (ev: CalendarEvent, isNew: boolean) => Promise<void>;
   importEvents: (events: CalendarEvent[]) => Promise<void>;
@@ -301,6 +303,24 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [snapshot.items, snapshot.kanbanColumns, notify]
   );
 
+  const toggleItemStarred = useCallback(
+    async (id: string) => {
+      const current = snapshot.items.find((x) => x.id === id);
+      if (!current) return;
+      const updated: TaskItem = { ...current, starred: !current.starred };
+      setSnapshot((prev) => ({
+        ...prev,
+        items: prev.items.map((x) => (x.id === id ? updated : x))
+      }));
+      try {
+        await api.updateItem(updated);
+      } catch {
+        // ignore
+      }
+    },
+    [snapshot.items]
+  );
+
   const moveItemToColumn = useCallback(
     async (itemId: string, colId: string) => {
       const current = snapshot.items.find((x) => x.id === itemId);
@@ -527,6 +547,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       saveItem,
       deleteItem,
       toggleItemCompleted,
+      toggleItemStarred,
       moveItemToColumn,
       saveEvent,
       importEvents,
@@ -544,7 +565,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       loading, snapshot, theme, toggleTheme, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, importModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, newEventDate, openEventModal, openNewEventModal, closeEventModal,
-      saveItem, deleteItem, toggleItemCompleted, moveItemToColumn, saveEvent, importEvents, deleteEvent,
+      saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, saveEvent, importEvents, deleteEvent,
       createList, deleteList, createColumn, updateColumn, deleteColumn, toasts, notify, dismissToast
     ]
   );

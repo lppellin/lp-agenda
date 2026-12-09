@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { TopSearchBar } from './components/layout/TopSearchBar';
@@ -95,10 +95,48 @@ function ToastStack() {
   );
 }
 
+function GlobalShortcuts() {
+  const navigate = useNavigate();
+  const { openNewItemModal, setRightPanelOpen, setSearchOpen } = useWorkspace();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+
+      const key = e.key.toLowerCase();
+      if (e.code === 'KeyN' || key === 'n') {
+        e.preventDefault();
+        setSearchOpen(false);
+        openNewItemModal({ isProject: false });
+      } else if (e.code === 'KeyH' || key === 'h') {
+        e.preventDefault();
+        setSearchOpen(false);
+        setRightPanelOpen(true);
+        navigate('/');
+      } else if (e.code === 'KeyT' || key === 't') {
+        e.preventDefault();
+        setSearchOpen(false);
+        navigate('/tarefas/today');
+      } else if (e.code === 'KeyJ' || key === 'j') {
+        e.preventDefault();
+        setSearchOpen(false);
+        navigate('/tarefas/favorites');
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [navigate, openNewItemModal, setRightPanelOpen, setSearchOpen]);
+
+  return null;
+}
+
 function AppShell() {
   return (
     <div className="app-shell">
       <DeepLinkSync />
+      <GlobalShortcuts />
       <TopSearchBar />
 
       <div className="workspace-body">

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Bell, Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Bell, Check, ChevronRight, Plus, Star } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import {
@@ -17,6 +17,7 @@ function PanelBody({ onClose }: { onClose: () => void }) {
     lists,
     kanbanColumns,
     toggleItemCompleted,
+    toggleItemStarred,
     openItemModal,
     openNewItemModal
   } = useWorkspace();
@@ -110,6 +111,18 @@ function PanelBody({ onClose }: { onClose: () => void }) {
             </div>
           )}
         </Link>
+
+        <button
+          type="button"
+          className={`star-btn star-btn-compact ${item.starred ? 'active' : ''}`}
+          style={{ marginTop: -2, marginRight: -4 }}
+          aria-label={item.starred ? `Remover ${item.title} dos favoritos` : `Marcar ${item.title} como favorito`}
+          aria-pressed={item.starred}
+          title={item.starred ? 'Remover dos favoritos' : 'Favoritar'}
+          onClick={() => toggleItemStarred(item.id)}
+        >
+          <Star size={13} fill={item.starred ? 'currentColor' : 'none'} aria-hidden="true" />
+        </button>
       </div>
     );
   };
@@ -214,8 +227,7 @@ function PanelBody({ onClose }: { onClose: () => void }) {
 }
 
 export function RightFocusPanel() {
-  const { items, rightPanelOpen, setRightPanelOpen, mobileDrawerOpen, setMobileDrawerOpen } = useWorkspace();
-  const overdueCount = items.filter((i) => isOverdue(i)).length;
+  const { rightPanelOpen, setRightPanelOpen, mobileDrawerOpen, setMobileDrawerOpen } = useWorkspace();
 
   useEffect(() => {
     if (!mobileDrawerOpen) return;
@@ -228,34 +240,10 @@ export function RightFocusPanel() {
 
   return (
     <>
-      {rightPanelOpen ? (
+      {rightPanelOpen && (
         <aside className="right-panel" aria-label="Acompanhamento de tarefas">
           <PanelBody onClose={() => setRightPanelOpen(false)} />
         </aside>
-      ) : (
-        <button
-          type="button"
-          className="right-rail-collapsed"
-          onClick={() => setRightPanelOpen(true)}
-          aria-label={`Expandir painel de Acompanhamento (${overdueCount} atrasadas)`}
-          title="Expandir painel de Acompanhamento"
-        >
-          <ChevronLeft size={16} color="var(--muted)" aria-hidden="true" />
-          <span className="vertical-label">Em andamento &amp; Atrasadas</span>
-          <span
-            className="badge"
-            style={{
-              width: 24,
-              height: 24,
-              padding: 0,
-              justifyContent: 'center',
-              background: overdueCount > 0 ? 'var(--error)' : 'var(--hover)',
-              color: overdueCount > 0 ? '#fff' : 'var(--muted)'
-            }}
-          >
-            {overdueCount}
-          </span>
-        </button>
       )}
 
       {mobileDrawerOpen && (

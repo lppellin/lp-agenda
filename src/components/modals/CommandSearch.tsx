@@ -119,8 +119,7 @@ export function CommandSearch() {
     for (const item of items) {
       const clText = item.checklists.map((c) => `${c.title} ${c.items.map((x) => x.text).join(' ')}`).join(' ');
       const cmText = item.comments.map((c) => c.text).join(' ');
-      const tagText = item.tags.join(' ');
-      const hay = `${item.title} ${item.description} ${clText} ${cmText} ${tagText}`.toLowerCase();
+      const hay = `${item.title} ${item.description} ${clText} ${cmText}`.toLowerCase();
       if (hay.includes(q)) {
         let hint = stripMarkdown(item.description).slice(0, 72);
         if (clText.toLowerCase().includes(q) && !item.title.toLowerCase().includes(q)) hint = 'Encontrado em checklist';

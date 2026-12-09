@@ -163,6 +163,12 @@ export const api = {
     }
   },
 
+  async importEvents(events: CalendarEvent[]): Promise<void> {
+    if (backendMode === 'd1' && events.length > 0) {
+      await apiRequest('/api/events/import', { method: 'POST', body: JSON.stringify({ events }) });
+    }
+  },
+
   async updateEvent(ev: CalendarEvent): Promise<void> {
     if (backendMode === 'd1') {
       await apiRequest(`/api/events/${encodeURIComponent(ev.id)}`, { method: 'PUT', body: JSON.stringify(ev) });

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { TopSearchBar } from './components/layout/TopSearchBar';
 import { LeftNavRail, MobileBottomNav } from './components/layout/LeftNavRail';
@@ -8,6 +9,7 @@ import { ItemModal } from './components/modals/ItemModal';
 import { EventModal } from './components/modals/EventModal';
 import { CommandSearch } from './components/modals/CommandSearch';
 import { PwaInstallModal } from './components/modals/PwaInstallModal';
+import { CalendarImportModal } from './components/modals/CalendarImportModal';
 import { HomeView } from './features/home/HomeView';
 import { CalendarView } from './features/calendar/CalendarView';
 import { TasksView } from './features/tasks/TasksView';
@@ -39,31 +41,54 @@ function DeepLinkSync() {
 }
 
 function ToastStack() {
-  const { toasts } = useWorkspace();
-  if (toasts.length === 0) return null;
+  const { toasts, dismissToast } = useWorkspace();
   return (
-    <div className="toast-stack">
+    <div className="toast-stack" role="status" aria-live="polite" aria-atomic="false">
       {toasts.map((t) => (
         <div
           key={t.id}
           className="toast"
+          role={t.tone === 'error' ? 'alert' : undefined}
           style={{
             borderColor:
-              t.tone === 'error' ? 'var(--error)' : t.tone === 'success' ? 'var(--success)' : 'var(--border)'
+              t.tone === 'error' ? 'var(--error)' : t.tone === 'success' ? 'var(--success)' : 'var(--border-control)'
           }}
         >
           <span
             className="dot"
+            aria-hidden="true"
             style={{
               marginTop: 5,
               background:
                 t.tone === 'error' ? 'var(--error)' : t.tone === 'success' ? 'var(--success)' : 'var(--primary)'
             }}
           />
-          <div style={{ minWidth: 0 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontWeight: 600 }}>{t.title}</div>
             {t.subtitle && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{t.subtitle}</div>}
           </div>
+          {t.action && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ minHeight: 26, padding: '2px 8px', flexShrink: 0 }}
+              onClick={() => {
+                t.action?.onClick();
+                dismissToast(t.id);
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-icon btn-sm"
+            style={{ border: 0, width: 26, minHeight: 26, flexShrink: 0, color: 'var(--muted)' }}
+            aria-label="Fechar notificação"
+            onClick={() => dismissToast(t.id)}
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
         </div>
       ))}
     </div>
@@ -99,6 +124,7 @@ function AppShell() {
       <EventModal />
       <CommandSearch />
       <PwaInstallModal />
+      <CalendarImportModal />
       <ToastStack />
     </div>
   );

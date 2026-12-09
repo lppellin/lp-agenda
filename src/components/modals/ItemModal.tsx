@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bell, Plus, Trash2, X } from 'lucide-react';
 import { AVAILABLE_TAGS, type Priority, type TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { ModalDialog } from './ModalDialog';
 import { formatRelativeTime, offsetDateTimeISO, toDateStr, uid } from '../../utils/dates';
 import { renderMarkdownToHtml, toggleNthMarkdownCheckbox } from '../../utils/markdown';
 
@@ -165,22 +166,29 @@ export function ItemModal() {
   };
 
   return (
-    <div className="modal-backdrop" onClick={closeItemModal}>
-      <div
-        className={`modal-box ${draft.isProject ? 'wide' : ''}`}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <ModalDialog
+      open={isOpen}
+      onClose={closeItemModal}
+      ariaLabelledBy="item-modal-title"
+      boxClassName={`modal-box ${draft.isProject ? 'wide' : ''}`}
+    >
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className={`badge ${draft.isProject ? 'badge-primary' : ''}`}>
+            <span id="item-modal-title" className={`badge ${draft.isProject ? 'badge-primary' : ''}`}>
               {draft.isProject ? 'Projeto' : 'Tarefa Simples'}
             </span>
             <span style={{ fontSize: 12, color: 'var(--muted)' }}>
               {isNew ? 'Criando novo item' : 'Editando detalhes'}
             </span>
           </div>
-          <button type="button" className="btn btn-icon btn-sm" style={{ border: 0 }} onClick={closeItemModal}>
-            <X size={16} />
+          <button
+            type="button"
+            className="btn btn-icon btn-sm"
+            style={{ border: 0 }}
+            aria-label="Fechar modal"
+            onClick={closeItemModal}
+          >
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
 
@@ -189,7 +197,7 @@ export function ItemModal() {
             {/* MAIN COLUMN */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginBottom: 6 }}>
+                <label htmlFor="item-title-input" style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginBottom: 6 }}>
                   Nome
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -197,18 +205,86 @@ export function ItemModal() {
                     type="checkbox"
                     checked={draft.completed}
                     onChange={(e) => setDraft({ ...draft, completed: e.target.checked })}
-                    style={{ width: 17, height: 17, accentColor: 'var(--success)', cursor: 'pointer' }}
+                    style={{ width: 18, height: 18, accentColor: 'var(--success)', cursor: 'pointer', flexShrink: 0 }}
+                    aria-label="Marcar como concluída"
                     title="Marcar como concluída"
                   />
                   <input
+                    id="item-title-input"
                     ref={titleRef}
                     type="text"
                     className="input"
                     value={draft.title}
                     onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                    placeholder="Ex: Finalizar integração Cloudflare D1..."
+                    placeholder="Ex: Finalizar integração Cloudflare D1…"
                   />
                 </div>
+              </div>
+
+              {/* Lembrete */}
+              <div
+                style={{
+                  borderRadius: 12,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg)',
+                  padding: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10
+                }}
+              >
+                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, cursor: 'pointer' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}>
+                    <input
+                      type="checkbox"
+                      checked={draft.reminderEnabled}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          reminderEnabled: e.target.checked,
+                          reminderAt: e.target.checked && !draft.reminderAt ? offsetDateTimeISO(0, 18, 0) : draft.reminderAt
+                        })
+                      }
+                      style={{ width: 16, height: 16, accentColor: 'var(--primary)' }}
+                    />
+                    Ativar lembrete de data e hora
+                  </span>
+                  <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <Bell size={12} aria-hidden="true" /> Calendário + Notificação
+                  </span>
+                </label>
+
+                {draft.reminderEnabled && (
+                  <>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <div>
+                        <label htmlFor="item-rem-date" style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Data</label>
+                        <input
+                          id="item-rem-date"
+                          type="date"
+                          className="input"
+                          value={remDate}
+                          onChange={(e) => setDraft({ ...draft, reminderAt: `${e.target.value}T${remTime}` })}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="item-rem-time" style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Hora</label>
+                        <input
+                          id="item-rem-time"
+                          type="time"
+                          className="input"
+                          value={remTime}
+                          onChange={(e) => setDraft({ ...draft, reminderAt: `${remDate}T${e.target.value || '09:00'}` })}
+                        />
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      <button type="button" className="btn btn-sm" onClick={() => setDraft({ ...draft, reminderAt: offsetDateTimeISO(0, 18, 0) })}>Hoje 18:00</button>
+                      <button type="button" className="btn btn-sm" onClick={() => setDraft({ ...draft, reminderAt: offsetDateTimeISO(1, 9, 0) })}>Amanhã 09:00</button>
+                      <button type="button" className="btn btn-sm" onClick={() => setDraft({ ...draft, reminderAt: offsetDateTimeISO(7, 9, 0) })}>+7 dias 09:00</button>
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Ativar como Projeto */}
@@ -241,7 +317,7 @@ export function ItemModal() {
               {/* Markdown Description */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>Descrição (Markdown)</label>
+                  <label htmlFor="item-desc-input" style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>Descrição (Markdown)</label>
                   <div className="segmented">
                     {(['edit', 'preview', 'split'] as const).map((tab) => (
                       <button
@@ -282,13 +358,14 @@ export function ItemModal() {
                 <div style={{ display: 'grid', gridTemplateColumns: mdTab === 'split' ? '1fr 1fr' : '1fr', gap: 8 }}>
                   {mdTab !== 'preview' && (
                     <textarea
+                      id="item-desc-input"
                       ref={descRef}
                       rows={5}
                       className="textarea"
                       style={{ borderRadius: '0 0 10px 10px' }}
                       value={draft.description}
                       onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                      placeholder="Suporta **negrito**, ~~tachado~~, listas (- item) e checkboxes (- [ ] tarefa)..."
+                      placeholder="Suporta **negrito**, ~~tachado~~, listas (- item) e checkboxes (- [ ] tarefa)…"
                     />
                   )}
                   {mdTab !== 'edit' && (
@@ -315,75 +392,11 @@ export function ItemModal() {
                 </div>
               </div>
 
-              {/* Lembrete */}
-              <div
-                style={{
-                  borderRadius: 12,
-                  border: '1px solid var(--border)',
-                  background: 'var(--bg)',
-                  padding: 12,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10
-                }}
-              >
-                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, cursor: 'pointer' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}>
-                    <input
-                      type="checkbox"
-                      checked={draft.reminderEnabled}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          reminderEnabled: e.target.checked,
-                          reminderAt: e.target.checked && !draft.reminderAt ? offsetDateTimeISO(0, 18, 0) : draft.reminderAt
-                        })
-                      }
-                      style={{ width: 16, height: 16, accentColor: 'var(--primary)' }}
-                    />
-                    Ativar lembrete de data e hora
-                  </span>
-                  <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <Bell size={12} /> Calendário + Notificação
-                  </span>
-                </label>
-
-                {draft.reminderEnabled && (
-                  <>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                      <div>
-                        <label style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Data</label>
-                        <input
-                          type="date"
-                          className="input"
-                          value={remDate}
-                          onChange={(e) => setDraft({ ...draft, reminderAt: `${e.target.value}T${remTime}` })}
-                        />
-                      </div>
-                      <div>
-                        <label style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Hora</label>
-                        <input
-                          type="time"
-                          className="input"
-                          value={remTime}
-                          onChange={(e) => setDraft({ ...draft, reminderAt: `${remDate}T${e.target.value || '09:00'}` })}
-                        />
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      <button type="button" className="btn btn-sm" onClick={() => setDraft({ ...draft, reminderAt: offsetDateTimeISO(0, 18, 0) })}>Hoje 18:00</button>
-                      <button type="button" className="btn btn-sm" onClick={() => setDraft({ ...draft, reminderAt: offsetDateTimeISO(1, 9, 0) })}>Amanhã 09:00</button>
-                      <button type="button" className="btn btn-sm" onClick={() => setDraft({ ...draft, reminderAt: offsetDateTimeISO(7, 9, 0) })}>+7 dias 09:00</button>
-                    </div>
-                  </>
-                )}
-              </div>
-
               {/* Lista, Kanban & Prioridade */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+              <div className="form-grid-3">
                 <div>
-                  <label style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Lista de Tarefas</label>
-                  <select className="select" value={draft.listId} onChange={(e) => setDraft({ ...draft, listId: e.target.value })}>
+                  <label htmlFor="item-list-select" style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Lista de Tarefas</label>
+                  <select id="item-list-select" className="select" value={draft.listId} onChange={(e) => setDraft({ ...draft, listId: e.target.value })}>
                     <option value="">Sem lista</option>
                     {lists.map((l) => (
                       <option key={l.id} value={l.id}>{l.name}</option>
@@ -391,8 +404,8 @@ export function ItemModal() {
                   </select>
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Quadro Kanban</label>
-                  <select className="select" value={draft.kanbanColumnId} onChange={(e) => setDraft({ ...draft, kanbanColumnId: e.target.value })}>
+                  <label htmlFor="item-kanban-select" style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Quadro Kanban</label>
+                  <select id="item-kanban-select" className="select" value={draft.kanbanColumnId} onChange={(e) => setDraft({ ...draft, kanbanColumnId: e.target.value })}>
                     <option value="">Não exibir no Kanban</option>
                     {kanbanColumns.map((c) => (
                       <option key={c.id} value={c.id}>{c.name}</option>
@@ -400,8 +413,8 @@ export function ItemModal() {
                   </select>
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Prioridade</label>
-                  <select className="select" value={draft.priority} onChange={(e) => setDraft({ ...draft, priority: e.target.value as Priority })}>
+                  <label htmlFor="item-priority-select" style={{ display: 'block', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Prioridade</label>
+                  <select id="item-priority-select" className="select" value={draft.priority} onChange={(e) => setDraft({ ...draft, priority: e.target.value as Priority })}>
                     <option value="low">Baixa</option>
                     <option value="medium">Média</option>
                     <option value="high">Alta</option>
@@ -425,6 +438,7 @@ export function ItemModal() {
                         <button
                           key={tag.id}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => handleToggleTag(tag.id)}
                           style={{
                             padding: '4px 10px',
@@ -432,7 +446,7 @@ export function ItemModal() {
                             fontSize: 12,
                             fontWeight: 500,
                             cursor: 'pointer',
-                            border: `1px solid ${active ? tag.hex : 'var(--border)'}`,
+                            border: `1px solid ${active ? tag.hex : 'var(--border-control)'}`,
                             background: active ? tag.hex : 'transparent',
                             color: active ? '#fff' : 'var(--muted)'
                           }}
@@ -474,7 +488,21 @@ export function ItemModal() {
                             <button
                               type="button"
                               style={{ border: 0, background: 'transparent', color: 'var(--muted)', fontSize: 11, cursor: 'pointer' }}
-                              onClick={() => setDraft({ ...draft, checklists: draft.checklists.filter((x) => x.id !== cl.id) })}
+                              aria-label={`Excluir checklist ${cl.title}`}
+                              onClick={() => {
+                                const removed = cl;
+                                setDraft((prev) =>
+                                  prev ? { ...prev, checklists: prev.checklists.filter((x) => x.id !== cl.id) } : prev
+                                );
+                                notify('Checklist removida', removed.title, 'default', {
+                                  label: 'Desfazer',
+                                  onClick: () => {
+                                    setDraft((prev) =>
+                                      prev ? { ...prev, checklists: [...prev.checklists, removed] } : prev
+                                    );
+                                  }
+                                });
+                              }}
                             >
                               Excluir
                             </button>
@@ -509,7 +537,8 @@ export function ItemModal() {
                               </span>
                               <button
                                 type="button"
-                                style={{ border: 0, background: 'transparent', color: 'var(--muted)', cursor: 'pointer' }}
+                                style={{ border: 0, background: 'transparent', color: 'var(--muted)', cursor: 'pointer', minWidth: 24, minHeight: 24 }}
+                                aria-label={`Remover item ${ci.text}`}
                                 onClick={() =>
                                   setDraft({
                                     ...draft,
@@ -528,8 +557,8 @@ export function ItemModal() {
                           <input
                             type="text"
                             className="input"
-                            style={{ height: 30, fontSize: 12 }}
-                            placeholder="Novo item da checklist..."
+                            aria-label={`Novo item para checklist ${cl.title}`}
+                            placeholder="Novo item da checklist…"
                             value={checklistInputs[cl.id] || ''}
                             onChange={(e) => setChecklistInputs((prev) => ({ ...prev, [cl.id]: e.target.value }))}
                             onKeyDown={(e) => {
@@ -539,8 +568,13 @@ export function ItemModal() {
                               }
                             }}
                           />
-                          <button type="button" className="btn btn-sm" style={{ height: 30 }} onClick={() => handleAddChecklistItem(cl.id)}>
-                            <Plus size={13} />
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            aria-label={`Adicionar item à checklist ${cl.title}`}
+                            onClick={() => handleAddChecklistItem(cl.id)}
+                          >
+                            <Plus size={13} aria-hidden="true" />
                           </button>
                         </div>
                       </div>
@@ -551,8 +585,8 @@ export function ItemModal() {
                     <input
                       type="text"
                       className="input"
-                      style={{ height: 32, fontSize: 12 }}
-                      placeholder="Nova checklist (ex: Deploy, Revisão)..."
+                      aria-label="Nome da nova checklist"
+                      placeholder="Nova checklist (ex: Deploy, Revisão)…"
                       value={newChecklistTitle}
                       onChange={(e) => setNewChecklistTitle(e.target.value)}
                       onKeyDown={(e) => {
@@ -570,14 +604,15 @@ export function ItemModal() {
 
                 {/* Comments */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <label style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)' }}>
+                  <label htmlFor="item-comment-input" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)' }}>
                     Comentários ({draft.comments.length})
                   </label>
                   <textarea
+                    id="item-comment-input"
                     rows={2}
                     className="textarea"
-                    style={{ fontSize: 12, fontFamily: 'var(--font-sans)' }}
-                    placeholder="Escreva um comentário (suporta **Markdown**)... Ctrl+Enter envia"
+                    style={{ fontFamily: 'var(--font-sans)' }}
+                    placeholder="Escreva um comentário (suporta **Markdown**)… Ctrl+Enter envia"
                     value={newComment}
                     onChange={(e) => setNewComment(e.target.value)}
                     onKeyDown={(e) => {
@@ -615,7 +650,8 @@ export function ItemModal() {
                               {formatRelativeTime(cm.createdAt)}
                               <button
                                 type="button"
-                                style={{ border: 0, background: 'transparent', color: 'var(--muted)', cursor: 'pointer', padding: 0 }}
+                                style={{ border: 0, background: 'transparent', color: 'var(--muted)', cursor: 'pointer', padding: 0, minWidth: 24, minHeight: 24 }}
+                                aria-label="Remover comentário"
                                 onClick={() => setDraft({ ...draft, comments: draft.comments.filter((x) => x.id !== cm.id) })}
                               >
                                 ×
@@ -637,7 +673,7 @@ export function ItemModal() {
           <div>
             {!isNew && (
               <button type="button" className="btn btn-danger btn-sm" onClick={handleDelete}>
-                <Trash2 size={14} />
+                <Trash2 size={14} aria-hidden="true" />
                 <span>Excluir</span>
               </button>
             )}
@@ -647,7 +683,6 @@ export function ItemModal() {
             <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>Salvar</button>
           </div>
         </div>
-      </div>
-    </div>
+    </ModalDialog>
   );
 }

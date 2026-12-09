@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Bell,
   CalendarPlus,
   CheckCircle2,
+  ChevronDown,
   FolderKanban,
+  Home,
   Moon,
   PanelRight,
   Plus,
   Search,
   Smartphone,
-  Sun
+  Sun,
+  Upload
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { isOverdue } from '../../utils/dates';
@@ -26,12 +30,16 @@ export function TopSearchBar() {
     setMobileDrawerOpen,
     setSearchOpen,
     setPwaModalOpen,
+    setImportModalOpen,
     openNewItemModal,
-    openNewEventModal
+    openNewEventModal,
+    notify
   } = useWorkspace();
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
   const overdueCount = items.filter((i) => isOverdue(i)).length;
 
@@ -40,28 +48,155 @@ export function TopSearchBar() {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setUserMenuOpen(false);
+      }
     };
     document.addEventListener('click', onDocClick);
-    return () => document.removeEventListener('click', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('click', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   const handleToggleRight = () => {
-    if (window.innerWidth >= 900) {
+    if (window.innerWidth >= 960) {
       setRightPanelOpen(!rightPanelOpen);
     } else {
       setMobileDrawerOpen(!mobileDrawerOpen);
     }
   };
 
+  const requestPushPermission = async () => {
+    setUserMenuOpen(false);
+    if (!('Notification' in window)) {
+      notify('Notificações indisponíveis neste navegador', undefined, 'error');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      notify('Notificações ativadas', 'Você receberá alertas dos lembretes agendados.', 'success');
+    } else {
+      notify('Permissão de notificação não concedida', undefined, 'error');
+    }
+  };
+
   return (
     <header className="top-bar">
-      <Link to="/" className="brand-link" title="Ir para Home (Ctrl+Click abre em nova aba)">
-        <div className="brand-badge">LP</div>
-        <div className="hide-mobile" style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
-          <span className="brand-title">LP Agenda</span>
-          <span className="brand-sub">{backendMode === 'd1' ? 'Cloudflare D1' : 'Modo Local'} · PWA</span>
-        </div>
-      </Link>
+      <div style={{ position: 'relative', flexShrink: 0 }} ref={userMenuRef}>
+        <button
+          type="button"
+          className="brand-link"
+          style={{
+            border: 0,
+            background: userMenuOpen ? 'var(--hover)' : 'transparent',
+            padding: '4px 6px 4px 4px',
+            cursor: 'pointer'
+          }}
+          aria-label="Menu do usuário LP Agenda"
+          aria-haspopup="menu"
+          aria-expanded={userMenuOpen}
+          title="Menu do usuário"
+          onClick={() => {
+            setMenuOpen(false);
+            setUserMenuOpen((o) => !o);
+          }}
+        >
+          <div className="brand-badge">LP</div>
+          <span className="brand-title hide-mobile">LP Agenda</span>
+          <ChevronDown size={13} color="var(--muted)" aria-hidden="true" className="hide-mobile" />
+        </button>
+
+        {userMenuOpen && (
+          <div className="dropdown-menu" role="menu" style={{ left: 0, right: 'auto', width: 248 }}>
+            <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--border)', marginBottom: 4 }}>
+              <div style={{ fontWeight: 600, fontSize: 13 }}>LP Agenda</div>
+              <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>
+                {backendMode === 'd1' ? 'Cloudflare D1' : 'Modo Local'} · PWA
+              </div>
+            </div>
+
+            <Link
+              to="/"
+              role="menuitem"
+              className="dropdown-item"
+              onClick={() => setUserMenuOpen(false)}
+            >
+              <Home size={15} aria-hidden="true" />
+              <span style={{ fontWeight: 500, fontSize: 13 }}>Ir para Home</span>
+            </Link>
+
+            <button
+              type="button"
+              role="menuitem"
+              className="dropdown-item"
+              onClick={() => {
+                setUserMenuOpen(false);
+                setImportModalOpen(true);
+              }}
+            >
+              <Upload size={15} color="var(--primary-text)" aria-hidden="true" />
+              <div>
+                <div style={{ fontWeight: 500, fontSize: 13 }}>Importar calendário</div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>Arquivos .ics e .csv</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              className="dropdown-item"
+              onClick={requestPushPermission}
+            >
+              <Bell size={15} aria-hidden="true" />
+              <div>
+                <div style={{ fontWeight: 500, fontSize: 13 }}>Alertas de lembrete</div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>Ativar notificações</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              className="dropdown-item"
+              onClick={() => {
+                setUserMenuOpen(false);
+                setPwaModalOpen(true);
+              }}
+            >
+              <Smartphone size={15} aria-hidden="true" />
+              <div>
+                <div style={{ fontWeight: 500, fontSize: 13 }}>Instalar App (PWA)</div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>Adicionar à tela inicial</div>
+              </div>
+            </button>
+
+            <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
+
+            <button
+              type="button"
+              role="menuitem"
+              className="dropdown-item"
+              onClick={() => {
+                setUserMenuOpen(false);
+                toggleTheme();
+              }}
+            >
+              {theme === 'dark' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+              <span style={{ fontWeight: 500, fontSize: 13 }}>
+                {theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+              </span>
+            </button>
+          </div>
+        )}
+      </div>
 
       <button
         type="button"
@@ -70,55 +205,43 @@ export function TopSearchBar() {
         title="Pesquisar na conta inteira (Ctrl+K)"
       >
         <span className="search-trigger-left">
-          <Search size={15} style={{ flexShrink: 0 }} />
+          <Search size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            Pesquisar eventos, tarefas, projetos, listas...
+            Pesquisar eventos, tarefas, projetos, listas…
           </span>
         </span>
         <kbd className="kbd hide-mobile">Ctrl K</kbd>
       </button>
 
       <div className="top-actions">
-        <button
-          type="button"
-          className="btn btn-sm hide-mobile"
-          onClick={() => setPwaModalOpen(true)}
-          title="Instalar como Web App no celular"
-        >
-          <Smartphone size={14} />
-          <span>Instalar App</span>
-        </button>
-
-        <button
-          type="button"
-          className="btn btn-icon btn-sm"
-          onClick={toggleTheme}
-          title={theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
-        >
-          {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-        </button>
-
         <div style={{ position: 'relative' }} ref={menuRef}>
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            onClick={() => setMenuOpen((o) => !o)}
+            aria-label="Criar novo item"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => {
+              setUserMenuOpen(false);
+              setMenuOpen((o) => !o);
+            }}
           >
-            <Plus size={15} />
+            <Plus size={14} aria-hidden="true" />
             <span className="hide-mobile">Novo</span>
           </button>
 
           {menuOpen && (
-            <div className="dropdown-menu">
+            <div className="dropdown-menu" role="menu">
               <button
                 type="button"
+                role="menuitem"
                 className="dropdown-item"
                 onClick={() => {
                   setMenuOpen(false);
                   openNewItemModal({ isProject: false });
                 }}
               >
-                <CheckCircle2 size={16} color="var(--primary)" />
+                <CheckCircle2 size={15} color="var(--primary-text)" aria-hidden="true" />
                 <div>
                   <div style={{ fontWeight: 600, fontSize: 13 }}>Nova Tarefa</div>
                   <div style={{ fontSize: 11, color: 'var(--muted)' }}>Simples ou com lembrete</div>
@@ -126,13 +249,14 @@ export function TopSearchBar() {
               </button>
               <button
                 type="button"
+                role="menuitem"
                 className="dropdown-item"
                 onClick={() => {
                   setMenuOpen(false);
                   openNewItemModal({ isProject: true });
                 }}
               >
-                <FolderKanban size={16} color="var(--warning)" />
+                <FolderKanban size={15} color="var(--warning)" aria-hidden="true" />
                 <div>
                   <div style={{ fontWeight: 600, fontSize: 13 }}>Novo Projeto</div>
                   <div style={{ fontSize: 11, color: 'var(--muted)' }}>Checklists e comentários</div>
@@ -140,13 +264,14 @@ export function TopSearchBar() {
               </button>
               <button
                 type="button"
+                role="menuitem"
                 className="dropdown-item"
                 onClick={() => {
                   setMenuOpen(false);
                   openNewEventModal();
                 }}
               >
-                <CalendarPlus size={16} color="var(--success)" />
+                <CalendarPlus size={15} color="var(--success)" aria-hidden="true" />
                 <div>
                   <div style={{ fontWeight: 600, fontSize: 13 }}>Novo Evento</div>
                   <div style={{ fontSize: 11, color: 'var(--muted)' }}>Compromisso na agenda</div>
@@ -158,13 +283,15 @@ export function TopSearchBar() {
 
         <button
           type="button"
-          className="btn btn-sm"
+          className="btn btn-ghost btn-sm"
           onClick={handleToggleRight}
+          aria-label={`Alternar painel de Acompanhamento${overdueCount > 0 ? ` (${overdueCount} atrasadas)` : ''}`}
+          aria-expanded={rightPanelOpen || mobileDrawerOpen}
           title="Expandir ou ocultar painel de Acompanhamento"
           style={{ padding: '0 8px' }}
         >
-          {overdueCount > 0 && <span className="badge badge-error">{overdueCount}</span>}
-          <PanelRight size={16} />
+          {overdueCount > 0 && <span className="badge badge-error" aria-hidden="true">{overdueCount}</span>}
+          <PanelRight size={16} aria-hidden="true" />
         </button>
       </div>
     </header>

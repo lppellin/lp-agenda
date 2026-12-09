@@ -38,16 +38,17 @@ export function KanbanView() {
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="view-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <h1 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Quadro Kanban</h1>
+          <h1 className="view-title">Quadro Kanban</h1>
           <span className="hide-mobile" style={{ fontSize: 12, color: 'var(--muted)' }}>
-            Arraste os cartões entre listas
+            Arraste os cartões entre colunas
           </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <select
-            className="select"
-            style={{ width: 'auto', height: 32, fontSize: 12 }}
+            className="select select-sm"
+            style={{ width: 'auto' }}
+            aria-label="Filtrar cartões por lista de tarefas"
             value={listFilter}
             onChange={(e) => setListFilter(e.target.value)}
           >
@@ -59,7 +60,7 @@ export function KanbanView() {
 
           <label
             className="btn btn-sm"
-            style={{ height: 32, gap: 6, fontWeight: 400, background: 'var(--bg)' }}
+            style={{ minHeight: 32, gap: 6, fontWeight: 400, background: 'var(--bg)' }}
           >
             <input
               type="checkbox"
@@ -71,7 +72,7 @@ export function KanbanView() {
           </label>
 
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setNewColOpen(true)}>
-            <Plus size={14} /> Nova lista
+            <Plus size={14} aria-hidden="true" /> Nova coluna
           </button>
         </div>
       </div>
@@ -127,7 +128,7 @@ export function KanbanView() {
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap'
                     }}
-                    title="Clique para editar nome ou cor da lista"
+                    title="Clique para editar nome ou cor da coluna"
                   >
                     {col.name}
                   </button>
@@ -136,8 +137,9 @@ export function KanbanView() {
                 <button
                   type="button"
                   onClick={() => deleteColumn(col.id)}
-                  style={{ border: 0, background: 'transparent', color: 'var(--muted)', cursor: 'pointer', fontSize: 16, padding: '0 4px' }}
-                  title="Excluir lista do Kanban"
+                  style={{ border: 0, background: 'transparent', color: 'var(--muted)', cursor: 'pointer', fontSize: 16, padding: '2px 6px', minWidth: 26, minHeight: 26 }}
+                  aria-label={`Excluir coluna ${col.name}`}
+                  title={`Excluir coluna ${col.name}`}
                 >
                   ×
                 </button>
@@ -175,17 +177,7 @@ export function KanbanView() {
                             {card.tags.map((tid) => {
                               const t = AVAILABLE_TAGS.find((x) => x.id === tid);
                               return t ? (
-                                <span
-                                  key={tid}
-                                  style={{
-                                    padding: '2px 7px',
-                                    borderRadius: 6,
-                                    fontSize: 11,
-                                    fontWeight: 500,
-                                    background: `color-mix(in srgb, ${t.hex} 18%, transparent)`,
-                                    color: t.hex
-                                  }}
-                                >
+                                <span key={tid} className="tag-pill" data-tag={t.id}>
                                   {t.label}
                                 </span>
                               ) : null;
@@ -198,9 +190,11 @@ export function KanbanView() {
                             type="button"
                             className={`check-circle ${overdue ? 'overdue' : ''} ${card.completed ? 'done' : ''}`}
                             style={{ marginTop: 1, width: 16, height: 16 }}
+                            aria-label={card.completed ? `Reabrir ${card.title}` : `Concluir ${card.title}`}
+                            aria-pressed={card.completed}
                             onClick={() => toggleItemCompleted(card.id)}
                           >
-                            {card.completed && <Check size={10} strokeWidth={3} />}
+                            {card.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
                           </button>
                           <Link
                             to={`/kanban?item=${encodeURIComponent(card.id)}`}
@@ -239,28 +233,28 @@ export function KanbanView() {
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 11, color: 'var(--muted)' }}>
                           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, minWidth: 0 }}>
                             {card.reminderEnabled && card.reminderAt && (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: overdue ? 'var(--error)' : 'var(--muted)', fontWeight: overdue ? 600 : 400 }}>
-                                <Bell size={11} /> {formatReminderShort(card.reminderAt)}
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: overdue ? 'var(--error-text)' : 'var(--muted)', fontWeight: overdue ? 600 : 400 }}>
+                                <Bell size={11} aria-hidden="true" /> {formatReminderShort(card.reminderAt)}
                               </span>
                             )}
                             {card.isProject && card.comments.length > 0 && (
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                                <MessageSquare size={11} /> {card.comments.length}
+                                <MessageSquare size={11} aria-hidden="true" /> {card.comments.length}
                               </span>
                             )}
                             {list && (
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                <span className="dot" style={{ background: list.color }} /> {list.name}
+                                <span className="dot" aria-hidden="true" style={{ background: list.color }} /> {list.name}
                               </span>
                             )}
                           </div>
 
                           <select
-                            className="select"
-                            style={{ width: 96, height: 24, fontSize: 11, padding: '0 4px' }}
+                            className="select kanban-move-select"
                             value={card.kanbanColumnId}
                             onChange={(e) => moveItemToColumn(card.id, e.target.value)}
-                            title="Mover para outra lista"
+                            aria-label={`Mover "${card.title}" para outra coluna`}
+                            title="Mover para outra coluna"
                           >
                             {kanbanColumns.map((c) => (
                               <option key={c.id} value={c.id}>{c.name}</option>
@@ -276,11 +270,11 @@ export function KanbanView() {
               <div style={{ padding: 8, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
                 <button
                   type="button"
-                  className="btn btn-sm"
-                  style={{ width: '100%', border: 0, color: 'var(--muted)' }}
+                  className="btn btn-ghost btn-sm"
+                  style={{ width: '100%' }}
                   onClick={() => openNewItemModal({ kanbanColumnId: col.id, isProject: false })}
                 >
-                  <Plus size={14} /> Adicionar cartão
+                  <Plus size={14} aria-hidden="true" /> Adicionar cartão
                 </button>
               </div>
             </div>
@@ -291,11 +285,11 @@ export function KanbanView() {
           type="button"
           onClick={() => setNewColOpen(true)}
           style={{
-            width: 260,
+            width: 248,
             flexShrink: 0,
-            height: 54,
-            borderRadius: 16,
-            border: '2px dashed var(--border)',
+            height: 46,
+            borderRadius: 12,
+            border: '1px dashed var(--border-control)',
             background: 'transparent',
             color: 'var(--muted)',
             fontSize: 13,
@@ -307,14 +301,14 @@ export function KanbanView() {
             cursor: 'pointer'
           }}
         >
-          <Plus size={15} /> Adicionar nova lista
+          <Plus size={15} aria-hidden="true" /> Adicionar nova coluna
         </button>
       </div>
 
       <SimpleListModal
         open={newColOpen}
-        title="Nova Lista no Kanban"
-        placeholder="Ex: Backlog, Aguardando Cliente..."
+        title="Nova Coluna no Kanban"
+        placeholder="Ex: Backlog, Aguardando Cliente…"
         onClose={() => setNewColOpen(false)}
         onSubmit={(name, color) => {
           void createColumn(name, color);
@@ -323,8 +317,8 @@ export function KanbanView() {
 
       <SimpleListModal
         open={editingCol !== null}
-        title="Editar Lista do Kanban"
-        placeholder="Nome da lista"
+        title="Editar Coluna do Kanban"
+        placeholder="Nome da coluna"
         submitLabel="Salvar"
         initialName={editingCol?.name || ''}
         initialColor={editingCol?.color || '#2563eb'}

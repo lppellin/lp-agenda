@@ -89,10 +89,10 @@ export const COLOR_PALETTE = [
 ] as const;
 
 export const AVAILABLE_TAGS = [
-  { id: 'urgente', label: 'Urgente', hex: '#e11d48' },
-  { id: 'dev', label: 'Dev', hex: '#2563eb' },
-  { id: 'design', label: 'Design', hex: '#0891b2' },
-  { id: 'cloudflare', label: 'Cloudflare', hex: '#d97706' },
-  { id: 'pessoal', label: 'Pessoal', hex: '#059669' },
+  { id: 'urgente', label: 'Urgente', hex: '#be123c' },
+  { id: 'dev', label: 'Dev', hex: '#1d4ed8' },
+  { id: 'design', label: 'Design', hex: '#0e7490' },
+  { id: 'cloudflare', label: 'Cloudflare', hex: '#b45309' },
+  { id: 'pessoal', label: 'Pessoal', hex: '#047857' },
   { id: 'financeiro', label: 'Financeiro', hex: '#475569' }
 ] as const;

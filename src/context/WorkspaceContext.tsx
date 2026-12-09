@@ -3,11 +3,17 @@ import type { CalendarEvent, KanbanColumn, TaskItem, TaskList, WorkspaceSnapshot
 import { api, getBackendMode, writeLocal } from '../services/api';
 import { uid } from '../utils/dates';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface ToastItem {
   id: string;
   title: string;
   subtitle?: string;
   tone?: 'default' | 'success' | 'error';
+  action?: ToastAction;
 }
 
 export interface ItemModalDefaults {
@@ -35,6 +41,8 @@ interface WorkspaceContextValue {
   setSearchOpen: (open: boolean) => void;
   pwaModalOpen: boolean;
   setPwaModalOpen: (open: boolean) => void;
+  importModalOpen: boolean;
+  setImportModalOpen: (open: boolean) => void;
   // Item & Event Modals
   editingItemId: string | null;
   newItemDefaults: ItemModalDefaults | null;
@@ -52,6 +60,7 @@ interface WorkspaceContextValue {
   toggleItemCompleted: (id: string) => Promise<void>;
   moveItemToColumn: (itemId: string, colId: string) => Promise<void>;
   saveEvent: (ev: CalendarEvent, isNew: boolean) => Promise<void>;
+  importEvents: (events: CalendarEvent[]) => Promise<void>;
   deleteEvent: (id: string) => Promise<void>;
   createList: (name: string, color: string) => Promise<TaskList>;
   deleteList: (id: string) => Promise<void>;
@@ -60,7 +69,8 @@ interface WorkspaceContextValue {
   deleteColumn: (id: string) => Promise<void>;
   // Toasts
   toasts: ToastItem[];
-  notify: (title: string, subtitle?: string, tone?: ToastItem['tone']) => void;
+  notify: (title: string, subtitle?: string, tone?: ToastItem['tone'], action?: ToastAction) => void;
+  dismissToast: (id: string) => void;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -81,6 +91,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [pwaModalOpen, setPwaModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [newItemDefaults, setNewItemDefaults] = useState<ItemModalDefaults | null>(null);
@@ -90,18 +101,48 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const firedRemindersRef = useRef<Set<string>>(new Set());
 
-  const notify = useCallback((title: string, subtitle?: string, tone: ToastItem['tone'] = 'default') => {
-    const id = uid('toast');
-    setToasts((prev) => [...prev, { id, title, subtitle, tone }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3400);
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const notify = useCallback(
+    (title: string, subtitle?: string, tone: ToastItem['tone'] = 'default', action?: ToastAction) => {
+      const id = uid('toast');
+      setToasts((prev) => [...prev, { id, title, subtitle, tone, action }]);
+      if (tone !== 'error') {
+        const duration = action ? 6500 : 3400;
+        setTimeout(() => {
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+        }, duration);
+      }
+    },
+    []
+  );
+
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
+    const root = document.documentElement;
+    root.classList.add('theme-switching');
+    root.setAttribute('data-theme', theme);
     localStorage.setItem('lp_agenda_theme', theme);
+    void root.offsetHeight;
+    const raf = requestAnimationFrame(() => {
+      root.classList.remove('theme-switching');
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      root.classList.remove('theme-switching');
+    };
   }, [theme]);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth >= 960) {
+        setMobileDrawerOpen(false);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -207,7 +248,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         notify('Salvo localmente', 'Sem conexão com a API Cloudflare no momento');
       }
-      notify(isNew ? (item.isProject ? 'Projeto criado!' : 'Tarefa criada!') : 'Alterações salvas', item.title, 'success');
+      notify(isNew ? (item.isProject ? 'Projeto criado' : 'Tarefa criada') : 'Alterações salvas', item.title, 'success');
     },
     [notify]
   );
@@ -215,13 +256,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const deleteItem = useCallback(
     async (id: string) => {
       const target = snapshot.items.find((x) => x.id === id);
+      if (!target) return;
       setSnapshot((prev) => ({ ...prev, items: prev.items.filter((x) => x.id !== id) }));
       try {
         await api.deleteItem(id);
       } catch {
         // ignore
       }
-      notify('Item excluído', target?.title);
+      notify('Item excluído', target.title, 'default', {
+        label: 'Desfazer',
+        onClick: () => {
+          setSnapshot((prev) => ({ ...prev, items: [target, ...prev.items] }));
+          void api.createItem(target).catch(() => {});
+        }
+      });
     },
     [snapshot.items, notify]
   );
@@ -248,7 +296,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
-      notify(nextCompleted ? 'Tarefa concluída!' : 'Tarefa reaberta', updated.title, nextCompleted ? 'success' : 'default');
+      notify(nextCompleted ? 'Tarefa concluída' : 'Tarefa reaberta', updated.title, nextCompleted ? 'success' : 'default');
     },
     [snapshot.items, snapshot.kanbanColumns, notify]
   );
@@ -289,7 +337,28 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
-      notify(isNew ? 'Evento agendado!' : 'Evento atualizado', ev.title, 'success');
+      notify(isNew ? 'Evento agendado' : 'Evento atualizado', ev.title, 'success');
+    },
+    [notify]
+  );
+
+  const importEvents = useCallback(
+    async (newEvents: CalendarEvent[]) => {
+      if (newEvents.length === 0) return;
+      setSnapshot((prev) => ({
+        ...prev,
+        events: [...prev.events, ...newEvents]
+      }));
+      try {
+        await api.importEvents(newEvents);
+      } catch {
+        notify('Salvo localmente', 'Sem conexão com a API Cloudflare no momento');
+      }
+      notify(
+        `${newEvents.length} ${newEvents.length === 1 ? 'evento importado' : 'eventos importados'}`,
+        'Disponível na aba Calendário',
+        'success'
+      );
     },
     [notify]
   );
@@ -297,13 +366,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const deleteEvent = useCallback(
     async (id: string) => {
       const target = snapshot.events.find((x) => x.id === id);
+      if (!target) return;
       setSnapshot((prev) => ({ ...prev, events: prev.events.filter((x) => x.id !== id) }));
       try {
         await api.deleteEvent(id);
       } catch {
         // ignore
       }
-      notify('Evento removido', target?.title);
+      notify('Evento removido', target.title, 'default', {
+        label: 'Desfazer',
+        onClick: () => {
+          setSnapshot((prev) => ({ ...prev, events: [...prev.events, target] }));
+          void api.createEvent(target).catch(() => {});
+        }
+      });
     },
     [snapshot.events, notify]
   );
@@ -325,6 +401,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const deleteList = useCallback(
     async (id: string) => {
+      const targetList = snapshot.lists.find((l) => l.id === id);
+      if (!targetList) return;
+      const affectedItemIds = new Set(snapshot.items.filter((i) => i.listId === id).map((i) => i.id));
       setSnapshot((prev) => ({
         ...prev,
         lists: prev.lists.filter((l) => l.id !== id),
@@ -335,9 +414,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
-      notify('Lista removida');
+      notify('Lista removida', targetList.name, 'default', {
+        label: 'Desfazer',
+        onClick: () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            lists: [...prev.lists, targetList].sort((a, b) => a.position - b.position),
+            items: prev.items.map((i) => (affectedItemIds.has(i.id) ? { ...i, listId: id } : i))
+          }));
+          void api.createList(targetList).catch(() => {});
+        }
+      });
     },
-    [notify]
+    [snapshot.lists, snapshot.items, notify]
   );
 
   const createColumn = useCallback(
@@ -349,7 +438,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
-      notify('Lista do Kanban criada', name, 'success');
+      notify('Coluna do Kanban criada', name, 'success');
       return col;
     },
     [snapshot.kanbanColumns.length, notify]
@@ -366,7 +455,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
-      notify('Lista do Kanban atualizada', col.name, 'success');
+      notify('Coluna do Kanban atualizada', col.name, 'success');
     },
     [notify]
   );
@@ -374,9 +463,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const deleteColumn = useCallback(
     async (id: string) => {
       if (snapshot.kanbanColumns.length <= 1) {
-        notify('Mantenha pelo menos uma lista no Kanban', undefined, 'error');
+        notify('Mantenha pelo menos uma coluna no Kanban', undefined, 'error');
         return;
       }
+      const targetCol = snapshot.kanbanColumns.find((c) => c.id === id);
+      if (!targetCol) return;
+      const affectedItemIds = new Set(snapshot.items.filter((i) => i.kanbanColumnId === id).map((i) => i.id));
       setSnapshot((prev) => ({
         ...prev,
         kanbanColumns: prev.kanbanColumns.filter((c) => c.id !== id),
@@ -387,9 +479,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
-      notify('Lista do Kanban removida');
+      notify('Coluna do Kanban removida', targetCol.name, 'default', {
+        label: 'Desfazer',
+        onClick: () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            kanbanColumns: [...prev.kanbanColumns, targetCol].sort((a, b) => a.position - b.position),
+            items: prev.items.map((i) => (affectedItemIds.has(i.id) ? { ...i, kanbanColumnId: id } : i))
+          }));
+          void api.createColumn(targetCol).catch(() => {});
+        }
+      });
     },
-    [snapshot.kanbanColumns.length, notify]
+    [snapshot.kanbanColumns, snapshot.items, notify]
   );
 
   const value = useMemo<WorkspaceContextValue>(
@@ -410,6 +512,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setSearchOpen,
       pwaModalOpen,
       setPwaModalOpen,
+      importModalOpen,
+      setImportModalOpen,
       editingItemId,
       newItemDefaults,
       openItemModal,
@@ -425,6 +529,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       toggleItemCompleted,
       moveItemToColumn,
       saveEvent,
+      importEvents,
       deleteEvent,
       createList,
       deleteList,
@@ -432,14 +537,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       updateColumn,
       deleteColumn,
       toasts,
-      notify
+      notify,
+      dismissToast
     }),
     [
-      loading, snapshot, theme, toggleTheme, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen,
+      loading, snapshot, theme, toggleTheme, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, importModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, newEventDate, openEventModal, openNewEventModal, closeEventModal,
-      saveItem, deleteItem, toggleItemCompleted, moveItemToColumn, saveEvent, deleteEvent,
-      createList, deleteList, createColumn, updateColumn, deleteColumn, toasts, notify
+      saveItem, deleteItem, toggleItemCompleted, moveItemToColumn, saveEvent, importEvents, deleteEvent,
+      createList, deleteList, createColumn, updateColumn, deleteColumn, toasts, notify, dismissToast
     ]
   );
 

@@ -1,0 +1,207 @@
+import type { CalendarEvent, KanbanColumn, TaskItem, TaskList, WorkspaceSnapshot } from '../../shared/types';
+import { offsetDateStr, offsetDateTimeISO } from '../utils/dates';
+
+const LOCAL_STORAGE_KEY = 'lp_agenda_local_v1';
+
+let backendMode: 'd1' | 'local' = 'd1';
+
+export function getBackendMode(): 'd1' | 'local' {
+  return backendMode;
+}
+
+export function createSeedSnapshot(): WorkspaceSnapshot {
+  const nowHour = Math.max(8, Math.min(20, new Date().getHours()));
+  return {
+    lists: [
+      { id: 'list_trabalho', name: 'Trabalho', color: '#2563eb', position: 0 },
+      { id: 'list_pessoal', name: 'Pessoal', color: '#059669', position: 1 },
+      { id: 'list_estudos', name: 'Estudos', color: '#d97706', position: 2 }
+    ],
+    kanbanColumns: [
+      { id: 'col_todo', name: 'A Fazer', color: '#475569', position: 0 },
+      { id: 'col_doing', name: 'Em Andamento', color: '#2563eb', position: 1 },
+      { id: 'col_review', name: 'Em Revisão', color: '#d97706', position: 2 },
+      { id: 'col_done', name: 'Concluído', color: '#059669', position: 3 }
+    ],
+    items: [
+      {
+        id: 'item_welcome_project',
+        title: 'Publicar LP Agenda na Cloudflare',
+        description:
+          '### Checklist inicial\nSubir o app com **Cloudflare Workers + D1 SQLite + PWA**.\n\n- [x] Estrutura React + Hono + D1\n- [ ] Criar banco D1 com `wrangler d1 create lp-agenda-db`\n- [ ] Rodar `npm run db:migrate:remote`\n- ~~Servidor separado~~ (tudo no mesmo Worker)',
+        isProject: true,
+        completed: false,
+        priority: 'high',
+        reminderEnabled: true,
+        reminderAt: offsetDateTimeISO(0, Math.min(22, nowHour + 2), 0),
+        listId: 'list_trabalho',
+        kanbanColumnId: 'col_doing',
+        kanbanPosition: 0,
+        tags: ['dev', 'cloudflare'],
+        checklists: [
+          {
+            id: 'cl_deploy',
+            title: 'Deploy Cloudflare',
+            items: [
+              { id: 'cli_1', text: 'Atualizar database_id no wrangler.jsonc', done: false },
+              { id: 'cli_2', text: 'Aplicar migrations no D1 remoto', done: false },
+              { id: 'cli_3', text: 'Instalar PWA no celular via navegador', done: false }
+            ]
+          }
+        ],
+        comments: [
+          {
+            id: 'cm_1',
+            author: 'Você',
+            text: 'Use `Ctrl+K` para pesquisar em **toda a conta** ou `Ctrl+Click` para abrir itens em nova aba.',
+            createdAt: new Date(Date.now() - 3600000).toISOString()
+          }
+        ],
+        createdAt: new Date(Date.now() - 86400000).toISOString()
+      },
+      {
+        id: 'item_overdue_sample',
+        title: 'Revisar tarefas atrasadas da semana',
+        description: 'Exemplo de tarefa com lembrete vencido aparecendo no painel de **Acompanhamento**.',
+        isProject: false,
+        completed: false,
+        priority: 'high',
+        reminderEnabled: true,
+        reminderAt: offsetDateTimeISO(-1, 15, 0),
+        listId: 'list_trabalho',
+        kanbanColumnId: 'col_todo',
+        kanbanPosition: 0,
+        tags: ['urgente'],
+        checklists: [],
+        comments: [],
+        createdAt: new Date(Date.now() - 172800000).toISOString()
+      }
+    ],
+    events: [
+      {
+        id: 'ev_today_1',
+        title: 'Planejamento do dia',
+        description: 'Revisar **agenda** e prioridades no quadro Kanban.',
+        date: offsetDateStr(0),
+        startTime: '10:00',
+        endTime: '11:00',
+        allDay: false,
+        color: '#2563eb'
+      }
+    ]
+  };
+}
+
+function readLocal(): WorkspaceSnapshot {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as WorkspaceSnapshot;
+      if (parsed && Array.isArray(parsed.items)) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  const seed = createSeedSnapshot();
+  writeLocal(seed);
+  return seed;
+}
+
+export function writeLocal(snapshot: WorkspaceSnapshot): void {
+  try {
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // ignore
+  }
+}
+
+async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers || {})
+    }
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as T;
+}
+
+export const api = {
+  async bootstrap(): Promise<WorkspaceSnapshot> {
+    try {
+      const data = await apiRequest<WorkspaceSnapshot>('/api/bootstrap');
+      backendMode = 'd1';
+      return data;
+    } catch {
+      backendMode = 'local';
+      return readLocal();
+    }
+  },
+
+  async createItem(item: TaskItem): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest('/api/items', { method: 'POST', body: JSON.stringify(item) });
+    }
+  },
+
+  async updateItem(item: TaskItem): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest(`/api/items/${encodeURIComponent(item.id)}`, { method: 'PUT', body: JSON.stringify(item) });
+    }
+  },
+
+  async deleteItem(id: string): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest(`/api/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    }
+  },
+
+  async createEvent(ev: CalendarEvent): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest('/api/events', { method: 'POST', body: JSON.stringify(ev) });
+    }
+  },
+
+  async updateEvent(ev: CalendarEvent): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest(`/api/events/${encodeURIComponent(ev.id)}`, { method: 'PUT', body: JSON.stringify(ev) });
+    }
+  },
+
+  async deleteEvent(id: string): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest(`/api/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    }
+  },
+
+  async createList(list: TaskList): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest('/api/lists', { method: 'POST', body: JSON.stringify(list) });
+    }
+  },
+
+  async deleteList(id: string): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest(`/api/lists/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    }
+  },
+
+  async createColumn(col: KanbanColumn): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest('/api/columns', { method: 'POST', body: JSON.stringify(col) });
+    }
+  },
+
+  async updateColumn(col: KanbanColumn): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest(`/api/columns/${encodeURIComponent(col.id)}`, { method: 'PUT', body: JSON.stringify(col) });
+    }
+  },
+
+  async deleteColumn(id: string): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest(`/api/columns/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    }
+  }
+};

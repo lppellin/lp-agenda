@@ -1,0 +1,650 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Bell, Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
+import type { CalendarEvent, TaskItem } from '../../../shared/types';
+import { useWorkspace } from '../../context/WorkspaceContext';
+import { getChecklistStats, isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
+import { stripMarkdown } from '../../utils/markdown';
+
+type CalViewMode = 'month' | 'week' | 'day';
+type CalEntry =
+  | { kind: 'event'; time: string; allDay: boolean; raw: CalendarEvent }
+  | { kind: 'task'; time: string; allDay: false; raw: TaskItem };
+
+export function CalendarView() {
+  const {
+    events,
+    items,
+    lists,
+    openEventModal,
+    openItemModal,
+    openNewEventModal,
+    openNewItemModal,
+    toggleItemCompleted
+  } = useWorkspace();
+
+  const [view, setView] = useState<CalViewMode>('month');
+  const [cursor, setCursor] = useState<Date>(() => new Date());
+  const [showEvents, setShowEvents] = useState(true);
+  const [showReminders, setShowReminders] = useState(true);
+  const [quickDate, setQuickDate] = useState<string | null>(null);
+
+  const todayStr = toDateStr(new Date());
+
+  const getEntriesForDate = (dateStr: string): CalEntry[] => {
+    const out: CalEntry[] = [];
+    if (showEvents) {
+      events
+        .filter((e) => e.date === dateStr)
+        .forEach((e) => out.push({ kind: 'event', time: e.allDay ? '00:00' : e.startTime || '09:00', allDay: e.allDay, raw: e }));
+    }
+    if (showReminders) {
+      items
+        .filter((i) => i.reminderEnabled && i.reminderAt && i.reminderAt.slice(0, 10) === dateStr)
+        .forEach((i) => out.push({ kind: 'task', time: i.reminderAt.slice(11, 16) || '09:00', allDay: false, raw: i }));
+    }
+    return out.sort((a, b) => (a.allDay === b.allDay ? a.time.localeCompare(b.time) : a.allDay ? -1 : 1));
+  };
+
+  const navigatePeriod = (dir: 'prev' | 'next' | 'today') => {
+    if (dir === 'today') {
+      setCursor(new Date());
+      return;
+    }
+    const delta = dir === 'next' ? 1 : -1;
+    const d = new Date(cursor);
+    if (view === 'month') d.setMonth(d.getMonth() + delta);
+    else if (view === 'week') d.setDate(d.getDate() + delta * 7);
+    else d.setDate(d.getDate() + delta);
+    setCursor(d);
+  };
+
+  let periodTitle = `${MONTHS_PT[cursor.getMonth()]} ${cursor.getFullYear()}`;
+  if (view === 'day') {
+    periodTitle = `${WEEKDAYS_SHORT[cursor.getDay()]}, ${cursor.getDate()} de ${MONTHS_PT[cursor.getMonth()]} ${cursor.getFullYear()}`;
+  } else if (view === 'week') {
+    const start = new Date(cursor);
+    start.setDate(cursor.getDate() - cursor.getDay());
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    periodTitle = `${start.getDate()} ${MONTHS_PT[start.getMonth()].slice(0, 3)} – ${end.getDate()} ${MONTHS_PT[end.getMonth()].slice(0, 3)} ${end.getFullYear()}`;
+  }
+
+  const renderMonth = () => {
+    const year = cursor.getFullYear();
+    const month = cursor.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const gridStart = new Date(year, month, 1 - firstDay.getDay());
+
+    const cells: Date[] = [];
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(gridStart);
+      d.setDate(gridStart.getDate() + i);
+      cells.push(d);
+    }
+
+    return (
+      <>
+        <div className="cal-weekdays">
+          {WEEKDAYS_SHORT.map((w) => (
+            <div key={w} className="cal-weekday">{w}</div>
+          ))}
+        </div>
+        <div style={{ flex: 1, overflowY: 'auto' }}>
+          <div className="cal-month-grid">
+            {cells.map((d) => {
+              const dateStr = toDateStr(d);
+              const inMonth = d.getMonth() === month;
+              const isToday = dateStr === todayStr;
+              const entries = getEntriesForDate(dateStr);
+
+              return (
+                <div
+                  key={dateStr}
+                  className={`cal-day-cell ${inMonth ? '' : 'outside'}`}
+                  onClick={() => setQuickDate(dateStr)}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: 999,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 12,
+                        fontWeight: isToday ? 700 : 500,
+                        background: isToday ? 'var(--primary)' : 'transparent',
+                        color: isToday ? 'var(--primary-fg)' : 'var(--fg)'
+                      }}
+                    >
+                      {d.getDate()}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, overflow: 'hidden' }}>
+                    {entries.slice(0, 4).map((entry) => {
+                      if (entry.kind === 'event') {
+                        const ev = entry.raw;
+                        return (
+                          <Link
+                            key={`ev_${ev.id}`}
+                            to={`/calendario?event=${encodeURIComponent(ev.id)}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                                e.preventDefault();
+                                openEventModal(ev.id);
+                              }
+                            }}
+                            style={{
+                              padding: '2px 6px',
+                              borderRadius: 5,
+                              fontSize: 11,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              overflow: 'hidden',
+                              whiteSpace: 'nowrap',
+                              background: `color-mix(in srgb, ${ev.color} 18%, transparent)`,
+                              borderLeft: `3px solid ${ev.color}`
+                            }}
+                            title={ev.title}
+                          >
+                            {!ev.allDay && <span className="mono" style={{ opacity: 0.75 }}>{ev.startTime}</span>}
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 500 }}>{ev.title}</span>
+                          </Link>
+                        );
+                      }
+
+                      const task = entry.raw;
+                      const overdue = isOverdue(task);
+                      return (
+                        <div
+                          key={`it_${task.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          style={{
+                            padding: '2px 5px',
+                            borderRadius: 5,
+                            fontSize: 11,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            border: `1px solid ${overdue ? 'var(--error)' : 'var(--border)'}`,
+                            background: 'var(--bg)'
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className={`check-circle ${overdue ? 'overdue' : ''} ${task.completed ? 'done' : ''}`}
+                            style={{ width: 13, height: 13 }}
+                            onClick={() => toggleItemCompleted(task.id)}
+                          >
+                            {task.completed && <Check size={9} strokeWidth={3} />}
+                          </button>
+                          <Link
+                            to={`/calendario?item=${encodeURIComponent(task.id)}`}
+                            onClick={(e) => {
+                              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                                e.preventDefault();
+                                openItemModal(task.id);
+                              }
+                            }}
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              overflow: 'hidden',
+                              whiteSpace: 'nowrap',
+                              textDecoration: task.completed ? 'line-through' : 'none',
+                              opacity: task.completed ? 0.6 : 1,
+                              color: overdue ? 'var(--error)' : 'var(--fg)'
+                            }}
+                          >
+                            <span className="mono" style={{ opacity: 0.75 }}>{entry.time}</span>
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{task.title}</span>
+                          </Link>
+                        </div>
+                      );
+                    })}
+                    {entries.length > 4 && (
+                      <div style={{ fontSize: 11, color: 'var(--muted)', paddingLeft: 4 }}>+{entries.length - 4} mais</div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </>
+    );
+  };
+
+  // Compact horizontal sequence of 7 days (never wraps, no empty hours)
+  const renderWeek = () => {
+    const start = new Date(cursor);
+    start.setDate(cursor.getDate() - cursor.getDay());
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      return { date: d, str: toDateStr(d), isToday: toDateStr(d) === todayStr };
+    });
+
+    return (
+      <div className="cal-week-scroll">
+        <div className="cal-week-row">
+          {days.map((day) => {
+            const entries = getEntriesForDate(day.str);
+            return (
+              <div key={day.str} className={`cal-week-col ${day.isToday ? 'today' : ''}`}>
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    borderBottom: '1px solid var(--border)',
+                    background: 'var(--sidebar)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexShrink: 0
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: 999,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        background: day.isToday ? 'var(--primary)' : 'var(--hover)',
+                        color: day.isToday ? 'var(--primary-fg)' : 'var(--fg)'
+                      }}
+                    >
+                      {day.date.getDate()}
+                    </span>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: day.isToday ? 'var(--primary)' : 'var(--muted)' }}>
+                      {WEEKDAYS_SHORT[day.date.getDay()]}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    {entries.length > 0 && <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>{entries.length}</span>}
+                    <button
+                      type="button"
+                      className="btn btn-icon btn-sm"
+                      style={{ width: 24, height: 24, border: 0 }}
+                      onClick={() => setQuickDate(day.str)}
+                      title={`Adicionar em ${day.date.getDate()}/${day.date.getMonth() + 1}`}
+                    >
+                      <Plus size={14} />
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  style={{ flex: 1, overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 8, cursor: 'pointer' }}
+                  onClick={() => setQuickDate(day.str)}
+                >
+                  {entries.length === 0 ? (
+                    <div style={{ padding: '18px 0', textAlign: 'center', fontSize: 12, color: 'var(--muted)', opacity: 0.7 }}>
+                      Livre
+                    </div>
+                  ) : (
+                    entries.map((entry) => {
+                      if (entry.kind === 'event') {
+                        const ev = entry.raw;
+                        return (
+                          <Link
+                            key={`ev_${ev.id}`}
+                            to={`/calendario?event=${encodeURIComponent(ev.id)}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                                e.preventDefault();
+                                openEventModal(ev.id);
+                              }
+                            }}
+                            style={{
+                              borderRadius: 10,
+                              padding: 8,
+                              border: '1px solid var(--border)',
+                              borderLeft: `3px solid ${ev.color}`,
+                              background: `color-mix(in srgb, ${ev.color} 15%, var(--bg))`,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 3
+                            }}
+                          >
+                            <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                              {ev.allDay ? 'Dia inteiro' : `${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''}`}
+                            </span>
+                            <span style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.35, wordBreak: 'break-word' }}>
+                              {ev.title}
+                            </span>
+                          </Link>
+                        );
+                      }
+
+                      const task = entry.raw;
+                      const overdue = isOverdue(task);
+                      return (
+                        <div
+                          key={`it_${task.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          style={{
+                            borderRadius: 10,
+                            padding: 8,
+                            border: `1px solid ${overdue ? 'var(--error)' : 'var(--border)'}`,
+                            background: 'var(--bg)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 5
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                            <span className="mono" style={{ fontSize: 11, color: overdue ? 'var(--error)' : 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                              <Bell size={11} /> {entry.time}
+                            </span>
+                            {task.isProject && <span className="badge badge-primary" style={{ fontSize: 10, padding: '1px 6px' }}>Proj</span>}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+                            <button
+                              type="button"
+                              className={`check-circle ${overdue ? 'overdue' : ''} ${task.completed ? 'done' : ''}`}
+                              style={{ width: 15, height: 15, marginTop: 1 }}
+                              onClick={() => toggleItemCompleted(task.id)}
+                            >
+                              {task.completed && <Check size={10} strokeWidth={3} />}
+                            </button>
+                            <Link
+                              to={`/calendario?item=${encodeURIComponent(task.id)}`}
+                              onClick={(e) => {
+                                if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                                  e.preventDefault();
+                                  openItemModal(task.id);
+                                }
+                              }}
+                              style={{
+                                flex: 1,
+                                minWidth: 0,
+                                fontSize: 12,
+                                fontWeight: 500,
+                                lineHeight: 1.35,
+                                wordBreak: 'break-word',
+                                textDecoration: task.completed ? 'line-through' : 'none',
+                                opacity: task.completed ? 0.6 : 1,
+                                color: overdue ? 'var(--error)' : 'var(--fg)'
+                              }}
+                            >
+                              {task.title}
+                            </Link>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  // Compact chronological Day view (no empty hours)
+  const renderDay = () => {
+    const dayStr = toDateStr(cursor);
+    const isToday = dayStr === todayStr;
+    const entries = getEntriesForDate(dayStr);
+    const allDays = entries.filter((e) => e.allDay);
+    const timed = entries.filter((e) => !e.allDay);
+
+    const renderRow = (entry: CalEntry) => {
+      if (entry.kind === 'event') {
+        const ev = entry.raw;
+        const snippet = stripMarkdown(ev.description);
+        return (
+          <Link
+            key={`ev_${ev.id}`}
+            to={`/calendario?event=${encodeURIComponent(ev.id)}`}
+            onClick={(e) => {
+              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                e.preventDefault();
+                openEventModal(ev.id);
+              }
+            }}
+            className="item-card"
+            style={{ borderLeft: `4px solid ${ev.color}`, padding: '12px 14px' }}
+          >
+            <div className="mono" style={{ width: 64, flexShrink: 0, fontSize: 12 }}>
+              <div style={{ fontWeight: 600 }}>{ev.allDay ? 'Dia todo' : ev.startTime}</div>
+              {!ev.allDay && ev.endTime && <div style={{ color: 'var(--muted)' }}>{ev.endTime}</div>}
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 600 }}>{ev.title}</div>
+              {snippet && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 3 }}>{snippet}</div>}
+            </div>
+          </Link>
+        );
+      }
+
+      const task = entry.raw;
+      const overdue = isOverdue(task);
+      const list = lists.find((l) => l.id === task.listId);
+      const stats = getChecklistStats(task);
+      return (
+        <div key={`it_${task.id}`} className={`item-card ${overdue ? 'overdue' : ''}`} style={{ padding: '12px 14px' }}>
+          <div className="mono" style={{ width: 64, flexShrink: 0, fontSize: 12, color: overdue ? 'var(--error)' : 'var(--fg)', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <Bell size={12} /> {entry.time}
+          </div>
+          <button
+            type="button"
+            className={`check-circle ${overdue ? 'overdue' : ''} ${task.completed ? 'done' : ''}`}
+            onClick={() => toggleItemCompleted(task.id)}
+          >
+            {task.completed && <Check size={11} strokeWidth={3} />}
+          </button>
+          <Link
+            to={`/calendario?item=${encodeURIComponent(task.id)}`}
+            onClick={(e) => {
+              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                e.preventDefault();
+                openItemModal(task.id);
+              }
+            }}
+            style={{ flex: 1, minWidth: 0 }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 14, fontWeight: 500, textDecoration: task.completed ? 'line-through' : 'none', opacity: task.completed ? 0.6 : 1, color: overdue ? 'var(--error)' : 'var(--fg)' }}>
+                {task.title}
+              </span>
+              {task.isProject && <span className="badge badge-primary">Projeto</span>}
+              {list && (
+                <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span className="dot" style={{ background: list.color }} /> {list.name}
+                </span>
+              )}
+              {task.isProject && stats.total > 0 && <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>☑ {stats.done}/{stats.total}</span>}
+            </div>
+          </Link>
+        </div>
+      );
+    };
+
+    return (
+      <div className="view-scroll">
+        <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 10, borderBottom: '1px solid var(--border)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 999,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 700,
+                  background: isToday ? 'var(--primary)' : 'var(--hover)',
+                  color: isToday ? 'var(--primary-fg)' : 'var(--fg)'
+                }}
+              >
+                {cursor.getDate()}
+              </span>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 600 }}>{periodTitle}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  {entries.length} {entries.length === 1 ? 'item agendado' : 'itens agendados'} · horários vazios ocultos
+                </div>
+              </div>
+            </div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setQuickDate(dayStr)}>
+              <Plus size={14} /> Adicionar
+            </button>
+          </div>
+
+          {allDays.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)' }}>Dia inteiro</div>
+              {allDays.map(renderRow)}
+            </div>
+          )}
+
+          {timed.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)' }}>Agenda do dia</div>
+              {timed.map(renderRow)}
+            </div>
+          )}
+
+          {entries.length === 0 && (
+            <div
+              onClick={() => setQuickDate(dayStr)}
+              style={{ borderRadius: 16, border: '1px dashed var(--border)', padding: 36, textAlign: 'center', cursor: 'pointer' }}
+            >
+              <div style={{ fontSize: 14, color: 'var(--muted)' }}>Nenhum evento ou lembrete neste dia</div>
+              <div style={{ fontSize: 12, color: 'var(--primary)', marginTop: 6, fontWeight: 500 }}>Clique para agendar</div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div className="view-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button type="button" className="btn btn-sm" onClick={() => navigatePeriod('today')}>Hoje</button>
+          <div style={{ display: 'inline-flex', borderRadius: 8, border: '1px solid var(--border)', overflow: 'hidden' }}>
+            <button type="button" className="btn btn-icon btn-sm" style={{ border: 0, borderRadius: 0 }} onClick={() => navigatePeriod('prev')}>
+              <ChevronLeft size={16} />
+            </button>
+            <button type="button" className="btn btn-icon btn-sm" style={{ border: 0, borderLeft: '1px solid var(--border)', borderRadius: 0 }} onClick={() => navigatePeriod('next')}>
+              <ChevronRight size={16} />
+            </button>
+          </div>
+          <h1 style={{ margin: 0, fontSize: 15, fontWeight: 600, marginLeft: 4 }}>{periodTitle}</h1>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <div className="hide-mobile" style={{ display: 'flex', gap: 4 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ borderColor: showEvents ? 'var(--primary)' : 'var(--border)', background: showEvents ? 'var(--accent)' : 'transparent' }}
+              onClick={() => setShowEvents((v) => !v)}
+            >
+              Eventos
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ borderColor: showReminders ? 'var(--primary)' : 'var(--border)', background: showReminders ? 'var(--accent)' : 'transparent' }}
+              onClick={() => setShowReminders((v) => !v)}
+            >
+              Lembretes
+            </button>
+          </div>
+
+          <div className="segmented">
+            {(['month', 'week', 'day'] as const).map((m) => (
+              <button key={m} type="button" className={`segmented-btn ${view === m ? 'active' : ''}`} onClick={() => setView(m)}>
+                {m === 'month' ? 'Mês' : m === 'week' ? 'Semana' : 'Dia'}
+              </button>
+            ))}
+          </div>
+
+          <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(toDateStr(cursor))}>
+            <Plus size={14} /> <span className="hide-mobile">Evento</span>
+          </button>
+        </div>
+      </div>
+
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {view === 'month' ? renderMonth() : view === 'week' ? renderWeek() : renderDay()}
+      </div>
+
+      {/* Day quick create popover */}
+      {quickDate && (
+        <div className="modal-backdrop" onClick={() => setQuickDate(null)}>
+          <div className="modal-box sm" style={{ maxWidth: 340 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <span style={{ fontWeight: 600, fontSize: 14 }}>Criar em {quickDate.split('-').reverse().join('/')}</span>
+              <button type="button" className="btn btn-icon btn-sm" style={{ border: 0 }} onClick={() => setQuickDate(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button
+                type="button"
+                className="item-card"
+                style={{ cursor: 'pointer', textAlign: 'left', flexDirection: 'column', gap: 2 }}
+                onClick={() => {
+                  const d = quickDate;
+                  setQuickDate(null);
+                  openNewEventModal(d);
+                }}
+              >
+                <strong style={{ fontSize: 13 }}>Novo Evento</strong>
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>Compromisso com horário na agenda</span>
+              </button>
+              <button
+                type="button"
+                className="item-card"
+                style={{ cursor: 'pointer', textAlign: 'left', flexDirection: 'column', gap: 2 }}
+                onClick={() => {
+                  const d = quickDate;
+                  setQuickDate(null);
+                  openNewItemModal({ isProject: false, reminderEnabled: true, reminderAt: `${d}T09:00` });
+                }}
+              >
+                <strong style={{ fontSize: 13 }}>Nova Tarefa com Lembrete</strong>
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>Aparece nas listas e no calendário</span>
+              </button>
+              <button
+                type="button"
+                className="item-card"
+                style={{ cursor: 'pointer', textAlign: 'left', flexDirection: 'column', gap: 2 }}
+                onClick={() => {
+                  const d = quickDate;
+                  setQuickDate(null);
+                  openNewItemModal({ isProject: true, reminderEnabled: true, reminderAt: `${d}T09:00` });
+                }}
+              >
+                <strong style={{ fontSize: 13 }}>Novo Projeto com Lembrete</strong>
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>Checklists, comentários e Kanban</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

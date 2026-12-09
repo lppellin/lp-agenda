@@ -1,0 +1,422 @@
+import { Hono } from 'hono';
+import type {
+  CalendarEvent,
+  Checklist,
+  ItemComment,
+  KanbanColumn,
+  TaskItem,
+  TaskList,
+  WorkspaceSnapshot
+} from '../shared/types';
+
+export interface Env {
+  DB: D1Database;
+  ASSETS: Fetcher;
+}
+
+const app = new Hono<{ Bindings: Env }>();
+
+// ============================================================================
+// HELPERS: Default seed on empty DB + FTS5 index sync
+// ============================================================================
+async function ensureDefaults(db: D1Database): Promise<void> {
+  const existingCols = await db.prepare('SELECT COUNT(*) as cnt FROM kanban_columns').first<{ cnt: number }>();
+  if (!existingCols || existingCols.cnt === 0) {
+    const defaultCols = [
+      { id: 'col_todo', name: 'A Fazer', color: '#475569', pos: 0 },
+      { id: 'col_doing', name: 'Em Andamento', color: '#2563eb', pos: 1 },
+      { id: 'col_review', name: 'Em Revisão', color: '#d97706', pos: 2 },
+      { id: 'col_done', name: 'Concluído', color: '#059669', pos: 3 }
+    ];
+    await db.batch(
+      defaultCols.map((c) =>
+        db.prepare('INSERT OR IGNORE INTO kanban_columns (id, name, color, position) VALUES (?, ?, ?, ?)').bind(c.id, c.name, c.color, c.pos)
+      )
+    );
+  }
+
+  const existingLists = await db.prepare('SELECT COUNT(*) as cnt FROM task_lists').first<{ cnt: number }>();
+  if (!existingLists || existingLists.cnt === 0) {
+    const defaultLists = [
+      { id: 'list_trabalho', name: 'Trabalho', color: '#2563eb', pos: 0 },
+      { id: 'list_pessoal', name: 'Pessoal', color: '#059669', pos: 1 },
+      { id: 'list_estudos', name: 'Estudos', color: '#d97706', pos: 2 }
+    ];
+    await db.batch(
+      defaultLists.map((l) =>
+        db.prepare('INSERT OR IGNORE INTO task_lists (id, name, color, position) VALUES (?, ?, ?, ?)').bind(l.id, l.name, l.color, l.pos)
+      )
+    );
+  }
+}
+
+async function upsertSearchIndex(db: D1Database, entityType: string, entityId: string, title: string, body: string) {
+  try {
+    await db.prepare('DELETE FROM search_index WHERE entity_type = ? AND entity_id = ?').bind(entityType, entityId).run();
+    await db
+      .prepare('INSERT INTO search_index (entity_type, entity_id, title, body) VALUES (?, ?, ?, ?)')
+      .bind(entityType, entityId, title, body)
+      .run();
+  } catch {
+    // FTS5 table might not exist yet if migration 0002 hasn't been applied
+  }
+}
+
+async function deleteSearchIndex(db: D1Database, entityType: string, entityId: string) {
+  try {
+    await db.prepare('DELETE FROM search_index WHERE entity_type = ? AND entity_id = ?').bind(entityType, entityId).run();
+  } catch {
+    // ignore
+  }
+}
+
+async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
+  await ensureDefaults(db);
+
+  const [listsRes, colsRes, itemsRes, checklistsRes, clItemsRes, commentsRes, eventsRes] = await Promise.all([
+    db.prepare('SELECT id, name, color, position FROM task_lists ORDER BY position ASC, created_at ASC').all<TaskList>(),
+    db.prepare('SELECT id, name, color, position FROM kanban_columns ORDER BY position ASC, created_at ASC').all<KanbanColumn>(),
+    db.prepare('SELECT * FROM items ORDER BY created_at DESC').all<Record<string, unknown>>(),
+    db.prepare('SELECT * FROM checklists ORDER BY position ASC').all<Record<string, unknown>>(),
+    db.prepare('SELECT * FROM checklist_items ORDER BY position ASC').all<Record<string, unknown>>(),
+    db.prepare('SELECT * FROM comments ORDER BY created_at ASC').all<Record<string, unknown>>(),
+    db.prepare('SELECT * FROM calendar_events ORDER BY date ASC, start_time ASC').all<Record<string, unknown>>()
+  ]);
+
+  const clItemsByChecklist = new Map<string, { id: string; text: string; done: boolean }[]>();
+  for (const row of clItemsRes.results || []) {
+    const cid = String(row.checklist_id);
+    const arr = clItemsByChecklist.get(cid) || [];
+    arr.push({ id: String(row.id), text: String(row.text), done: Boolean(row.done) });
+    clItemsByChecklist.set(cid, arr);
+  }
+
+  const checklistsByItem = new Map<string, Checklist[]>();
+  for (const row of checklistsRes.results || []) {
+    const iid = String(row.item_id);
+    const arr = checklistsByItem.get(iid) || [];
+    arr.push({
+      id: String(row.id),
+      title: String(row.title),
+      items: clItemsByChecklist.get(String(row.id)) || []
+    });
+    checklistsByItem.set(iid, arr);
+  }
+
+  const commentsByItem = new Map<string, ItemComment[]>();
+  for (const row of commentsRes.results || []) {
+    const iid = String(row.item_id);
+    const arr = commentsByItem.get(iid) || [];
+    arr.push({
+      id: String(row.id),
+      author: String(row.author || 'Você'),
+      text: String(row.body_md || ''),
+      createdAt: String(row.created_at || new Date().toISOString())
+    });
+    commentsByItem.set(iid, arr);
+  }
+
+  const items: TaskItem[] = (itemsRes.results || []).map((row) => {
+    let tags: string[] = [];
+    try {
+      tags = JSON.parse(String(row.tags_json || '[]'));
+    } catch {
+      tags = [];
+    }
+    const id = String(row.id);
+    return {
+      id,
+      title: String(row.title),
+      description: String(row.description_md || ''),
+      isProject: Boolean(row.is_project),
+      completed: Boolean(row.completed),
+      priority: (String(row.priority || 'medium') as TaskItem['priority']),
+      reminderEnabled: Boolean(row.reminder_enabled),
+      reminderAt: row.reminder_at ? String(row.reminder_at) : '',
+      listId: row.list_id ? String(row.list_id) : '',
+      kanbanColumnId: row.kanban_column_id ? String(row.kanban_column_id) : '',
+      kanbanPosition: Number(row.kanban_position || 0),
+      tags,
+      checklists: checklistsByItem.get(id) || [],
+      comments: commentsByItem.get(id) || [],
+      createdAt: String(row.created_at || new Date().toISOString())
+    };
+  });
+
+  const events: CalendarEvent[] = (eventsRes.results || []).map((row) => ({
+    id: String(row.id),
+    title: String(row.title),
+    description: String(row.description_md || ''),
+    date: String(row.date),
+    startTime: String(row.start_time || '09:00'),
+    endTime: String(row.end_time || '10:00'),
+    allDay: Boolean(row.all_day),
+    color: String(row.color || '#2563eb')
+  }));
+
+  return {
+    lists: listsRes.results || [],
+    kanbanColumns: colsRes.results || [],
+    items,
+    events
+  };
+}
+
+// ============================================================================
+// ROUTES
+// ============================================================================
+app.get('/api/health', (c) => c.json({ ok: true, service: 'lp-agenda' }));
+
+app.get('/api/bootstrap', async (c) => {
+  const snapshot = await loadSnapshot(c.env.DB);
+  return c.json(snapshot);
+});
+
+// --- ITEMS (Tasks + Projects) ---
+app.post('/api/items', async (c) => {
+  const item = await c.req.json<TaskItem>();
+  const db = c.env.DB;
+
+  await db
+    .prepare(
+      `INSERT INTO items (id, title, description_md, is_project, completed, priority, reminder_enabled, reminder_at, list_id, kanban_column_id, kanban_position, tags_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+    )
+    .bind(
+      item.id,
+      item.title,
+      item.description || '',
+      item.isProject ? 1 : 0,
+      item.completed ? 1 : 0,
+      item.priority || 'medium',
+      item.reminderEnabled ? 1 : 0,
+      item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
+      item.listId || null,
+      item.kanbanColumnId || null,
+      item.kanbanPosition || 0,
+      JSON.stringify(item.tags || []),
+      item.createdAt || new Date().toISOString()
+    )
+    .run();
+
+  await replaceItemChildren(db, item);
+  await indexItem(db, item);
+  return c.json(item, 201);
+});
+
+app.put('/api/items/:id', async (c) => {
+  const id = c.req.param('id');
+  const item = await c.req.json<TaskItem>();
+  const db = c.env.DB;
+
+  await db
+    .prepare(
+      `UPDATE items SET
+        title = ?, description_md = ?, is_project = ?, completed = ?, priority = ?,
+        reminder_enabled = ?, reminder_at = ?, reminder_sent = 0,
+        list_id = ?, kanban_column_id = ?, kanban_position = ?, tags_json = ?,
+        updated_at = datetime('now')
+       WHERE id = ?`
+    )
+    .bind(
+      item.title,
+      item.description || '',
+      item.isProject ? 1 : 0,
+      item.completed ? 1 : 0,
+      item.priority || 'medium',
+      item.reminderEnabled ? 1 : 0,
+      item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
+      item.listId || null,
+      item.kanbanColumnId || null,
+      item.kanbanPosition || 0,
+      JSON.stringify(item.tags || []),
+      id
+    )
+    .run();
+
+  await replaceItemChildren(db, { ...item, id });
+  await indexItem(db, { ...item, id });
+  return c.json({ ...item, id });
+});
+
+app.delete('/api/items/:id', async (c) => {
+  const id = c.req.param('id');
+  await c.env.DB.prepare('DELETE FROM items WHERE id = ?').bind(id).run();
+  await deleteSearchIndex(c.env.DB, 'item', id);
+  return c.json({ deleted: true });
+});
+
+async function replaceItemChildren(db: D1Database, item: TaskItem) {
+  await db.prepare('DELETE FROM checklists WHERE item_id = ?').bind(item.id).run();
+  await db.prepare('DELETE FROM comments WHERE item_id = ?').bind(item.id).run();
+
+  const stmts: D1PreparedStatement[] = [];
+  (item.checklists || []).forEach((cl, clIdx) => {
+    stmts.push(
+      db.prepare('INSERT INTO checklists (id, item_id, title, position) VALUES (?, ?, ?, ?)').bind(cl.id, item.id, cl.title, clIdx)
+    );
+    (cl.items || []).forEach((ci, ciIdx) => {
+      stmts.push(
+        db
+          .prepare('INSERT INTO checklist_items (id, checklist_id, text, done, position) VALUES (?, ?, ?, ?, ?)')
+          .bind(ci.id, cl.id, ci.text, ci.done ? 1 : 0, ciIdx)
+      );
+    });
+  });
+
+  (item.comments || []).forEach((cm) => {
+    stmts.push(
+      db
+        .prepare('INSERT INTO comments (id, item_id, author, body_md, created_at) VALUES (?, ?, ?, ?, ?)')
+        .bind(cm.id, item.id, cm.author || 'Você', cm.text, cm.createdAt || new Date().toISOString())
+    );
+  });
+
+  if (stmts.length > 0) {
+    await db.batch(stmts);
+  }
+}
+
+async function indexItem(db: D1Database, item: TaskItem) {
+  const checklistText = (item.checklists || []).map((cl) => `${cl.title} ${cl.items.map((x) => x.text).join(' ')}`).join(' ');
+  const commentText = (item.comments || []).map((cm) => cm.text).join(' ');
+  const body = `${item.description || ''} ${checklistText} ${commentText} ${(item.tags || []).join(' ')}`;
+  await upsertSearchIndex(db, 'item', item.id, item.title, body);
+}
+
+// --- CALENDAR EVENTS ---
+app.post('/api/events', async (c) => {
+  const ev = await c.req.json<CalendarEvent>();
+  await c.env.DB.prepare(
+    `INSERT INTO calendar_events (id, title, description_md, date, start_time, end_time, all_day, color, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+  )
+    .bind(ev.id, ev.title, ev.description || '', ev.date, ev.startTime || '09:00', ev.endTime || '10:00', ev.allDay ? 1 : 0, ev.color || '#2563eb')
+    .run();
+  await upsertSearchIndex(c.env.DB, 'event', ev.id, ev.title, `${ev.description || ''} ${ev.date}`);
+  return c.json(ev, 201);
+});
+
+app.put('/api/events/:id', async (c) => {
+  const id = c.req.param('id');
+  const ev = await c.req.json<CalendarEvent>();
+  await c.env.DB.prepare(
+    `UPDATE calendar_events SET title = ?, description_md = ?, date = ?, start_time = ?, end_time = ?, all_day = ?, color = ?, updated_at = datetime('now')
+     WHERE id = ?`
+  )
+    .bind(ev.title, ev.description || '', ev.date, ev.startTime || '09:00', ev.endTime || '10:00', ev.allDay ? 1 : 0, ev.color || '#2563eb', id)
+    .run();
+  await upsertSearchIndex(c.env.DB, 'event', id, ev.title, `${ev.description || ''} ${ev.date}`);
+  return c.json({ ...ev, id });
+});
+
+app.delete('/api/events/:id', async (c) => {
+  const id = c.req.param('id');
+  await c.env.DB.prepare('DELETE FROM calendar_events WHERE id = ?').bind(id).run();
+  await deleteSearchIndex(c.env.DB, 'event', id);
+  return c.json({ deleted: true });
+});
+
+// --- CUSTOM TASK LISTS ---
+app.post('/api/lists', async (c) => {
+  const list = await c.req.json<TaskList>();
+  await c.env.DB.prepare('INSERT INTO task_lists (id, name, color, position) VALUES (?, ?, ?, ?)')
+    .bind(list.id, list.name, list.color || '#2563eb', list.position || 0)
+    .run();
+  await upsertSearchIndex(c.env.DB, 'list', list.id, list.name, 'lista personalizada');
+  return c.json(list, 201);
+});
+
+app.delete('/api/lists/:id', async (c) => {
+  const id = c.req.param('id');
+  await c.env.DB.prepare('DELETE FROM task_lists WHERE id = ?').bind(id).run();
+  await deleteSearchIndex(c.env.DB, 'list', id);
+  return c.json({ deleted: true });
+});
+
+// --- KANBAN COLUMNS ---
+app.post('/api/columns', async (c) => {
+  const col = await c.req.json<KanbanColumn>();
+  await c.env.DB.prepare('INSERT INTO kanban_columns (id, name, color, position) VALUES (?, ?, ?, ?)')
+    .bind(col.id, col.name, col.color || '#475569', col.position || 0)
+    .run();
+  await upsertSearchIndex(c.env.DB, 'column', col.id, col.name, 'coluna kanban');
+  return c.json(col, 201);
+});
+
+app.put('/api/columns/:id', async (c) => {
+  const id = c.req.param('id');
+  const col = await c.req.json<Partial<KanbanColumn>>();
+  await c.env.DB.prepare('UPDATE kanban_columns SET name = ?, color = ? WHERE id = ?')
+    .bind(col.name || 'Sem nome', col.color || '#475569', id)
+    .run();
+  await upsertSearchIndex(c.env.DB, 'column', id, col.name || '', 'coluna kanban');
+  return c.json({ id, ...col });
+});
+
+app.delete('/api/columns/:id', async (c) => {
+  const id = c.req.param('id');
+  await c.env.DB.prepare('DELETE FROM kanban_columns WHERE id = ?').bind(id).run();
+  await deleteSearchIndex(c.env.DB, 'column', id);
+  return c.json({ deleted: true });
+});
+
+// --- GLOBAL SEARCH (FTS5) ---
+app.get('/api/search', async (c) => {
+  const q = (c.req.query('q') || '').trim();
+  if (!q) return c.json({ results: [] });
+
+  const safeQuery = q
+    .split(/\s+/)
+    .map((term) => `"${term.replace(/"/g, '""')}"*`)
+    .join(' ');
+
+  try {
+    const res = await c.env.DB.prepare(
+      'SELECT entity_type, entity_id, title FROM search_index WHERE search_index MATCH ? LIMIT 25'
+    )
+      .bind(safeQuery)
+      .all<{ entity_type: string; entity_id: string; title: string }>();
+    return c.json({ results: res.results || [] });
+  } catch {
+    return c.json({ results: [] });
+  }
+});
+
+// --- WEB PUSH SUBSCRIPTION ---
+app.post('/api/push/subscribe', async (c) => {
+  const body = await c.req.json<{ endpoint: string; keys?: { p256dh?: string; auth?: string } }>();
+  if (!body.endpoint) return c.json({ error: 'Missing endpoint' }, 400);
+  const id = `sub_${Date.now().toString(36)}`;
+  await c.env.DB.prepare(
+    `INSERT INTO push_subscriptions (id, endpoint, p256dh, auth)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth`
+  )
+    .bind(id, body.endpoint, body.keys?.p256dh || '', body.keys?.auth || '')
+    .run();
+  return c.json({ ok: true });
+});
+
+// Fallback to Cloudflare Static Assets (SPA)
+app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
+
+export default {
+  fetch: app.fetch,
+  async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext) {
+    // Runs every minute via Cloudflare Cron Triggers to flag due reminders
+    const nowIso = new Date().toISOString().slice(0, 16);
+    const due = await env.DB.prepare(
+      `SELECT id, title, reminder_at FROM items
+       WHERE completed = 0 AND reminder_enabled = 1 AND reminder_sent = 0 AND reminder_at <= ?`
+    )
+      .bind(nowIso)
+      .all<{ id: string; title: string; reminder_at: string }>();
+
+    if (due.results && due.results.length > 0) {
+      await env.DB.batch(
+        due.results.map((row) => env.DB.prepare('UPDATE items SET reminder_sent = 1 WHERE id = ?').bind(row.id))
+      );
+    }
+  }
+};

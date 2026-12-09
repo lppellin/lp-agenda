@@ -1,0 +1,48 @@
+# LP Agenda
+
+Aplicativo unificado de **Agenda**, **Tarefas/Projetos** e **Quadro Kanban** inspirado em **Google Agenda**, **Apple Reminders** e **Trello**, hospedado **100% na Cloudflare** (Workers + Static Assets + D1 SQLite) e instalável como **PWA** em celulares (Android e iOS).
+
+## Funcionalidades
+
+- **Home**: exibe a **Agenda de hoje** (eventos + tarefas com lembrete em ordem cronológica) com atalhos **`+ Evento`** e **`+ Tarefa`** e painel lateral de **Acompanhamento** (Atrasadas e Em andamento) expandido por padrão.
+- **Calendário**: visões **Mês**, **Semana** (7 dias em sequência horizontal rolável, sem horários vazios) e **Dia** (lista cronológica compacta, sem horários vazios), exibindo eventos e tarefas com lembrete integrados.
+- **Tarefas e Projetos**: listas inteligentes (*Hoje*, *Agendados*, *Todos*, *Projetos*, *Concluídos*) + criação de **listas personalizadas**. Ao marcar **"Ativar como Projeto"** no modal, ele se expande com **checklists**, **comentários** e **etiquetas** estilo Trello.
+- **Markdown**: formatação com negrito, itálico, tachado, código, listas e checkboxes interativos clicáveis.
+- **Quadro Kanban**: colunas personalizáveis (criar, editar nome/cor, excluir) e arrastar-e-soltar (*drag & drop*).
+- **Pesquisa Global (`Ctrl+K` / `Cmd+K`)**: busca em toda a conta (eventos, tarefas, projetos, checklists, comentários, listas e colunas).
+- **Nova Aba (`Ctrl+Click` / Botão do Meio)**: rotas reais com `<Link>` permitindo abrir qualquer tela, lista, tarefa, projeto ou evento diretamente em uma nova aba.
+- **PWA Mobile**: manifesto e Service Worker prontos para instalar direto pelo navegador (*Compartilhar → Adicionar à Tela de Início* no iOS ou *Instalar aplicativo* no Android).
+
+## Desenvolvimento Local
+
+```bash
+npm install
+npm run db:migrate:local
+```
+
+Em dois terminais:
+```bash
+# Terminal 1 — API Cloudflare Workers + D1 local (http://127.0.0.1:8787)
+npm run dev:worker
+
+# Terminal 2 — Frontend Vite React (http://localhost:5173)
+npm run dev
+```
+
+*(Se rodar apenas `npm run dev` sem o Worker, o app funciona automaticamente em modo local com `localStorage`.)*
+
+## Deploy na Cloudflare (100% Cloudflare)
+
+1. Crie o banco D1 na sua conta Cloudflare:
+   ```bash
+   npx wrangler d1 create lp-agenda-db
+   ```
+2. Copie o `database_id` retornado para o arquivo `wrangler.jsonc`.
+3. Aplique as migrations SQLite no D1 remoto:
+   ```bash
+   npm run db:migrate:remote
+   ```
+4. Faça o build e deploy único (Frontend PWA + API + Cron Trigger):
+   ```bash
+   npm run deploy
+   ```

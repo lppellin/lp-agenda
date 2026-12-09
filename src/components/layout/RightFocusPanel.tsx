@@ -1,0 +1,257 @@
+import { Link, useLocation } from 'react-router-dom';
+import { Bell, Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import type { TaskItem } from '../../../shared/types';
+import { useWorkspace } from '../../context/WorkspaceContext';
+import {
+  formatRelativeOverdue,
+  formatReminderShort,
+  getChecklistStats,
+  isOverdue
+} from '../../utils/dates';
+
+function PanelBody({ onClose }: { onClose: () => void }) {
+  const { pathname } = useLocation();
+  const {
+    items,
+    lists,
+    kanbanColumns,
+    toggleItemCompleted,
+    openItemModal,
+    openNewItemModal
+  } = useWorkspace();
+
+  const overdueItems = items
+    .filter((i) => isOverdue(i))
+    .sort((a, b) => new Date(a.reminderAt).getTime() - new Date(b.reminderAt).getTime());
+
+  const overdueIds = new Set(overdueItems.map((i) => i.id));
+  const inProgressItems = items
+    .filter((i) => !i.completed && !overdueIds.has(i.id))
+    .filter((i) => {
+      const col = kanbanColumns.find((c) => c.id === i.kanbanColumnId);
+      const colDoing =
+        col &&
+        (col.id === 'col_doing' ||
+          col.id === 'col_review' ||
+          col.name.toLowerCase().includes('andamento') ||
+          col.name.toLowerCase().includes('revis'));
+      return Boolean(colDoing || i.isProject || (i.reminderEnabled && i.reminderAt));
+    })
+    .sort((a, b) => {
+      if (a.reminderAt && b.reminderAt) return new Date(a.reminderAt).getTime() - new Date(b.reminderAt).getTime();
+      if (a.reminderAt) return -1;
+      if (b.reminderAt) return 1;
+      return (b.isProject ? 1 : 0) - (a.isProject ? 1 : 0);
+    });
+
+  const renderCard = (item: TaskItem, overdue: boolean) => {
+    const stats = getChecklistStats(item);
+    const list = lists.find((l) => l.id === item.listId);
+    const col = kanbanColumns.find((c) => c.id === item.kanbanColumnId);
+    const href = `${pathname}?item=${encodeURIComponent(item.id)}`;
+
+    return (
+      <div key={item.id} className={`item-card ${overdue ? 'overdue' : ''}`}>
+        <button
+          type="button"
+          className={`check-circle ${overdue ? 'overdue' : ''} ${item.completed ? 'done' : ''}`}
+          style={{ marginTop: 2 }}
+          onClick={() => toggleItemCompleted(item.id)}
+          title="Concluir"
+        >
+          {item.completed && <Check size={11} strokeWidth={3} />}
+        </button>
+
+        <Link
+          to={href}
+          onClick={(e) => {
+            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+              e.preventDefault();
+              openItemModal(item.id);
+            }
+          }}
+          style={{ flex: 1, minWidth: 0 }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 500, lineHeight: 1.35, wordBreak: 'break-word' }}>
+            {item.title}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 }}>
+            {item.isProject && <span className="badge badge-primary">Projeto</span>}
+            {overdue ? (
+              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--error)' }}>
+                {formatRelativeOverdue(item.reminderAt)}
+              </span>
+            ) : item.reminderEnabled && item.reminderAt ? (
+              <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                <Bell size={11} />
+                {formatReminderShort(item.reminderAt)}
+              </span>
+            ) : null}
+            {list && (
+              <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <span className="dot" style={{ background: list.color }} />
+                {list.name}
+              </span>
+            )}
+            {col && <span style={{ fontSize: 11, color: 'var(--muted)' }}>· {col.name}</span>}
+          </div>
+
+          {item.isProject && stats.total > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+              <div className="progress-track">
+                <div className={`progress-fill ${stats.pct === 100 ? 'complete' : ''}`} style={{ width: `${stats.pct}%` }} />
+              </div>
+              <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                {stats.done}/{stats.total}
+              </span>
+            </div>
+          )}
+        </Link>
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <div
+        style={{
+          height: 48,
+          padding: '0 14px',
+          borderBottom: '1px solid var(--border)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexShrink: 0
+        }}
+      >
+        <span style={{ fontWeight: 600, fontSize: 14 }}>Acompanhamento</span>
+        <button type="button" className="btn btn-sm" style={{ border: 0, height: 28, padding: '0 6px', color: 'var(--muted)' }} onClick={onClose}>
+          <span>Ocultar</span>
+          <ChevronRight size={15} />
+        </button>
+      </div>
+
+      <div style={{ flex: 1, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <section>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+            <h2
+              style={{
+                margin: 0,
+                fontSize: 11,
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
+                color: 'var(--error)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6
+              }}
+            >
+              <span className="dot" style={{ background: 'var(--error)' }} />
+              Atrasadas
+            </h2>
+            <span className={`badge ${overdueItems.length ? 'badge-error' : ''}`}>{overdueItems.length}</span>
+          </div>
+          {overdueItems.length ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {overdueItems.map((i) => renderCard(i, true))}
+            </div>
+          ) : (
+            <div style={{ border: '1px dashed var(--border)', borderRadius: 12, padding: 12, textAlign: 'center', fontSize: 12, color: 'var(--muted)' }}>
+              Nenhuma tarefa atrasada
+            </div>
+          )}
+        </section>
+
+        <section>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+            <h2
+              style={{
+                margin: 0,
+                fontSize: 11,
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
+                color: 'var(--muted)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6
+              }}
+            >
+              <span className="dot" style={{ background: 'var(--primary)' }} />
+              Em andamento
+            </h2>
+            <span className="badge">{inProgressItems.length}</span>
+          </div>
+          {inProgressItems.length ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {inProgressItems.map((i) => renderCard(i, false))}
+            </div>
+          ) : (
+            <div style={{ border: '1px dashed var(--border)', borderRadius: 12, padding: 12, textAlign: 'center', fontSize: 12, color: 'var(--muted)' }}>
+              Nenhum item em andamento
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div style={{ padding: 10, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ width: '100%' }}
+          onClick={() => openNewItemModal()}
+        >
+          <Plus size={14} />
+          <span>Nova tarefa / projeto</span>
+        </button>
+      </div>
+    </>
+  );
+}
+
+export function RightFocusPanel() {
+  const { items, rightPanelOpen, setRightPanelOpen, mobileDrawerOpen, setMobileDrawerOpen } = useWorkspace();
+  const overdueCount = items.filter((i) => isOverdue(i)).length;
+
+  return (
+    <>
+      {rightPanelOpen ? (
+        <aside className="right-panel" aria-label="Acompanhamento de tarefas">
+          <PanelBody onClose={() => setRightPanelOpen(false)} />
+        </aside>
+      ) : (
+        <button
+          type="button"
+          className="right-rail-collapsed"
+          onClick={() => setRightPanelOpen(true)}
+          title="Expandir painel de Acompanhamento"
+        >
+          <ChevronLeft size={16} color="var(--muted)" />
+          <span className="vertical-label">Em andamento &amp; Atrasadas</span>
+          <span
+            className="badge"
+            style={{
+              width: 24,
+              height: 24,
+              padding: 0,
+              justifyContent: 'center',
+              background: overdueCount > 0 ? 'var(--error)' : 'var(--hover)',
+              color: overdueCount > 0 ? '#fff' : 'var(--muted)'
+            }}
+          >
+            {overdueCount}
+          </span>
+        </button>
+      )}
+
+      {mobileDrawerOpen && (
+        <div className="mobile-drawer-backdrop" onClick={() => setMobileDrawerOpen(false)}>
+          <div className="mobile-drawer" onClick={(e) => e.stopPropagation()}>
+            <PanelBody onClose={() => setMobileDrawerOpen(false)} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

@@ -117,12 +117,6 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
   }
 
   const items: TaskItem[] = (itemsRes.results || []).map((row) => {
-    let tags: string[] = [];
-    try {
-      tags = JSON.parse(String(row.tags_json || '[]'));
-    } catch {
-      tags = [];
-    }
     const id = String(row.id);
     return {
       id,
@@ -130,13 +124,12 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
       description: String(row.description_md || ''),
       isProject: Boolean(row.is_project),
       completed: Boolean(row.completed),
-      priority: (String(row.priority || 'medium') as TaskItem['priority']),
+      starred: String(row.priority || '') === 'high',
       reminderEnabled: Boolean(row.reminder_enabled),
       reminderAt: row.reminder_at ? String(row.reminder_at) : '',
       listId: row.list_id ? String(row.list_id) : '',
       kanbanColumnId: row.kanban_column_id ? String(row.kanban_column_id) : '',
       kanbanPosition: Number(row.kanban_position || 0),
-      tags,
       checklists: checklistsByItem.get(id) || [],
       comments: commentsByItem.get(id) || [],
       createdAt: String(row.created_at || new Date().toISOString())
@@ -188,13 +181,13 @@ app.post('/api/items', async (c) => {
       item.description || '',
       item.isProject ? 1 : 0,
       item.completed ? 1 : 0,
-      item.priority || 'medium',
+      item.starred ? 'high' : 'medium',
       item.reminderEnabled ? 1 : 0,
       item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
       item.listId || null,
       item.kanbanColumnId || null,
       item.kanbanPosition || 0,
-      JSON.stringify(item.tags || []),
+      '[]',
       item.createdAt || new Date().toISOString()
     )
     .run();
@@ -223,13 +216,13 @@ app.put('/api/items/:id', async (c) => {
       item.description || '',
       item.isProject ? 1 : 0,
       item.completed ? 1 : 0,
-      item.priority || 'medium',
+      item.starred ? 'high' : 'medium',
       item.reminderEnabled ? 1 : 0,
       item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
       item.listId || null,
       item.kanbanColumnId || null,
       item.kanbanPosition || 0,
-      JSON.stringify(item.tags || []),
+      '[]',
       id
     )
     .run();
@@ -280,7 +273,7 @@ async function replaceItemChildren(db: D1Database, item: TaskItem) {
 async function indexItem(db: D1Database, item: TaskItem) {
   const checklistText = (item.checklists || []).map((cl) => `${cl.title} ${cl.items.map((x) => x.text).join(' ')}`).join(' ');
   const commentText = (item.comments || []).map((cm) => cm.text).join(' ');
-  const body = `${item.description || ''} ${checklistText} ${commentText} ${(item.tags || []).join(' ')}`;
+  const body = `${item.description || ''} ${checklistText} ${commentText}`;
   await upsertSearchIndex(db, 'item', item.id, item.title, body);
 }
 

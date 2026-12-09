@@ -1,5 +1,3 @@
-export type Priority = 'low' | 'medium' | 'high';
-
 export interface TaskList {
   id: string;
   name: string;
@@ -39,13 +37,12 @@ export interface TaskItem {
   description: string;
   isProject: boolean;
   completed: boolean;
-  priority: Priority;
+  starred: boolean;
   reminderEnabled: boolean;
   reminderAt: string;
   listId: string;
   kanbanColumnId: string;
   kanbanPosition: number;
-  tags: string[];
   checklists: Checklist[];
   comments: ItemComment[];
   createdAt: string;
@@ -86,13 +83,4 @@ export const COLOR_PALETTE = [
   { id: 'rose', name: 'Coral', hex: '#e11d48' },
   { id: 'cyan', name: 'Ciano', hex: '#0891b2' },
   { id: 'slate', name: 'Grafite', hex: '#475569' }
-] as const;
-
-export const AVAILABLE_TAGS = [
-  { id: 'urgente', label: 'Urgente', hex: '#be123c' },
-  { id: 'dev', label: 'Dev', hex: '#1d4ed8' },
-  { id: 'design', label: 'Design', hex: '#0e7490' },
-  { id: 'cloudflare', label: 'Cloudflare', hex: '#b45309' },
-  { id: 'pessoal', label: 'Pessoal', hex: '#047857' },
-  { id: 'financeiro', label: 'Financeiro', hex: '#475569' }
 ] as const;

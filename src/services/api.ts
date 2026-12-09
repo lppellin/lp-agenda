@@ -31,13 +31,12 @@ export function createSeedSnapshot(): WorkspaceSnapshot {
           '### Checklist inicial\nSubir o app com **Cloudflare Workers + D1 SQLite + PWA**.\n\n- [x] Estrutura React + Hono + D1\n- [ ] Criar banco D1 com `wrangler d1 create lp-agenda-db`\n- [ ] Rodar `npm run db:migrate:remote`\n- ~~Servidor separado~~ (tudo no mesmo Worker)',
         isProject: true,
         completed: false,
-        priority: 'high',
+        starred: true,
         reminderEnabled: true,
         reminderAt: offsetDateTimeISO(0, Math.min(22, nowHour + 2), 0),
         listId: 'list_trabalho',
         kanbanColumnId: 'col_doing',
         kanbanPosition: 0,
-        tags: ['dev', 'cloudflare'],
         checklists: [
           {
             id: 'cl_deploy',
@@ -65,13 +64,12 @@ export function createSeedSnapshot(): WorkspaceSnapshot {
         description: 'Exemplo de tarefa com lembrete vencido aparecendo no painel de **Acompanhamento**.',
         isProject: false,
         completed: false,
-        priority: 'high',
+        starred: true,
         reminderEnabled: true,
         reminderAt: offsetDateTimeISO(-1, 15, 0),
         listId: 'list_trabalho',
         kanbanColumnId: 'col_todo',
         kanbanPosition: 0,
-        tags: ['urgente'],
         checklists: [],
         comments: [],
         createdAt: new Date(Date.now() - 172800000).toISOString()
@@ -97,7 +95,18 @@ function readLocal(): WorkspaceSnapshot {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as WorkspaceSnapshot;
-      if (parsed && Array.isArray(parsed.items)) return parsed;
+      if (parsed && Array.isArray(parsed.items)) {
+        return {
+          ...parsed,
+          items: parsed.items.map((rawItem) => {
+            const legacy = rawItem as TaskItem & { priority?: string };
+            return {
+              ...rawItem,
+              starred: typeof legacy.starred === 'boolean' ? legacy.starred : legacy.priority === 'high'
+            };
+          })
+        };
+      }
     }
   } catch {
     // ignore

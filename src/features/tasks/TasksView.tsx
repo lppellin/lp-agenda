@@ -1,15 +1,13 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Bell, Check, CheckSquare, MessageSquare, Plus } from 'lucide-react';
-import { AVAILABLE_TAGS, type TaskItem } from '../../../shared/types';
+import { Link, useParams } from 'react-router-dom';
+import { Bell, Check, CheckSquare, MessageSquare, Plus, Star } from 'lucide-react';
+import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { SimpleListModal } from '../../components/modals/SimpleListModal';
 import { formatReminderShort, getChecklistStats, isOverdue, offsetDateTimeISO, toDateStr, uid } from '../../utils/dates';
 import { stripMarkdown } from '../../utils/markdown';
 
 export function TasksView() {
   const { listId } = useParams<{ listId?: string }>();
-  const navigate = useNavigate();
   const {
     items,
     lists,
@@ -17,23 +15,22 @@ export function TasksView() {
     openItemModal,
     openNewItemModal,
     toggleItemCompleted,
-    saveItem,
-    createList,
-    deleteList
+    toggleItemStarred,
+    saveItem
   } = useWorkspace();
 
   const activeFilter = listId || 'all';
   const [subFilter, setSubFilter] = useState<'all' | 'projects' | 'reminders'>('all');
   const [quickTitle, setQuickTitle] = useState('');
-  const [newListModalOpen, setNewListModalOpen] = useState(false);
 
   const todayStr = toDateStr(new Date());
 
   const smartCards = [
+    { id: 'all', label: 'Todos', color: 'var(--muted)', count: items.filter((i) => !i.completed).length },
     { id: 'today', label: 'Hoje', color: 'var(--primary)', count: items.filter((i) => !i.completed && i.reminderEnabled && i.reminderAt && i.reminderAt.slice(0, 10) <= todayStr).length },
     { id: 'scheduled', label: 'Agendados', color: 'var(--error)', count: items.filter((i) => !i.completed && i.reminderEnabled && i.reminderAt).length },
-    { id: 'all', label: 'Todos', color: 'var(--muted)', count: items.filter((i) => !i.completed).length },
-    { id: 'projects', label: 'Projetos', color: 'var(--warning)', count: items.filter((i) => !i.completed && i.isProject).length },
+    { id: 'favorites', label: 'Favoritos', color: 'var(--warning)', count: items.filter((i) => !i.completed && i.starred).length },
+    { id: 'projects', label: 'Projetos', color: 'var(--primary-text)', count: items.filter((i) => !i.completed && i.isProject).length },
     { id: 'completed', label: 'Concluídos', color: 'var(--success)', count: items.filter((i) => i.completed).length }
   ];
 
@@ -44,6 +41,7 @@ export function TasksView() {
     .filter((i) => {
       if (activeFilter === 'today') return !i.completed && i.reminderEnabled && i.reminderAt && i.reminderAt.slice(0, 10) <= todayStr;
       if (activeFilter === 'scheduled') return !i.completed && i.reminderEnabled && i.reminderAt;
+      if (activeFilter === 'favorites') return !i.completed && i.starred;
       if (activeFilter === 'all') return !i.completed;
       if (activeFilter === 'projects') return !i.completed && i.isProject;
       if (activeFilter === 'completed') return i.completed;
@@ -75,13 +73,14 @@ export function TasksView() {
       description: '',
       isProject: isProj,
       completed: false,
-      priority: 'medium',
+      starred: activeFilter === 'favorites',
       reminderEnabled: hasRem,
-      reminderAt: hasRem ? offsetDateTimeISO(0, 18, 0) : '',
+      reminderAt: hasRem ? offsetDateTimeISO(0, 12, 0) : '',
       listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '',
-      kanbanColumnId: isProj ? kanbanColumns[0]?.id || '' : '',
+      kanbanColumnId: hasRem
+        ? (kanbanColumns.find((c) => /a fazer|todo/i.test(c.name))?.id || kanbanColumns[0]?.id || '')
+        : '',
       kanbanPosition: 0,
-      tags: [],
       checklists: [],
       comments: [],
       createdAt: new Date().toISOString()
@@ -115,15 +114,20 @@ export function TasksView() {
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            onClick={() => openNewItemModal({ listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '' })}
+            onClick={() =>
+              openNewItemModal({
+                listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '',
+                starred: activeFilter === 'favorites'
+              })
+            }
           >
             <Plus size={14} aria-hidden="true" /> Nova tarefa
           </button>
         </div>
       </div>
 
-      {/* Smart & Custom Filter Strip */}
-      <div style={{ padding: '10px 24px', borderBottom: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
+      {/* Mobile-only Filter & Lists Strip (desktop uses LeftNavRail) */}
+      <div className="mobile-only-strip" style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
         <div className="smart-strip">
           {smartCards.map((sc) => (
             <Link
@@ -136,58 +140,20 @@ export function TasksView() {
               <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>{sc.count}</span>
             </Link>
           ))}
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
-          <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--muted)', flexShrink: 0, marginRight: 2 }}>
-            Listas:
-          </span>
           {lists.map((list) => {
-            const active = activeFilter === list.id;
             const cnt = items.filter((i) => i.listId === list.id && !i.completed).length;
             return (
-              <div
+              <Link
                 key={list.id}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  borderRadius: 6,
-                  border: `1px solid ${active ? 'var(--border-control)' : 'var(--border)'}`,
-                  background: active ? 'var(--active-bg)' : 'transparent',
-                  flexShrink: 0
-                }}
+                to={`/tarefas/${encodeURIComponent(list.id)}`}
+                className={`smart-tab ${activeFilter === list.id ? 'active' : ''}`}
               >
-                <Link
-                  to={`/tarefas/${encodeURIComponent(list.id)}`}
-                  style={{ padding: '3px 7px 3px 9px', fontSize: 12, fontWeight: active ? 600 : 500, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                >
-                  <span className="dot" aria-hidden="true" style={{ background: list.color }} />
-                  <span>{list.name}</span>
-                  <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>{cnt}</span>
-                </Link>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await deleteList(list.id);
-                    if (active) navigate('/tarefas');
-                  }}
-                  style={{ border: 0, background: 'transparent', color: 'var(--muted)', padding: '2px 7px 2px 2px', cursor: 'pointer', fontSize: 14, minWidth: 24, minHeight: 24 }}
-                  aria-label={`Excluir lista ${list.name}`}
-                  title={`Excluir lista ${list.name}`}
-                >
-                  ×
-                </button>
-              </div>
+                <span className="dot" aria-hidden="true" style={{ background: list.color }} />
+                <span>{list.name}</span>
+                <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>{cnt}</span>
+              </Link>
             );
           })}
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            style={{ minHeight: 26, fontSize: 12, padding: '2px 8px' }}
-            onClick={() => setNewListModalOpen(true)}
-          >
-            + Nova lista
-          </button>
         </div>
       </div>
 
@@ -215,7 +181,12 @@ export function TasksView() {
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                onClick={() => openNewItemModal({ listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '' })}
+                onClick={() =>
+                  openNewItemModal({
+                    listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '',
+                    starred: activeFilter === 'favorites'
+                  })
+                }
               >
                 Criar nova tarefa ou projeto
               </button>
@@ -265,7 +236,6 @@ export function TasksView() {
                           {item.title}
                         </span>
                         {item.isProject && <span className="badge badge-primary">Projeto</span>}
-                        {item.priority === 'high' && <span className="badge badge-error-soft">Alta</span>}
                       </div>
 
                       {snippet && (
@@ -300,16 +270,19 @@ export function TasksView() {
                             <MessageSquare size={11} aria-hidden="true" /> {item.comments.length}
                           </span>
                         )}
-                        {item.tags.map((tid) => {
-                          const t = AVAILABLE_TAGS.find((x) => x.id === tid);
-                          return t ? (
-                            <span key={tid} className="tag-pill" data-tag={t.id}>
-                              {t.label}
-                            </span>
-                          ) : null;
-                        })}
                       </div>
                     </Link>
+
+                    <button
+                      type="button"
+                      className={`star-btn star-btn-compact ${item.starred ? 'active' : ''}`}
+                      aria-label={item.starred ? `Remover ${item.title} dos favoritos` : `Marcar ${item.title} como favorito`}
+                      aria-pressed={item.starred}
+                      title={item.starred ? 'Remover dos favoritos' : 'Favoritar'}
+                      onClick={() => toggleItemStarred(item.id)}
+                    >
+                      <Star size={14} fill={item.starred ? 'currentColor' : 'none'} aria-hidden="true" />
+                    </button>
                   </div>
                 );
               })}
@@ -317,17 +290,6 @@ export function TasksView() {
           )}
         </div>
       </div>
-
-      <SimpleListModal
-        open={newListModalOpen}
-        title="Nova Lista Personalizada"
-        placeholder="Ex: Casa, Compras, Faculdade…"
-        onClose={() => setNewListModalOpen(false)}
-        onSubmit={async (name, color) => {
-          const created = await createList(name, color);
-          navigate(`/tarefas/${encodeURIComponent(created.id)}`);
-        }}
-      />
     </div>
   );
 }

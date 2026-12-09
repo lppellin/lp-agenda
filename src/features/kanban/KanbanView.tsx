@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Check, MessageSquare, Plus } from 'lucide-react';
-import { AVAILABLE_TAGS, type KanbanColumn } from '../../../shared/types';
+import { Bell, Check, MessageSquare, Plus, Star } from 'lucide-react';
+import type { KanbanColumn } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../../components/modals/SimpleListModal';
 import { formatReminderShort, getChecklistStats, isOverdue } from '../../utils/dates';
@@ -14,6 +14,7 @@ export function KanbanView() {
     openItemModal,
     openNewItemModal,
     toggleItemCompleted,
+    toggleItemStarred,
     moveItemToColumn,
     createColumn,
     updateColumn,
@@ -171,17 +172,9 @@ export function KanbanView() {
                         }}
                         className={`kanban-card ${draggingId === card.id ? 'dragging' : ''}`}
                       >
-                        {(card.isProject || card.tags.length > 0) && (
+                        {card.isProject && (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                            {card.isProject && <span className="badge badge-primary">Projeto</span>}
-                            {card.tags.map((tid) => {
-                              const t = AVAILABLE_TAGS.find((x) => x.id === tid);
-                              return t ? (
-                                <span key={tid} className="tag-pill" data-tag={t.id}>
-                                  {t.label}
-                                </span>
-                              ) : null;
-                            })}
+                            <span className="badge badge-primary">Projeto</span>
                           </div>
                         )}
 
@@ -217,6 +210,17 @@ export function KanbanView() {
                           >
                             {card.title}
                           </Link>
+                          <button
+                            type="button"
+                            className={`star-btn star-btn-compact ${card.starred ? 'active' : ''}`}
+                            style={{ marginTop: -3, marginRight: -4 }}
+                            aria-label={card.starred ? `Remover ${card.title} dos favoritos` : `Marcar ${card.title} como favorito`}
+                            aria-pressed={card.starred}
+                            title={card.starred ? 'Remover dos favoritos' : 'Favoritar'}
+                            onClick={() => toggleItemStarred(card.id)}
+                          >
+                            <Star size={13} fill={card.starred ? 'currentColor' : 'none'} aria-hidden="true" />
+                          </button>
                         </div>
 
                         {card.isProject && stats.total > 0 && (

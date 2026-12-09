@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, CalendarPlus, Check, CheckSquare, Plus } from 'lucide-react';
+import { Bell, CalendarPlus, Check, CheckSquare, Plus, Star } from 'lucide-react';
 import type { CalendarEvent, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { getChecklistStats, isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
@@ -20,7 +20,8 @@ export function HomeView() {
     openItemModal,
     openNewEventModal,
     openNewItemModal,
-    toggleItemCompleted
+    toggleItemCompleted,
+    toggleItemStarred
   } = useWorkspace();
 
   // Keep right Acompanhamento panel expanded by default when entering Home
@@ -159,6 +160,16 @@ export function HomeView() {
             </p>
           )}
         </Link>
+        <button
+          type="button"
+          className={`star-btn star-btn-compact ${task.starred ? 'active' : ''}`}
+          aria-label={task.starred ? `Remover ${task.title} dos favoritos` : `Marcar ${task.title} como favorito`}
+          aria-pressed={task.starred}
+          title={task.starred ? 'Remover dos favoritos' : 'Favoritar'}
+          onClick={() => toggleItemStarred(task.id)}
+        >
+          <Star size={14} fill={task.starred ? 'currentColor' : 'none'} aria-hidden="true" />
+        </button>
       </div>
     );
   };

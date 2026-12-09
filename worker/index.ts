@@ -297,6 +297,50 @@ app.post('/api/events', async (c) => {
   return c.json(ev, 201);
 });
 
+app.post('/api/events/import', async (c) => {
+  const body = await c.req.json<{ events?: CalendarEvent[] }>();
+  const list = Array.isArray(body.events) ? body.events : [];
+  if (list.length === 0) return c.json({ imported: 0 });
+
+  const db = c.env.DB;
+  const CHUNK_SIZE = 50;
+
+  for (let i = 0; i < list.length; i += CHUNK_SIZE) {
+    const chunk = list.slice(i, i + CHUNK_SIZE);
+    const insertStmts = chunk.map((ev) =>
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO calendar_events (id, title, description_md, date, start_time, end_time, all_day, color, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+        )
+        .bind(
+          ev.id,
+          ev.title,
+          ev.description || '',
+          ev.date,
+          ev.startTime || '09:00',
+          ev.endTime || '10:00',
+          ev.allDay ? 1 : 0,
+          ev.color || '#2563eb'
+        )
+    );
+    await db.batch(insertStmts);
+
+    try {
+      const ftsStmts = chunk.map((ev) =>
+        db
+          .prepare('INSERT INTO search_index (entity_type, entity_id, title, body) VALUES (?, ?, ?, ?)')
+          .bind('event', ev.id, ev.title, `${ev.description || ''} ${ev.date}`)
+      );
+      await db.batch(ftsStmts);
+    } catch {
+      // FTS5 table might not exist yet if migration 0002 hasn't been applied
+    }
+  }
+
+  return c.json({ imported: list.length }, 201);
+});
+
 app.put('/api/events/:id', async (c) => {
   const id = c.req.param('id');
   const ev = await c.req.json<CalendarEvent>();

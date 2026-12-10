@@ -1,13 +1,72 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Check, MessageSquare, Plus, Star } from 'lucide-react';
-import type { KanbanColumn } from '../../../shared/types';
+import { ArrowUpDown, Bell, Check, MessageSquare, Plus, Star, X } from 'lucide-react';
+import type { KanbanColumn, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../../components/modals/SimpleListModal';
-import { formatReminderShort, getChecklistStats, isOverdue } from '../../utils/dates';
+import { CustomSelect } from '../../components/ui/CustomSelect';
+import { formatReminderShort, getChecklistStats, getReminderStatus } from '../../utils/dates';
+
+type KanbanSortMode = 'manual' | 'reminder' | 'starred' | 'title' | 'newest';
+
+const KANBAN_SORT_OPTIONS: { value: KanbanSortMode; label: string }[] = [
+  { value: 'manual', label: 'Ordem manual (arrastar)' },
+  { value: 'reminder', label: 'Prazo / lembrete' },
+  { value: 'starred', label: 'Favoritos primeiro' },
+  { value: 'title', label: 'Título (A–Z)' },
+  { value: 'newest', label: 'Mais recentes' }
+];
+
+const KANBAN_SORT_STORAGE_KEY = 'lp_agenda_kanban_col_sort_v1';
+
+function readColSortMap(): Record<string, KanbanSortMode> {
+  try {
+    const raw = localStorage.getItem(KANBAN_SORT_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, KanbanSortMode>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function sortKanbanCards(cards: TaskItem[], mode: KanbanSortMode): TaskItem[] {
+  const arr = [...cards];
+  if (mode === 'manual') {
+    return arr.sort((a, b) => {
+      if (a.kanbanPosition !== b.kanbanPosition) return a.kanbanPosition - b.kanbanPosition;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }
+  if (mode === 'title') {
+    return arr.sort((a, b) => a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' }));
+  }
+  if (mode === 'newest') {
+    return arr.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+  if (mode === 'starred') {
+    return arr.sort((a, b) => {
+      if (a.starred !== b.starred) return a.starred ? -1 : 1;
+      return a.kanbanPosition - b.kanbanPosition;
+    });
+  }
+  // reminder
+  const statusRank = (s: ReturnType<typeof getReminderStatus>) =>
+    s === 'overdue' ? 0 : s === 'past-time' ? 1 : 2;
+  return arr.sort((a, b) => {
+    const ar = statusRank(getReminderStatus(a));
+    const br = statusRank(getReminderStatus(b));
+    if (ar !== br) return ar - br;
+    if (a.reminderEnabled && a.reminderAt && b.reminderEnabled && b.reminderAt) {
+      return new Date(a.reminderAt).getTime() - new Date(b.reminderAt).getTime();
+    }
+    if (a.reminderEnabled && a.reminderAt) return -1;
+    if (b.reminderEnabled && b.reminderAt) return 1;
+    return a.kanbanPosition - b.kanbanPosition;
+  });
+}
 
 export function KanbanView() {
   const {
+    isDemoMode,
     items,
     lists,
     kanbanColumns,
@@ -16,6 +75,7 @@ export function KanbanView() {
     toggleItemCompleted,
     toggleItemStarred,
     moveItemToColumn,
+    reorderKanbanColumnItems,
     createColumn,
     updateColumn,
     deleteColumn
@@ -25,8 +85,42 @@ export function KanbanView() {
   const [projectsOnly, setProjectsOnly] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropColId, setDropColId] = useState<string | null>(null);
+  const [cardDropTarget, setCardDropTarget] = useState<{ id: string; pos: 'before' | 'after' } | null>(null);
+  const [colSortBy, setColSortBy] = useState<Record<string, KanbanSortMode>>(readColSortMap);
+  const [openSortColId, setOpenSortColId] = useState<string | null>(null);
   const [newColOpen, setNewColOpen] = useState(false);
   const [editingCol, setEditingCol] = useState<KanbanColumn | null>(null);
+
+  useEffect(() => {
+    if (!openSortColId) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest('.kanban-sort-wrap')) {
+        setOpenSortColId(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenSortColId(null);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openSortColId]);
+
+  const setColumnSort = (colId: string, mode: KanbanSortMode) => {
+    setColSortBy((prev) => {
+      const next = { ...prev, [colId]: mode };
+      try {
+        localStorage.setItem(KANBAN_SORT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    setOpenSortColId(null);
+  };
 
   const boardItems = items.filter((item) => {
     if (!item.kanbanColumnId) return false;
@@ -41,46 +135,51 @@ export function KanbanView() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <h1 className="view-title">Quadro Kanban</h1>
           <span className="hide-mobile" style={{ fontSize: 12, color: 'var(--muted)' }}>
-            Arraste os cartões entre colunas
+            {isDemoMode ? 'Somente visualização' : 'Arraste os cartões entre colunas'}
           </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <select
-            className="select select-sm"
-            style={{ width: 'auto' }}
-            aria-label="Filtrar cartões por lista de tarefas"
+          <CustomSelect
+            size="sm"
+            ariaLabel="Filtrar cartões por lista de tarefas"
             value={listFilter}
-            onChange={(e) => setListFilter(e.target.value)}
-          >
-            <option value="all">Todas as listas</option>
-            {lists.map((l) => (
-              <option key={l.id} value={l.id}>{l.name}</option>
-            ))}
-          </select>
+            onChange={(val) => setListFilter(val)}
+            style={{ minWidth: 152 }}
+            options={[
+              { value: 'all', label: 'Todas as listas' },
+              ...lists.map((l) => ({ value: l.id, label: l.name, dotColor: l.color }))
+            ]}
+          />
 
           <label
             className="btn btn-sm"
-            style={{ minHeight: 32, gap: 6, fontWeight: 400, background: 'var(--bg)' }}
+            style={{ minHeight: 30, gap: 6, fontWeight: 500, background: 'var(--bg)' }}
           >
             <input
               type="checkbox"
+              className="checkbox"
               checked={projectsOnly}
               onChange={(e) => setProjectsOnly(e.target.checked)}
-              style={{ accentColor: 'var(--primary)' }}
             />
-            <span>Só Projetos</span>
+            <span>Somente projetos</span>
           </label>
 
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setNewColOpen(true)}>
-            <Plus size={14} aria-hidden="true" /> Nova coluna
-          </button>
+          {!isDemoMode && (
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setNewColOpen(true)}>
+              <Plus size={14} aria-hidden="true" /> Nova coluna
+            </button>
+          )}
         </div>
       </div>
 
       <div className="kanban-scroll">
         {kanbanColumns.map((col) => {
-          const cards = boardItems.filter((i) => i.kanbanColumnId === col.id);
+          const sortMode = colSortBy[col.id] || 'manual';
+          const cards = sortKanbanCards(
+            boardItems.filter((i) => i.kanbanColumnId === col.id),
+            sortMode
+          );
           return (
             <div
               key={col.id}
@@ -99,7 +198,14 @@ export function KanbanView() {
                 const id = draggingId || e.dataTransfer.getData('text/plain');
                 setDropColId(null);
                 setDraggingId(null);
-                if (id) moveItemToColumn(id, col.id);
+                setCardDropTarget(null);
+                if (!id) return;
+                const colCardIds = cards.map((c) => c.id).filter((cid) => cid !== id);
+                if (colCardIds.length === cards.length) {
+                  void reorderKanbanColumnItems(col.id, [...colCardIds, id]);
+                } else {
+                  void moveItemToColumn(id, col.id);
+                }
               }}
             >
               <div
@@ -109,7 +215,7 @@ export function KanbanView() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  gap: 8,
+                  gap: 6,
                   flexShrink: 0
                 }}
               >
@@ -117,33 +223,83 @@ export function KanbanView() {
                   <span className="dot" style={{ background: col.color, width: 9, height: 9 }} />
                   <button
                     type="button"
-                    onClick={() => setEditingCol(col)}
+                    disabled={isDemoMode}
+                    onClick={() => !isDemoMode && setEditingCol(col)}
                     style={{
                       border: 0,
                       background: 'transparent',
                       padding: 0,
                       fontWeight: 600,
-                      fontSize: 13,
-                      cursor: 'pointer',
+                      fontSize: '0.8125rem',
+                      cursor: isDemoMode ? 'default' : 'pointer',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap'
                     }}
-                    title="Clique para editar nome ou cor da coluna"
+                    title={isDemoMode ? col.name : 'Clique para editar nome ou cor da coluna'}
                   >
                     {col.name}
                   </button>
                   <span className="badge">{cards.length}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => deleteColumn(col.id)}
-                  style={{ border: 0, background: 'transparent', color: 'var(--muted)', cursor: 'pointer', fontSize: 16, padding: '2px 6px', minWidth: 26, minHeight: 26 }}
-                  aria-label={`Excluir coluna ${col.name}`}
-                  title={`Excluir coluna ${col.name}`}
-                >
-                  ×
-                </button>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+                  <div className="kanban-sort-wrap">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon btn-sm"
+                      style={{
+                        width: 26,
+                        minHeight: 26,
+                        color: sortMode !== 'manual' || openSortColId === col.id ? 'var(--primary-text)' : 'var(--muted)'
+                      }}
+                      aria-label={`Ordenar itens de ${col.name}`}
+                      aria-expanded={openSortColId === col.id}
+                      aria-haspopup="menu"
+                      title={`Ordenar: ${KANBAN_SORT_OPTIONS.find((o) => o.value === sortMode)?.label}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenSortColId((cur) => (cur === col.id ? null : col.id));
+                      }}
+                    >
+                      <ArrowUpDown size={13} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+                    </button>
+                    {openSortColId === col.id && (
+                      <div className="ui-popover kanban-sort-menu" role="menu" aria-label={`Ordenação de ${col.name}`}>
+                        <div className="tracking-config-title">Ordenar coluna</div>
+                        {KANBAN_SORT_OPTIONS.map((opt) => {
+                          const selected = sortMode === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={selected}
+                              className={`ui-select-option ${selected ? 'selected' : ''}`}
+                              onClick={() => setColumnSort(col.id, opt.value)}
+                            >
+                              <span>{opt.label}</span>
+                              {selected && (
+                                <Check size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" className="ui-select-check" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  {!isDemoMode && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon btn-sm"
+                      style={{ width: 26, minHeight: 26 }}
+                      onClick={() => deleteColumn(col.id)}
+                      aria-label={`Excluir coluna ${col.name}`}
+                      title={`Excluir coluna ${col.name}`}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div style={{ flex: 1, overflowY: 'auto', padding: 10, display: 'flex', flexDirection: 'column', gap: 10, minHeight: 80 }}>
@@ -153,21 +309,68 @@ export function KanbanView() {
                   </div>
                 ) : (
                   cards.map((card) => {
-                    const overdue = isOverdue(card);
+                    const reminderStatus = getReminderStatus(card);
+                    const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
                     const stats = getChecklistStats(card);
+
+                    const dropPosClass =
+                      cardDropTarget?.id === card.id
+                        ? cardDropTarget.pos === 'before'
+                          ? 'drop-before'
+                          : 'drop-after'
+                        : '';
+                    const hasCardMeta = Boolean(
+                      (card.reminderEnabled && card.reminderAt) ||
+                      (card.isProject && card.comments.length > 0)
+                    );
 
                     return (
                       <div
                         key={card.id}
-                        draggable
+                        draggable={!isDemoMode}
                         onDragStart={(e) => {
+                          if (isDemoMode) return;
                           setDraggingId(card.id);
                           e.dataTransfer.effectAllowed = 'move';
                           e.dataTransfer.setData('text/plain', card.id);
                         }}
+                        onDragOver={(e) => {
+                          if (!draggingId || draggingId === card.id) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setDropColId(col.id);
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const pos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                          setCardDropTarget({ id: card.id, pos });
+                        }}
+                        onDragLeave={(e) => {
+                          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                            setCardDropTarget((cur) => (cur?.id === card.id ? null : cur));
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const sourceId = draggingId || e.dataTransfer.getData('text/plain');
+                          const pos = cardDropTarget?.id === card.id ? cardDropTarget.pos : 'after';
+                          setDraggingId(null);
+                          setDropColId(null);
+                          setCardDropTarget(null);
+                          if (!sourceId || sourceId === card.id) return;
+                          const ids = cards.map((c) => c.id).filter((id) => id !== sourceId);
+                          const targetIdx = ids.indexOf(card.id);
+                          if (targetIdx === -1) return;
+                          const insertIdx = pos === 'before' ? targetIdx : targetIdx + 1;
+                          ids.splice(insertIdx, 0, sourceId);
+                          if (sortMode !== 'manual') {
+                            setColumnSort(col.id, 'manual');
+                          }
+                          void reorderKanbanColumnItems(col.id, ids);
+                        }}
                         onDragEnd={() => {
                           setDraggingId(null);
                           setDropColId(null);
+                          setCardDropTarget(null);
                         }}
                         onClick={(e) => {
                           if ((e.target as HTMLElement).closest('button, select, a, input')) return;
@@ -177,12 +380,12 @@ export function KanbanView() {
                           }
                           openItemModal(card.id);
                         }}
-                        className={`kanban-card ${draggingId === card.id ? 'dragging' : ''}`}
+                        className={`kanban-card ${draggingId === card.id ? 'dragging' : ''} ${dropPosClass}`}
                       >
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                           <button
                             type="button"
-                            className={`check-circle ${overdue ? 'overdue' : ''} ${card.completed ? 'done' : ''}`}
+                            className={`check-circle ${statusClass} ${card.completed ? 'done' : ''}`}
                             style={{ marginTop: 1, width: 16, height: 16 }}
                             aria-label={card.completed ? `Reabrir ${card.title}` : `Concluir ${card.title}`}
                             aria-pressed={card.completed}
@@ -242,98 +445,108 @@ export function KanbanView() {
                           </div>
                         )}
 
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 11, color: 'var(--muted)' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, minWidth: 0 }}>
+                        {hasCardMeta && (
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: '0.75rem', color: 'var(--muted)' }}>
                             {card.reminderEnabled && card.reminderAt && (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: overdue ? 'var(--error-text)' : 'var(--muted)', fontWeight: overdue ? 600 : 400 }}>
-                                <Bell size={11} aria-hidden="true" /> {formatReminderShort(card.reminderAt)}
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 3,
+                                  color:
+                                    reminderStatus === 'overdue'
+                                      ? 'var(--error-text)'
+                                      : reminderStatus === 'past-time'
+                                        ? 'var(--warning-text)'
+                                        : 'var(--muted)',
+                                  fontWeight: reminderStatus !== 'none' ? 600 : 400
+                                }}
+                              >
+                                <Bell size={12} aria-hidden="true" /> {formatReminderShort(card.reminderAt)}
                               </span>
                             )}
                             {card.isProject && card.comments.length > 0 && (
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                                <MessageSquare size={11} aria-hidden="true" /> {card.comments.length}
+                                <MessageSquare size={12} aria-hidden="true" /> {card.comments.length}
                               </span>
                             )}
                           </div>
-
-                          <select
-                            className="select kanban-move-select"
-                            value={card.kanbanColumnId}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => moveItemToColumn(card.id, e.target.value)}
-                            aria-label={`Mover "${card.title}" para outra coluna`}
-                            title="Mover para outra coluna"
-                          >
-                            {kanbanColumns.map((c) => (
-                              <option key={c.id} value={c.id}>{c.name}</option>
-                            ))}
-                          </select>
-                        </div>
+                        )}
                       </div>
                     );
                   })
                 )}
               </div>
 
-              <div style={{ padding: 8, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ width: '100%' }}
-                  onClick={() => openNewItemModal({ kanbanColumnId: col.id, isProject: false })}
-                >
-                  <Plus size={14} aria-hidden="true" /> Adicionar cartão
-                </button>
-              </div>
+              {!isDemoMode && (
+                <div style={{ padding: 8, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ width: '100%' }}
+                    onClick={() => openNewItemModal({ kanbanColumnId: col.id, isProject: false })}
+                  >
+                    <Plus size={14} aria-hidden="true" /> Adicionar cartão
+                  </button>
+                </div>
+              )}
             </div>
           );
         })}
 
-        <button
-          type="button"
-          onClick={() => setNewColOpen(true)}
-          style={{
-            width: 248,
-            flexShrink: 0,
-            height: 46,
-            borderRadius: 12,
-            border: '1px dashed var(--border-control)',
-            background: 'transparent',
-            color: 'var(--muted)',
-            fontSize: 13,
-            fontWeight: 500,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            cursor: 'pointer'
-          }}
-        >
-          <Plus size={15} aria-hidden="true" /> Adicionar nova coluna
-        </button>
+        {!isDemoMode && (
+          <button
+            type="button"
+            onClick={() => setNewColOpen(true)}
+            style={{
+              width: 248,
+              flexShrink: 0,
+              height: 46,
+              borderRadius: 12,
+              border: '1px dashed var(--border-control)',
+              background: 'transparent',
+              color: 'var(--muted)',
+              fontSize: 13,
+              fontWeight: 500,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              cursor: 'pointer'
+            }}
+          >
+            <Plus size={15} aria-hidden="true" /> Adicionar nova coluna
+          </button>
+        )}
       </div>
 
       <SimpleListModal
         open={newColOpen}
-        title="Nova Coluna no Kanban"
+        title="Nova coluna no Kanban"
         placeholder="Ex: Backlog, Aguardando Cliente…"
+        checkboxLabel="Mostrar no Acompanhamento"
+        checkboxHelp="Exibe os cartões desta coluna como um bloco no painel lateral."
+        initialChecked={false}
         onClose={() => setNewColOpen(false)}
-        onSubmit={(name, color) => {
-          void createColumn(name, color);
+        onSubmit={(name, color, showInTracking) => {
+          void createColumn(name, color, showInTracking);
         }}
       />
 
       <SimpleListModal
         open={editingCol !== null}
-        title="Editar Coluna do Kanban"
+        title="Editar coluna do Kanban"
         placeholder="Nome da coluna"
         submitLabel="Salvar"
         initialName={editingCol?.name || ''}
         initialColor={editingCol?.color || '#2563eb'}
+        checkboxLabel="Mostrar no Acompanhamento"
+        checkboxHelp="Exibe os cartões desta coluna como um bloco no painel lateral."
+        initialChecked={Boolean(editingCol?.showInTracking)}
         onClose={() => setEditingCol(null)}
-        onSubmit={(name, color) => {
+        onSubmit={(name, color, showInTracking) => {
           if (editingCol) {
-            void updateColumn({ ...editingCol, name, color });
+            void updateColumn({ ...editingCol, name, color, showInTracking });
           }
         }}
       />

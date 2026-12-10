@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Check, CheckSquare, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import type { CalendarEvent, TaskItem } from '../../../shared/types';
@@ -16,6 +16,7 @@ export function CalendarView() {
   const {
     events,
     items,
+    weekStartsOn,
     openEventModal,
     openItemModal,
     openNewEventModal,
@@ -28,8 +29,31 @@ export function CalendarView() {
   const [showEvents, setShowEvents] = useState(true);
   const [showReminders, setShowReminders] = useState(true);
   const [quickDate, setQuickDate] = useState<string | null>(null);
+  const weekScrollRef = useRef<HTMLDivElement>(null);
+  const todayColRef = useRef<HTMLDivElement>(null);
 
   const todayStr = toDateStr(new Date());
+
+  const getWeekStart = (d: Date): Date => {
+    const start = new Date(d);
+    const diff = (d.getDay() - weekStartsOn + 7) % 7;
+    start.setDate(d.getDate() - diff);
+    return start;
+  };
+
+  useEffect(() => {
+    if (view !== 'week') return;
+    const raf = requestAnimationFrame(() => {
+      const container = weekScrollRef.current;
+      const target = todayColRef.current;
+      if (!container || !target) return;
+      const maxScroll = container.scrollWidth - container.clientWidth;
+      if (maxScroll <= 0) return;
+      const desired = target.offsetLeft - (container.clientWidth - target.clientWidth) / 2;
+      container.scrollTo({ left: Math.max(0, Math.min(maxScroll, desired)), behavior: 'auto' });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [view, cursor, weekStartsOn]);
 
   const getEntriesForDate = (dateStr: string): CalEntry[] => {
     const out: CalEntry[] = [];
@@ -63,8 +87,7 @@ export function CalendarView() {
   if (view === 'day') {
     periodTitle = `${WEEKDAYS_SHORT[cursor.getDay()]}, ${cursor.getDate()} de ${MONTHS_PT[cursor.getMonth()]} ${cursor.getFullYear()}`;
   } else if (view === 'week') {
-    const start = new Date(cursor);
-    start.setDate(cursor.getDate() - cursor.getDay());
+    const start = getWeekStart(cursor);
     const end = new Date(start);
     end.setDate(start.getDate() + 6);
     periodTitle = `${start.getDate()} ${MONTHS_PT[start.getMonth()].slice(0, 3)} – ${end.getDate()} ${MONTHS_PT[end.getMonth()].slice(0, 3)} ${end.getFullYear()}`;
@@ -74,7 +97,9 @@ export function CalendarView() {
     const year = cursor.getFullYear();
     const month = cursor.getMonth();
     const firstDay = new Date(year, month, 1);
-    const gridStart = new Date(year, month, 1 - firstDay.getDay());
+    const offset = (firstDay.getDay() - weekStartsOn + 7) % 7;
+    const gridStart = new Date(year, month, 1 - offset);
+    const orderedWeekdays = weekStartsOn === 1 ? [...WEEKDAYS_SHORT.slice(1), WEEKDAYS_SHORT[0]] : WEEKDAYS_SHORT;
 
     const cells: Date[] = [];
     for (let i = 0; i < 42; i++) {
@@ -86,7 +111,7 @@ export function CalendarView() {
     return (
       <div className="cal-month-wrap">
         <div className="cal-weekdays">
-          {WEEKDAYS_SHORT.map((w) => (
+          {orderedWeekdays.map((w) => (
             <div key={w} className="cal-weekday">{w}</div>
           ))}
         </div>
@@ -219,23 +244,27 @@ export function CalendarView() {
     );
   };
 
-  // Compact horizontal sequence of 7 days (never wraps, no empty hours)
+  // Compact horizontal sequence of 7 days (Sun–Sat or Mon–Sun based on weekStartsOn)
   const renderWeek = () => {
-    const start = new Date(cursor);
-    start.setDate(cursor.getDate() - cursor.getDay());
+    const start = getWeekStart(cursor);
     const days = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(start);
       d.setDate(start.getDate() + i);
-      return { date: d, str: toDateStr(d), isToday: toDateStr(d) === todayStr };
+      const str = toDateStr(d);
+      return { date: d, str, isToday: str === todayStr };
     });
 
     return (
-      <div className="cal-week-scroll">
+      <div className="cal-week-scroll" ref={weekScrollRef}>
         <div className="cal-week-row">
           {days.map((day) => {
             const entries = getEntriesForDate(day.str);
             return (
-              <div key={day.str} className={`cal-week-col ${day.isToday ? 'today' : ''}`}>
+              <div
+                key={day.str}
+                ref={day.isToday ? todayColRef : undefined}
+                className={`cal-week-col ${day.isToday ? 'today' : ''}`}
+              >
                 <div
                   style={{
                     padding: '8px 10px',

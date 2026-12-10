@@ -202,6 +202,18 @@ export const api = {
     }
   },
 
+  async updateList(list: TaskList): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest(`/api/lists/${encodeURIComponent(list.id)}`, { method: 'PUT', body: JSON.stringify(list) });
+    }
+  },
+
+  async reorderLists(ids: string[]): Promise<void> {
+    if (backendMode === 'd1' && ids.length > 0) {
+      await apiRequest('/api/lists/reorder', { method: 'PUT', body: JSON.stringify({ ids }) });
+    }
+  },
+
   async deleteList(id: string): Promise<void> {
     if (backendMode === 'd1') {
       await apiRequest(`/api/lists/${encodeURIComponent(id)}`, { method: 'DELETE' });

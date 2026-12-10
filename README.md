@@ -42,7 +42,15 @@ npm run dev
    ```bash
    npm run db:migrate:remote
    ```
-4. Faça o build e deploy único (Frontend PWA + API + Cron Trigger):
+4. Configure as chaves **VAPID** para habilitar notificações Web Push (iOS PWA, Android e Desktop):
+   ```bash
+   npm run push:vapid
+   ```
+   - **Localmente:** cole `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` em `.dev.vars` (já ignorado pelo Git).
+   - **Produção (Cloudflare):** cadastre os segredos com `npx wrangler secret put VAPID_PUBLIC_KEY`, `npx wrangler secret put VAPID_PRIVATE_KEY` e `npx wrangler secret put VAPID_SUBJECT`.
+5. Faça o build e deploy único (Frontend PWA + API + Cron Trigger):
    ```bash
    npm run deploy
    ```
+
+> **Nota para iPhone / iPad (iOS 16.4+):** o Safari só permite notificações Web Push depois que o usuário adiciona o LP Agenda à Tela de Início (*Compartilhar → Adicionar à Tela de Início*) e abre o app pelo ícone instalado.

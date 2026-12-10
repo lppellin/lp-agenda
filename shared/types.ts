@@ -78,9 +78,15 @@ export interface SearchHit {
 
 export const COLOR_PALETTE = [
   { id: 'blue', name: 'Azul', hex: '#2563eb' },
-  { id: 'emerald', name: 'Verde', hex: '#059669' },
-  { id: 'amber', name: 'Âmbar', hex: '#d97706' },
+  { id: 'indigo', name: 'Índigo', hex: '#4f46e5' },
+  { id: 'violet', name: 'Roxo', hex: '#7c3aed' },
+  { id: 'pink', name: 'Rosa', hex: '#db2777' },
   { id: 'rose', name: 'Coral', hex: '#e11d48' },
+  { id: 'orange', name: 'Laranja', hex: '#ea580c' },
+  { id: 'amber', name: 'Âmbar', hex: '#d97706' },
+  { id: 'lime', name: 'Lima', hex: '#65a30d' },
+  { id: 'emerald', name: 'Verde', hex: '#059669' },
+  { id: 'teal', name: 'Turquesa', hex: '#0d9488' },
   { id: 'cyan', name: 'Ciano', hex: '#0891b2' },
   { id: 'slate', name: 'Grafite', hex: '#475569' }
 ] as const;

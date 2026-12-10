@@ -24,6 +24,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { formatRelativeTime, getTimeSuggestionChips, offsetDateTimeISO, toDateStr, uid } from '../../utils/dates';
 import { renderMarkdownToHtml, toggleNthMarkdownCheckbox } from '../../utils/markdown';
+import { applyTextFieldChange } from '../../utils/textHistory';
 
 export function ItemModal() {
   const {
@@ -44,7 +45,7 @@ export function ItemModal() {
   const [draft, setDraft] = useState<TaskItem | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [kanbanTouched, setKanbanTouched] = useState(false);
-  const [mdTab, setMdTab] = useState<'edit' | 'preview' | 'split'>('edit');
+  const [mdTab, setMdTab] = useState<'edit' | 'preview'>('edit');
   const [projectTab, setProjectTab] = useState<'checklists' | 'comments'>('checklists');
   const [newChecklistTitle, setNewChecklistTitle] = useState('');
   const [checklistInputs, setChecklistInputs] = useState<Record<string, string>>({});
@@ -133,8 +134,10 @@ export function ItemModal() {
       checkbox: `\n- [ ] ${sel}`,
       heading: `\n### ${sel}`
     };
-    const next = draft.description.slice(0, start) + map[kind] + draft.description.slice(end);
-    setDraft({ ...draft, description: next });
+    const inserted = map[kind];
+    const next = draft.description.slice(0, start) + inserted + draft.description.slice(end);
+    const nextCursor = start + inserted.length;
+    applyTextFieldChange(ta, next, nextCursor, nextCursor);
     setTimeout(() => ta.focus(), 0);
   };
 
@@ -373,16 +376,16 @@ export function ItemModal() {
                 Descrição
               </label>
               <div className="segmented" role="tablist" aria-label="Modo de edição da descrição">
-                {(['edit', 'preview', 'split'] as const).map((tab) => (
+                {(['edit', 'preview'] as const).map((tab) => (
                   <button
                     key={tab}
                     type="button"
                     role="tab"
                     aria-selected={mdTab === tab}
-                    className={`segmented-btn ${mdTab === tab ? 'active' : ''} ${tab === 'split' ? 'hide-mobile' : ''}`}
+                    className={`segmented-btn ${mdTab === tab ? 'active' : ''}`}
                     onClick={() => setMdTab(tab)}
                   >
-                    {tab === 'edit' ? 'Editar' : tab === 'preview' ? 'Visualizar' : 'Dividido'}
+                    {tab === 'edit' ? 'Editar' : 'Visualizar'}
                   </button>
                 ))}
               </div>
@@ -419,8 +422,8 @@ export function ItemModal() {
                 </div>
               )}
 
-              <div className={`md-split-grid ${mdTab === 'split' ? 'split' : ''}`}>
-                {mdTab !== 'preview' && (
+              <div className="md-split-grid">
+                {mdTab === 'edit' && (
                   <textarea
                     id="item-desc-input"
                     ref={descRef}
@@ -431,7 +434,7 @@ export function ItemModal() {
                     placeholder="Adicione notas, contexto ou links…"
                   />
                 )}
-                {mdTab !== 'edit' && (
+                {mdTab === 'preview' && (
                   <div
                     className="md-preview md-preview-pane"
                     onClick={(e) => {
@@ -482,9 +485,29 @@ export function ItemModal() {
 
               {projectTab === 'checklists' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      type="text"
+                      className="input"
+                      aria-label="Nome da nova checklist"
+                      placeholder="Ex.: Deploy, Revisão, Entrega…"
+                      value={newChecklistTitle}
+                      onChange={(e) => setNewChecklistTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddChecklist();
+                        }
+                      }}
+                    />
+                    <button type="button" className="btn btn-sm" onClick={handleAddChecklist}>
+                      Adicionar
+                    </button>
+                  </div>
+
                   {draft.checklists.length === 0 ? (
                     <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--muted)' }}>
-                      Divida o projeto em etapas criando uma checklist abaixo.
+                      Divida o projeto em etapas criando uma checklist acima.
                     </p>
                   ) : (
                     draft.checklists.map((cl) => {
@@ -640,26 +663,6 @@ export function ItemModal() {
                       );
                     })
                   )}
-
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <input
-                      type="text"
-                      className="input"
-                      aria-label="Nome da nova checklist"
-                      placeholder="Ex.: Deploy, Revisão, Entrega…"
-                      value={newChecklistTitle}
-                      onChange={(e) => setNewChecklistTitle(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddChecklist();
-                        }
-                      }}
-                    />
-                    <button type="button" className="btn btn-sm" onClick={handleAddChecklist}>
-                      Adicionar
-                    </button>
-                  </div>
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

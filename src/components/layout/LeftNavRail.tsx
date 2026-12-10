@@ -6,13 +6,16 @@ import {
   CheckCircle2,
   CheckSquare,
   FolderKanban,
+  GripVertical,
   Home,
   Inbox,
   Kanban,
+  Pencil,
   Plus,
   Star,
   Sun
 } from 'lucide-react';
+import type { TaskList } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../modals/SimpleListModal';
 import { toDateStr } from '../../utils/dates';
@@ -33,8 +36,11 @@ const MOBILE_NAV_ITEMS = [
 export function LeftNavRail() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { lists, items, setRightPanelOpen, createList, deleteList } = useWorkspace();
+  const { lists, items, setRightPanelOpen, createList, updateList, reorderLists, deleteList } = useWorkspace();
   const [newListModalOpen, setNewListModalOpen] = useState(false);
+  const [editingList, setEditingList] = useState<TaskList | null>(null);
+  const [draggingListId, setDraggingListId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: string; pos: 'before' | 'after' } | null>(null);
 
   const todayStr = toDateStr(new Date());
 
@@ -173,12 +179,63 @@ export function LeftNavRail() {
                 const target = `/tarefas/${encodeURIComponent(list.id)}`;
                 const active = pathname === target;
                 const cnt = items.filter((i) => i.listId === list.id && !i.completed).length;
+                const isDragging = draggingListId === list.id;
+                const dropClass =
+                  dropTarget?.id === list.id
+                    ? dropTarget.pos === 'before'
+                      ? 'drop-before'
+                      : 'drop-after'
+                    : '';
                 return (
-                  <div key={list.id} className="sidebar-list-row">
+                  <div
+                    key={list.id}
+                    className={`sidebar-list-row ${isDragging ? 'dragging' : ''} ${dropClass}`}
+                    draggable
+                    onDragStart={(e) => {
+                      setDraggingListId(list.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', list.id);
+                    }}
+                    onDragOver={(e) => {
+                      if (!draggingListId || draggingListId === list.id) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const pos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                      setDropTarget({ id: list.id, pos });
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                        setDropTarget((cur) => (cur?.id === list.id ? null : cur));
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const sourceId = draggingListId || e.dataTransfer.getData('text/plain');
+                      const pos = dropTarget?.id === list.id ? dropTarget.pos : 'after';
+                      setDraggingListId(null);
+                      setDropTarget(null);
+                      if (!sourceId || sourceId === list.id) return;
+                      const ids = lists.map((l) => l.id).filter((id) => id !== sourceId);
+                      const targetIdx = ids.indexOf(list.id);
+                      if (targetIdx === -1) return;
+                      const insertIdx = pos === 'before' ? targetIdx : targetIdx + 1;
+                      ids.splice(insertIdx, 0, sourceId);
+                      void reorderLists(ids);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingListId(null);
+                      setDropTarget(null);
+                    }}
+                  >
+                    <span className="sidebar-list-grip" aria-hidden="true">
+                      <GripVertical size={12} />
+                    </span>
                     <Link
                       to={target}
                       className={`nav-item ${active ? 'active' : ''}`}
                       aria-current={active ? 'page' : undefined}
+                      draggable={false}
                     >
                       <span className="nav-item-left">
                         <span className="dot" aria-hidden="true" style={{ background: list.color }} />
@@ -186,20 +243,35 @@ export function LeftNavRail() {
                       </span>
                       <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>{cnt}</span>
                     </Link>
-                    <button
-                      type="button"
-                      className="sidebar-list-delete"
-                      aria-label={`Excluir lista ${list.name}`}
-                      title={`Excluir lista ${list.name}`}
-                      onClick={async (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        await deleteList(list.id);
-                        if (active) navigate('/tarefas');
-                      }}
-                    >
-                      ×
-                    </button>
+                    <div className="sidebar-list-actions">
+                      <button
+                        type="button"
+                        className="sidebar-list-action"
+                        aria-label={`Editar lista ${list.name}`}
+                        title={`Renomear / editar ${list.name}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setEditingList(list);
+                        }}
+                      >
+                        <Pencil size={11} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="sidebar-list-delete"
+                        aria-label={`Excluir lista ${list.name}`}
+                        title={`Excluir lista ${list.name}`}
+                        onClick={async (e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          await deleteList(list.id);
+                          if (active) navigate('/tarefas');
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
                   </div>
                 );
               })
@@ -216,6 +288,20 @@ export function LeftNavRail() {
         onSubmit={async (name, color) => {
           const created = await createList(name, color);
           navigate(`/tarefas/${encodeURIComponent(created.id)}`);
+        }}
+      />
+
+      <SimpleListModal
+        open={editingList !== null}
+        title="Editar Lista"
+        placeholder="Nome da lista…"
+        submitLabel="Salvar"
+        initialName={editingList?.name || ''}
+        initialColor={editingList?.color || '#2563eb'}
+        onClose={() => setEditingList(null)}
+        onSubmit={async (name, color) => {
+          if (!editingList) return;
+          await updateList({ ...editingList, name, color });
         }}
       />
     </>

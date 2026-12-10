@@ -2,6 +2,15 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { CalendarEvent, KanbanColumn, TaskItem, TaskList, WorkspaceSnapshot } from '../../shared/types';
 import { api, getBackendMode, writeLocal } from '../services/api';
 import { uid } from '../utils/dates';
+import { installGlobalTextUndoRedo } from '../utils/textHistory';
+
+interface HistoryEntry {
+  label: string;
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
+}
+
+const MAX_HISTORY = 35;
 
 export interface ToastAction {
   label: string;
@@ -34,6 +43,8 @@ interface WorkspaceContextValue {
   events: CalendarEvent[];
   theme: 'dark' | 'light';
   toggleTheme: () => void;
+  weekStartsOn: 0 | 1;
+  setWeekStartsOn: (day: 0 | 1) => void;
   rightPanelOpen: boolean;
   setRightPanelOpen: (open: boolean) => void;
   mobileDrawerOpen: boolean;
@@ -42,6 +53,8 @@ interface WorkspaceContextValue {
   setSearchOpen: (open: boolean) => void;
   pwaModalOpen: boolean;
   setPwaModalOpen: (open: boolean) => void;
+  pushModalOpen: boolean;
+  setPushModalOpen: (open: boolean) => void;
   importModalOpen: boolean;
   setImportModalOpen: (open: boolean) => void;
   // Item & Event Modals
@@ -66,10 +79,15 @@ interface WorkspaceContextValue {
   deleteEvent: (id: string) => Promise<void>;
   clearAllItemsAndEvents: () => Promise<void>;
   createList: (name: string, color: string) => Promise<TaskList>;
+  updateList: (list: TaskList) => Promise<void>;
+  reorderLists: (orderedIds: string[]) => Promise<void>;
   deleteList: (id: string) => Promise<void>;
   createColumn: (name: string, color: string) => Promise<KanbanColumn>;
   updateColumn: (col: KanbanColumn) => Promise<void>;
   deleteColumn: (id: string) => Promise<void>;
+  // Undo / Redo
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
   // Toasts
   toasts: ToastItem[];
   notify: (title: string, subtitle?: string, tone?: ToastItem['tone'], action?: ToastAction) => void;
@@ -90,10 +108,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     const saved = localStorage.getItem('lp_agenda_theme');
     return saved === 'light' ? 'light' : 'dark';
   });
+  const [weekStartsOn, setWeekStartsOnState] = useState<0 | 1>(() => {
+    const saved = localStorage.getItem('lp_agenda_week_start');
+    return saved === '1' ? 1 : 0;
+  });
+  const setWeekStartsOn = useCallback((day: 0 | 1) => {
+    setWeekStartsOnState(day);
+    localStorage.setItem('lp_agenda_week_start', String(day));
+  }, []);
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [pwaModalOpen, setPwaModalOpen] = useState(false);
+  const [pushModalOpen, setPushModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
 
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -103,6 +130,30 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const firedRemindersRef = useRef<Set<string>>(new Set());
+  const undoStackRef = useRef<HistoryEntry[]>([]);
+  const redoStackRef = useRef<HistoryEntry[]>([]);
+  const isReplayingRef = useRef(false);
+
+  const anyModalOpen =
+    searchOpen ||
+    editingItemId !== null ||
+    newItemDefaults !== null ||
+    editingEventId !== null ||
+    newEventDate !== null ||
+    pwaModalOpen ||
+    pushModalOpen ||
+    importModalOpen;
+  const anyModalOpenRef = useRef(anyModalOpen);
+  anyModalOpenRef.current = anyModalOpen;
+
+  const pushHistory = useCallback((entry: HistoryEntry) => {
+    if (isReplayingRef.current) return;
+    undoStackRef.current.push(entry);
+    if (undoStackRef.current.length > MAX_HISTORY) {
+      undoStackRef.current.shift();
+    }
+    redoStackRef.current = [];
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -178,10 +229,29 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           firedRemindersRef.current.add(item.id);
           notify(`Lembrete: ${item.title}`, 'Horário agendado atingido', 'success');
           if ('Notification' in window && Notification.permission === 'granted') {
-            try {
-              new Notification(`LP Agenda — ${item.title}`, { body: 'Lembrete agendado' });
-            } catch {
-              // ignore
+            const title = `LP Agenda — ${item.title}`;
+            const options: NotificationOptions = {
+              body: 'Lembrete agendado',
+              icon: '/icons/icon-192.png',
+              tag: `reminder-${item.id}`,
+              data: { url: `/?item=${encodeURIComponent(item.id)}` }
+            };
+            if ('serviceWorker' in navigator) {
+              void navigator.serviceWorker
+                .getRegistration()
+                .then((reg) => {
+                  if (reg) return reg.showNotification(title, options);
+                  new Notification(title, options);
+                })
+                .catch(() => {
+                  // ignore
+                });
+            } else {
+              try {
+                new Notification(title, options);
+              } catch {
+                // ignore
+              }
             }
           }
         }
@@ -191,19 +261,78 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(timer);
   }, [snapshot.items, notify]);
 
-  // Global Ctrl+K / Cmd+K shortcut
+  const undo = useCallback(async () => {
+    if (isReplayingRef.current) return;
+    const entry = undoStackRef.current.pop();
+    if (!entry) {
+      notify('Nada para desfazer');
+      return;
+    }
+    isReplayingRef.current = true;
+    try {
+      await entry.undo();
+      redoStackRef.current.push(entry);
+      notify('Desfeito', entry.label);
+    } finally {
+      isReplayingRef.current = false;
+    }
+  }, [notify]);
+
+  const redo = useCallback(async () => {
+    if (isReplayingRef.current) return;
+    const entry = redoStackRef.current.pop();
+    if (!entry) {
+      notify('Nada para refazer');
+      return;
+    }
+    isReplayingRef.current = true;
+    try {
+      await entry.redo();
+      undoStackRef.current.push(entry);
+      notify('Refeito', entry.label);
+    } finally {
+      isReplayingRef.current = false;
+    }
+  }, [notify]);
+
+  // Global Ctrl+Z / Ctrl+Y for all text inputs, descriptions and comments
+  useEffect(() => installGlobalTextUndoRedo(), []);
+
+  // Global Ctrl+K / Cmd+K and Ctrl+Z / Ctrl+Y shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && key === 'k') {
         e.preventDefault();
         setSearchOpen((prev) => !prev);
-      } else if (e.key === 'Escape') {
+        return;
+      }
+      if (e.key === 'Escape') {
         setSearchOpen(false);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const target = e.target as HTMLElement | null;
+        const isEditable =
+          target !== null &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable);
+        if (isEditable || anyModalOpenRef.current) return;
+
+        if (key === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          void undo();
+        } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+          e.preventDefault();
+          void redo();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [undo, redo]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -241,6 +370,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const saveItem = useCallback(
     async (item: TaskItem, isNew: boolean) => {
+      const previous = isNew ? null : snapshot.items.find((x) => x.id === item.id) || null;
       setSnapshot((prev) => ({
         ...prev,
         items: isNew ? [item, ...prev.items] : prev.items.map((x) => (x.id === item.id ? item : x))
@@ -251,9 +381,39 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         notify('Salvo localmente', 'Sem conexão com a API Cloudflare no momento');
       }
+      pushHistory({
+        label: isNew ? `Criar "${item.title}"` : `Editar "${item.title}"`,
+        undo: async () => {
+          if (isNew) {
+            setSnapshot((prev) => ({ ...prev, items: prev.items.filter((x) => x.id !== item.id) }));
+            await api.deleteItem(item.id).catch(() => {});
+          } else if (previous) {
+            setSnapshot((prev) => ({
+              ...prev,
+              items: prev.items.map((x) => (x.id === previous.id ? previous : x))
+            }));
+            await api.updateItem(previous).catch(() => {});
+          }
+        },
+        redo: async () => {
+          if (isNew) {
+            setSnapshot((prev) => ({
+              ...prev,
+              items: prev.items.some((x) => x.id === item.id) ? prev.items : [item, ...prev.items]
+            }));
+            await api.createItem(item).catch(() => {});
+          } else {
+            setSnapshot((prev) => ({
+              ...prev,
+              items: prev.items.map((x) => (x.id === item.id ? item : x))
+            }));
+            await api.updateItem(item).catch(() => {});
+          }
+        }
+      });
       notify(isNew ? (item.isProject ? 'Projeto criado' : 'Tarefa criada') : 'Alterações salvas', item.title, 'success');
     },
-    [notify]
+    [snapshot.items, notify, pushHistory]
   );
 
   const deleteItem = useCallback(
@@ -266,15 +426,32 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+      pushHistory({
+        label: `Excluir "${target.title}"`,
+        undo: async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            items: prev.items.some((x) => x.id === target.id) ? prev.items : [target, ...prev.items]
+          }));
+          await api.createItem(target).catch(() => {});
+        },
+        redo: async () => {
+          setSnapshot((prev) => ({ ...prev, items: prev.items.filter((x) => x.id !== target.id) }));
+          await api.deleteItem(target.id).catch(() => {});
+        }
+      });
       notify('Item excluído', target.title, 'default', {
         label: 'Desfazer',
         onClick: () => {
-          setSnapshot((prev) => ({ ...prev, items: [target, ...prev.items] }));
+          setSnapshot((prev) => ({
+            ...prev,
+            items: prev.items.some((x) => x.id === target.id) ? prev.items : [target, ...prev.items]
+          }));
           void api.createItem(target).catch(() => {});
         }
       });
     },
-    [snapshot.items, notify]
+    [snapshot.items, notify, pushHistory]
   );
 
   const toggleItemCompleted = useCallback(
@@ -299,9 +476,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+      pushHistory({
+        label: nextCompleted ? `Concluir "${updated.title}"` : `Reabrir "${updated.title}"`,
+        undo: async () => {
+          setSnapshot((prev) => ({ ...prev, items: prev.items.map((x) => (x.id === id ? current : x)) }));
+          await api.updateItem(current).catch(() => {});
+        },
+        redo: async () => {
+          setSnapshot((prev) => ({ ...prev, items: prev.items.map((x) => (x.id === id ? updated : x)) }));
+          await api.updateItem(updated).catch(() => {});
+        }
+      });
       notify(nextCompleted ? 'Tarefa concluída' : 'Tarefa reaberta', updated.title, nextCompleted ? 'success' : 'default');
     },
-    [snapshot.items, snapshot.kanbanColumns, notify]
+    [snapshot.items, snapshot.kanbanColumns, notify, pushHistory]
   );
 
   const toggleItemStarred = useCallback(
@@ -318,14 +506,25 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+      pushHistory({
+        label: updated.starred ? `Favoritar "${updated.title}"` : `Desfavoritar "${updated.title}"`,
+        undo: async () => {
+          setSnapshot((prev) => ({ ...prev, items: prev.items.map((x) => (x.id === id ? current : x)) }));
+          await api.updateItem(current).catch(() => {});
+        },
+        redo: async () => {
+          setSnapshot((prev) => ({ ...prev, items: prev.items.map((x) => (x.id === id ? updated : x)) }));
+          await api.updateItem(updated).catch(() => {});
+        }
+      });
     },
-    [snapshot.items]
+    [snapshot.items, pushHistory]
   );
 
   const moveItemToColumn = useCallback(
     async (itemId: string, colId: string) => {
       const current = snapshot.items.find((x) => x.id === itemId);
-      if (!current) return;
+      if (!current || current.kanbanColumnId === colId) return;
       const targetCol = snapshot.kanbanColumns.find((c) => c.id === colId);
       const isDoneCol = Boolean(targetCol && targetCol.name.toLowerCase().includes('conclu'));
       const updated: TaskItem = {
@@ -342,12 +541,24 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+      pushHistory({
+        label: `Mover "${current.title}" no Kanban`,
+        undo: async () => {
+          setSnapshot((prev) => ({ ...prev, items: prev.items.map((x) => (x.id === itemId ? current : x)) }));
+          await api.updateItem(current).catch(() => {});
+        },
+        redo: async () => {
+          setSnapshot((prev) => ({ ...prev, items: prev.items.map((x) => (x.id === itemId ? updated : x)) }));
+          await api.updateItem(updated).catch(() => {});
+        }
+      });
     },
-    [snapshot.items, snapshot.kanbanColumns]
+    [snapshot.items, snapshot.kanbanColumns, pushHistory]
   );
 
   const saveEvent = useCallback(
     async (ev: CalendarEvent, isNew: boolean) => {
+      const previous = isNew ? null : snapshot.events.find((x) => x.id === ev.id) || null;
       setSnapshot((prev) => ({
         ...prev,
         events: isNew ? [...prev.events, ev] : prev.events.map((x) => (x.id === ev.id ? ev : x))
@@ -358,9 +569,39 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+      pushHistory({
+        label: isNew ? `Agendar "${ev.title}"` : `Editar evento "${ev.title}"`,
+        undo: async () => {
+          if (isNew) {
+            setSnapshot((prev) => ({ ...prev, events: prev.events.filter((x) => x.id !== ev.id) }));
+            await api.deleteEvent(ev.id).catch(() => {});
+          } else if (previous) {
+            setSnapshot((prev) => ({
+              ...prev,
+              events: prev.events.map((x) => (x.id === previous.id ? previous : x))
+            }));
+            await api.updateEvent(previous).catch(() => {});
+          }
+        },
+        redo: async () => {
+          if (isNew) {
+            setSnapshot((prev) => ({
+              ...prev,
+              events: prev.events.some((x) => x.id === ev.id) ? prev.events : [...prev.events, ev]
+            }));
+            await api.createEvent(ev).catch(() => {});
+          } else {
+            setSnapshot((prev) => ({
+              ...prev,
+              events: prev.events.map((x) => (x.id === ev.id ? ev : x))
+            }));
+            await api.updateEvent(ev).catch(() => {});
+          }
+        }
+      });
       notify(isNew ? 'Evento agendado' : 'Evento atualizado', ev.title, 'success');
     },
-    [notify]
+    [snapshot.events, notify, pushHistory]
   );
 
   const importEvents = useCallback(
@@ -394,15 +635,32 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+      pushHistory({
+        label: `Excluir evento "${target.title}"`,
+        undo: async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            events: prev.events.some((x) => x.id === target.id) ? prev.events : [...prev.events, target]
+          }));
+          await api.createEvent(target).catch(() => {});
+        },
+        redo: async () => {
+          setSnapshot((prev) => ({ ...prev, events: prev.events.filter((x) => x.id !== target.id) }));
+          await api.deleteEvent(target.id).catch(() => {});
+        }
+      });
       notify('Evento removido', target.title, 'default', {
         label: 'Desfazer',
         onClick: () => {
-          setSnapshot((prev) => ({ ...prev, events: [...prev.events, target] }));
+          setSnapshot((prev) => ({
+            ...prev,
+            events: prev.events.some((x) => x.id === target.id) ? prev.events : [...prev.events, target]
+          }));
           void api.createEvent(target).catch(() => {});
         }
       });
     },
-    [snapshot.events, notify]
+    [snapshot.events, notify, pushHistory]
   );
 
   const clearAllItemsAndEvents = useCallback(async () => {
@@ -438,10 +696,97 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+      pushHistory({
+        label: `Criar lista "${name}"`,
+        undo: async () => {
+          setSnapshot((prev) => ({ ...prev, lists: prev.lists.filter((l) => l.id !== list.id) }));
+          await api.deleteList(list.id).catch(() => {});
+        },
+        redo: async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            lists: prev.lists.some((l) => l.id === list.id) ? prev.lists : [...prev.lists, list]
+          }));
+          await api.createList(list).catch(() => {});
+        }
+      });
       notify('Lista personalizada criada', name, 'success');
       return list;
     },
-    [snapshot.lists.length, notify]
+    [snapshot.lists.length, notify, pushHistory]
+  );
+
+  const updateList = useCallback(
+    async (list: TaskList) => {
+      const previous = snapshot.lists.find((l) => l.id === list.id) || null;
+      setSnapshot((prev) => ({
+        ...prev,
+        lists: prev.lists.map((l) => (l.id === list.id ? list : l))
+      }));
+      try {
+        await api.updateList(list);
+      } catch {
+        // ignore
+      }
+      if (previous) {
+        pushHistory({
+          label: `Editar lista "${list.name}"`,
+          undo: async () => {
+            setSnapshot((prev) => ({ ...prev, lists: prev.lists.map((l) => (l.id === previous.id ? previous : l)) }));
+            await api.updateList(previous).catch(() => {});
+          },
+          redo: async () => {
+            setSnapshot((prev) => ({ ...prev, lists: prev.lists.map((l) => (l.id === list.id ? list : l)) }));
+            await api.updateList(list).catch(() => {});
+          }
+        });
+      }
+      notify('Lista atualizada', list.name, 'success');
+    },
+    [snapshot.lists, notify, pushHistory]
+  );
+
+  const applyListOrder = useCallback((orderedIds: string[]) => {
+    setSnapshot((prev) => {
+      const byId = new Map(prev.lists.map((l) => [l.id, l]));
+      const nextLists: TaskList[] = [];
+      orderedIds.forEach((id, idx) => {
+        const found = byId.get(id);
+        if (found) {
+          nextLists.push({ ...found, position: idx });
+          byId.delete(id);
+        }
+      });
+      byId.forEach((remaining) => {
+        nextLists.push({ ...remaining, position: nextLists.length });
+      });
+      return { ...prev, lists: nextLists };
+    });
+  }, []);
+
+  const reorderLists = useCallback(
+    async (orderedIds: string[]) => {
+      const previousIds = snapshot.lists.map((l) => l.id);
+      if (previousIds.join(',') === orderedIds.join(',')) return;
+      applyListOrder(orderedIds);
+      try {
+        await api.reorderLists(orderedIds);
+      } catch {
+        // ignore
+      }
+      pushHistory({
+        label: 'Reordenar listas',
+        undo: async () => {
+          applyListOrder(previousIds);
+          await api.reorderLists(previousIds).catch(() => {});
+        },
+        redo: async () => {
+          applyListOrder(orderedIds);
+          await api.reorderLists(orderedIds).catch(() => {});
+        }
+      });
+    },
+    [snapshot.lists, applyListOrder, pushHistory]
   );
 
   const deleteList = useCallback(
@@ -459,19 +804,36 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+      const restore = async () => {
+        setSnapshot((prev) => ({
+          ...prev,
+          lists: prev.lists.some((l) => l.id === targetList.id)
+            ? prev.lists
+            : [...prev.lists, targetList].sort((a, b) => a.position - b.position),
+          items: prev.items.map((i) => (affectedItemIds.has(i.id) ? { ...i, listId: id } : i))
+        }));
+        await api.createList(targetList).catch(() => {});
+      };
+      pushHistory({
+        label: `Excluir lista "${targetList.name}"`,
+        undo: restore,
+        redo: async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            lists: prev.lists.filter((l) => l.id !== id),
+            items: prev.items.map((i) => (i.listId === id ? { ...i, listId: '' } : i))
+          }));
+          await api.deleteList(id).catch(() => {});
+        }
+      });
       notify('Lista removida', targetList.name, 'default', {
         label: 'Desfazer',
         onClick: () => {
-          setSnapshot((prev) => ({
-            ...prev,
-            lists: [...prev.lists, targetList].sort((a, b) => a.position - b.position),
-            items: prev.items.map((i) => (affectedItemIds.has(i.id) ? { ...i, listId: id } : i))
-          }));
-          void api.createList(targetList).catch(() => {});
+          void restore();
         }
       });
     },
-    [snapshot.lists, snapshot.items, notify]
+    [snapshot.lists, snapshot.items, notify, pushHistory]
   );
 
   const createColumn = useCallback(
@@ -483,14 +845,29 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+      pushHistory({
+        label: `Criar coluna "${name}"`,
+        undo: async () => {
+          setSnapshot((prev) => ({ ...prev, kanbanColumns: prev.kanbanColumns.filter((c) => c.id !== col.id) }));
+          await api.deleteColumn(col.id).catch(() => {});
+        },
+        redo: async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            kanbanColumns: prev.kanbanColumns.some((c) => c.id === col.id) ? prev.kanbanColumns : [...prev.kanbanColumns, col]
+          }));
+          await api.createColumn(col).catch(() => {});
+        }
+      });
       notify('Coluna do Kanban criada', name, 'success');
       return col;
     },
-    [snapshot.kanbanColumns.length, notify]
+    [snapshot.kanbanColumns.length, notify, pushHistory]
   );
 
   const updateColumn = useCallback(
     async (col: KanbanColumn) => {
+      const previous = snapshot.kanbanColumns.find((c) => c.id === col.id) || null;
       setSnapshot((prev) => ({
         ...prev,
         kanbanColumns: prev.kanbanColumns.map((c) => (c.id === col.id ? col : c))
@@ -500,9 +877,28 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+      if (previous) {
+        pushHistory({
+          label: `Editar coluna "${col.name}"`,
+          undo: async () => {
+            setSnapshot((prev) => ({
+              ...prev,
+              kanbanColumns: prev.kanbanColumns.map((c) => (c.id === previous.id ? previous : c))
+            }));
+            await api.updateColumn(previous).catch(() => {});
+          },
+          redo: async () => {
+            setSnapshot((prev) => ({
+              ...prev,
+              kanbanColumns: prev.kanbanColumns.map((c) => (c.id === col.id ? col : c))
+            }));
+            await api.updateColumn(col).catch(() => {});
+          }
+        });
+      }
       notify('Coluna do Kanban atualizada', col.name, 'success');
     },
-    [notify]
+    [snapshot.kanbanColumns, notify, pushHistory]
   );
 
   const deleteColumn = useCallback(
@@ -524,19 +920,36 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+      const restore = async () => {
+        setSnapshot((prev) => ({
+          ...prev,
+          kanbanColumns: prev.kanbanColumns.some((c) => c.id === targetCol.id)
+            ? prev.kanbanColumns
+            : [...prev.kanbanColumns, targetCol].sort((a, b) => a.position - b.position),
+          items: prev.items.map((i) => (affectedItemIds.has(i.id) ? { ...i, kanbanColumnId: id } : i))
+        }));
+        await api.createColumn(targetCol).catch(() => {});
+      };
+      pushHistory({
+        label: `Excluir coluna "${targetCol.name}"`,
+        undo: restore,
+        redo: async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            kanbanColumns: prev.kanbanColumns.filter((c) => c.id !== id),
+            items: prev.items.map((i) => (i.kanbanColumnId === id ? { ...i, kanbanColumnId: '' } : i))
+          }));
+          await api.deleteColumn(id).catch(() => {});
+        }
+      });
       notify('Coluna do Kanban removida', targetCol.name, 'default', {
         label: 'Desfazer',
         onClick: () => {
-          setSnapshot((prev) => ({
-            ...prev,
-            kanbanColumns: [...prev.kanbanColumns, targetCol].sort((a, b) => a.position - b.position),
-            items: prev.items.map((i) => (affectedItemIds.has(i.id) ? { ...i, kanbanColumnId: id } : i))
-          }));
-          void api.createColumn(targetCol).catch(() => {});
+          void restore();
         }
       });
     },
-    [snapshot.kanbanColumns, snapshot.items, notify]
+    [snapshot.kanbanColumns, snapshot.items, notify, pushHistory]
   );
 
   const value = useMemo<WorkspaceContextValue>(
@@ -549,6 +962,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       events: snapshot.events,
       theme,
       toggleTheme,
+      weekStartsOn,
+      setWeekStartsOn,
       rightPanelOpen,
       setRightPanelOpen,
       mobileDrawerOpen,
@@ -557,6 +972,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setSearchOpen,
       pwaModalOpen,
       setPwaModalOpen,
+      pushModalOpen,
+      setPushModalOpen,
       importModalOpen,
       setImportModalOpen,
       editingItemId,
@@ -579,21 +996,25 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       deleteEvent,
       clearAllItemsAndEvents,
       createList,
+      updateList,
+      reorderLists,
       deleteList,
       createColumn,
       updateColumn,
       deleteColumn,
+      undo,
+      redo,
       toasts,
       notify,
       dismissToast
     }),
     [
-      loading, snapshot, theme, toggleTheme, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, importModalOpen,
+      loading, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, newEventDate, openEventModal, openNewEventModal, closeEventModal,
       saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, saveEvent, importEvents, deleteEvent,
       clearAllItemsAndEvents,
-      createList, deleteList, createColumn, updateColumn, deleteColumn, toasts, notify, dismissToast
+      createList, updateList, reorderLists, deleteList, createColumn, updateColumn, deleteColumn, undo, redo, toasts, notify, dismissToast
     ]
   );
 

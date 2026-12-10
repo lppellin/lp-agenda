@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
-import { formatReminderShort, isOverdue } from '../../utils/dates';
+import { formatReminderShort, isOverdue, pad, toDateStr } from '../../utils/dates';
 import { stripMarkdown } from '../../utils/markdown';
 
 interface PaletteRow {
@@ -14,6 +14,9 @@ interface PaletteRow {
   href?: string;
   color?: string;
   overdue?: boolean;
+  dimmed?: boolean;
+  completed?: boolean;
+  sortTs: number;
   onSelect: () => void;
 }
 
@@ -44,15 +47,16 @@ export function CommandSearch() {
     }
   }, [searchOpen]);
 
-  const rows = useMemo<PaletteRow[]>(() => {
+  const { activeRows, archivedRows, rows } = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) {
-      return [
+      const defaults: PaletteRow[] = [
         {
           key: 'act_task',
           title: 'Criar nova tarefa',
           subtitle: 'Abrir modal de tarefa simples',
           badge: 'Ação',
+          sortTs: 0,
           onSelect: () => openNewItemModal({ isProject: false })
         },
         {
@@ -60,6 +64,7 @@ export function CommandSearch() {
           title: 'Criar novo projeto',
           subtitle: 'Modal expandido com checklists e comentários',
           badge: 'Ação',
+          sortTs: 0,
           onSelect: () => openNewItemModal({ isProject: true })
         },
         {
@@ -67,6 +72,7 @@ export function CommandSearch() {
           title: 'Criar novo evento no calendário',
           subtitle: 'Agendar compromisso',
           badge: 'Ação',
+          sortTs: 0,
           onSelect: () => openNewEventModal()
         },
         {
@@ -75,6 +81,7 @@ export function CommandSearch() {
           subtitle: 'Eventos + tarefas com lembrete',
           badge: 'Tela',
           href: '/calendario',
+          sortTs: 0,
           onSelect: () => navigate('/calendario')
         },
         {
@@ -83,6 +90,7 @@ export function CommandSearch() {
           subtitle: 'Listas inteligentes e personalizadas',
           badge: 'Tela',
           href: '/tarefas',
+          sortTs: 0,
           onSelect: () => navigate('/tarefas')
         },
         {
@@ -91,28 +99,43 @@ export function CommandSearch() {
           subtitle: 'Colunas personalizáveis e drag & drop',
           badge: 'Tela',
           href: '/kanban',
+          sortTs: 0,
           onSelect: () => navigate('/kanban')
         }
       ];
+      return { activeRows: defaults, archivedRows: [] as PaletteRow[], rows: defaults };
     }
 
-    const out: PaletteRow[] = [];
+    const now = new Date();
+    const todayStr = toDateStr(now);
+    const nowTime = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+    const active: PaletteRow[] = [];
+    const archived: PaletteRow[] = [];
 
     for (const ev of events) {
       const hay = `${ev.title} ${ev.description} ${ev.date}`.toLowerCase();
       if (hay.includes(q)) {
-        out.push({
+        const isPast =
+          ev.date < todayStr ||
+          (ev.date === todayStr && !ev.allDay && (ev.endTime || ev.startTime || '23:59') < nowTime);
+        const sortTs = new Date(`${ev.date}T${ev.allDay ? '23:59' : ev.startTime || '00:00'}`).getTime() || 0;
+        const row: PaletteRow = {
           key: `ev_${ev.id}`,
           title: ev.title,
           subtitle: `Evento em ${ev.date}${ev.allDay ? ' (Dia inteiro)' : ` às ${ev.startTime}`}`,
-          badge: 'Calendário',
+          badge: isPast ? 'Passado' : 'Calendário',
           color: ev.color,
+          dimmed: isPast,
+          sortTs,
           href: `/calendario?event=${encodeURIComponent(ev.id)}`,
           onSelect: () => {
             navigate('/calendario');
             openEventModal(ev.id);
           }
-        });
+        };
+        if (isPast) archived.push(row);
+        else active.push(row);
       }
     }
 
@@ -124,28 +147,37 @@ export function CommandSearch() {
         let hint = stripMarkdown(item.description).slice(0, 72);
         if (clText.toLowerCase().includes(q) && !item.title.toLowerCase().includes(q)) hint = 'Encontrado em checklist';
         else if (cmText.toLowerCase().includes(q) && !item.title.toLowerCase().includes(q)) hint = 'Encontrado em comentário';
-        out.push({
+        const remTs = item.reminderEnabled && item.reminderAt ? new Date(item.reminderAt).getTime() : NaN;
+        const createdTs = new Date(item.createdAt).getTime() || 0;
+        const sortTs = !Number.isNaN(remTs) ? remTs : createdTs;
+        const row: PaletteRow = {
           key: `it_${item.id}`,
           title: item.title,
           subtitle:
             hint ||
             (item.reminderEnabled && item.reminderAt ? `Lembrete: ${formatReminderShort(item.reminderAt)}` : 'Sem descrição'),
-          badge: item.isProject ? 'Projeto' : 'Tarefa',
+          badge: item.completed ? 'Concluída' : item.isProject ? 'Projeto' : 'Tarefa',
           overdue: isOverdue(item),
+          dimmed: item.completed,
+          completed: item.completed,
+          sortTs,
           href: `/tarefas?item=${encodeURIComponent(item.id)}`,
           onSelect: () => openItemModal(item.id)
-        });
+        };
+        if (item.completed) archived.push(row);
+        else active.push(row);
       }
     }
 
     for (const l of lists) {
       if (l.name.toLowerCase().includes(q)) {
-        out.push({
+        active.push({
           key: `ls_${l.id}`,
           title: l.name,
           subtitle: 'Lista personalizada de tarefas',
           badge: 'Lista',
           color: l.color,
+          sortTs: 0,
           href: `/tarefas/${encodeURIComponent(l.id)}`,
           onSelect: () => navigate(`/tarefas/${encodeURIComponent(l.id)}`)
         });
@@ -154,19 +186,23 @@ export function CommandSearch() {
 
     for (const col of kanbanColumns) {
       if (col.name.toLowerCase().includes(q)) {
-        out.push({
+        active.push({
           key: `col_${col.id}`,
           title: col.name,
           subtitle: 'Lista do Quadro Kanban',
           badge: 'Kanban',
           color: col.color,
+          sortTs: 0,
           href: '/kanban',
           onSelect: () => navigate('/kanban')
         });
       }
     }
 
-    return out;
+    active.sort((a, b) => b.sortTs - a.sortTs);
+    archived.sort((a, b) => b.sortTs - a.sortTs);
+
+    return { activeRows: active, archivedRows: archived, rows: [...active, ...archived] };
   }, [query, items, events, lists, kanbanColumns, navigate, openEventModal, openItemModal, openNewEventModal, openNewItemModal]);
 
   if (!searchOpen) return null;
@@ -238,7 +274,8 @@ export function CommandSearch() {
             </button>
           </div>
         ) : (
-            rows.map((row, idx) => {
+          (() => {
+            const renderRow = (row: PaletteRow, idx: number) => {
               const active = idx === safeIdx;
               const style: React.CSSProperties = {
                 width: '100%',
@@ -251,7 +288,8 @@ export function CommandSearch() {
                 textAlign: 'left',
                 cursor: 'pointer',
                 border: active ? '1px solid color-mix(in srgb, var(--primary) 45%, transparent)' : '1px solid transparent',
-                background: active ? 'var(--accent)' : 'transparent'
+                background: active ? 'var(--accent)' : 'transparent',
+                opacity: row.dimmed ? (active ? 0.8 : 0.52) : 1
               };
 
               const inner = (
@@ -263,7 +301,8 @@ export function CommandSearch() {
                         style={{
                           fontSize: 13,
                           fontWeight: 500,
-                          color: row.overdue ? 'var(--error-text)' : 'var(--fg)',
+                          color: row.dimmed ? 'var(--muted)' : row.overdue ? 'var(--error-text)' : 'var(--fg)',
+                          textDecoration: row.completed ? 'line-through' : 'none',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap'
@@ -323,9 +362,42 @@ export function CommandSearch() {
                   {inner}
                 </button>
               );
-            })
-          )}
-        </div>
+            };
+
+            return (
+              <>
+                {activeRows.map((row, i) => renderRow(row, i))}
+                {archivedRows.length > 0 && (
+                  <div
+                    style={{
+                      marginTop: activeRows.length > 0 ? 10 : 0,
+                      paddingTop: activeRows.length > 0 ? 10 : 0,
+                      borderTop: activeRows.length > 0 ? '1px solid var(--border)' : 'none',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 2
+                    }}
+                  >
+                    <div
+                      style={{
+                        padding: '2px 10px 6px',
+                        fontSize: 11,
+                        fontWeight: 600,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.05em',
+                        color: 'var(--muted)'
+                      }}
+                    >
+                      Passados e concluídos ({archivedRows.length})
+                    </div>
+                    {archivedRows.map((row, j) => renderRow(row, activeRows.length + j))}
+                  </div>
+                )}
+              </>
+            );
+          })()
+        )}
+      </div>
 
         <div
           style={{

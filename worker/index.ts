@@ -8,10 +8,20 @@ import type {
   TaskList,
   WorkspaceSnapshot
 } from '../shared/types';
+import {
+  broadcastPush,
+  formatLocalIsoForOffset,
+  getEffectiveTzOffsetMinutes,
+  getVapidKeys
+} from './push';
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+  DEFAULT_TZ_OFFSET_MINUTES?: string;
 }
 
 const app = new Hono<{ Bindings: Env }>();
@@ -382,6 +392,28 @@ app.post('/api/lists', async (c) => {
   return c.json(list, 201);
 });
 
+app.put('/api/lists/reorder', async (c) => {
+  const body = await c.req.json<{ ids?: string[] }>();
+  const ids = Array.isArray(body.ids) ? body.ids : [];
+  if (ids.length > 0) {
+    const stmts = ids.map((id, idx) =>
+      c.env.DB.prepare('UPDATE task_lists SET position = ? WHERE id = ?').bind(idx, id)
+    );
+    await c.env.DB.batch(stmts);
+  }
+  return c.json({ ok: true });
+});
+
+app.put('/api/lists/:id', async (c) => {
+  const id = c.req.param('id');
+  const list = await c.req.json<Partial<TaskList>>();
+  await c.env.DB.prepare('UPDATE task_lists SET name = ?, color = ? WHERE id = ?')
+    .bind(list.name || 'Sem nome', list.color || '#2563eb', id)
+    .run();
+  await upsertSearchIndex(c.env.DB, 'list', id, list.name || '', 'lista personalizada');
+  return c.json({ id, ...list });
+});
+
 app.delete('/api/lists/:id', async (c) => {
   const id = c.req.param('id');
   await c.env.DB.prepare('DELETE FROM task_lists WHERE id = ?').bind(id).run();
@@ -439,18 +471,99 @@ app.get('/api/search', async (c) => {
 });
 
 // --- WEB PUSH SUBSCRIPTION ---
+app.get('/api/push/public-key', async (c) => {
+  const vapid = getVapidKeys(c.env);
+  const countRow = await c.env.DB.prepare('SELECT COUNT(*) as cnt FROM push_subscriptions').first<{ cnt: number }>();
+  return c.json({
+    configured: Boolean(vapid),
+    publicKey: vapid?.publicKey || '',
+    subscriptionCount: Number(countRow?.cnt || 0)
+  });
+});
+
 app.post('/api/push/subscribe', async (c) => {
-  const body = await c.req.json<{ endpoint: string; keys?: { p256dh?: string; auth?: string } }>();
-  if (!body.endpoint) return c.json({ error: 'Missing endpoint' }, 400);
-  const id = `sub_${Date.now().toString(36)}`;
-  await c.env.DB.prepare(
-    `INSERT INTO push_subscriptions (id, endpoint, p256dh, auth)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth`
-  )
-    .bind(id, body.endpoint, body.keys?.p256dh || '', body.keys?.auth || '')
-    .run();
+  const body = await c.req.json<{
+    endpoint?: string;
+    keys?: { p256dh?: string; auth?: string };
+    platform?: string;
+    userAgent?: string;
+    tzOffsetMinutes?: number;
+  }>();
+
+  if (!body.endpoint || !body.keys?.p256dh || !body.keys?.auth) {
+    return c.json({ error: 'Inscrição push inválida (endpoint/keys ausentes)' }, 400);
+  }
+
+  const id = `sub_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const tzOffset =
+    typeof body.tzOffsetMinutes === 'number' && Number.isFinite(body.tzOffsetMinutes)
+      ? Math.round(body.tzOffsetMinutes)
+      : -180;
+  const platform = (body.platform || '').slice(0, 64);
+  const userAgent = (body.userAgent || c.req.header('user-agent') || '').slice(0, 255);
+  const nowIso = new Date().toISOString();
+
+  try {
+    await c.env.DB.prepare(
+      `INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, platform, user_agent, tz_offset_minutes, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(endpoint) DO UPDATE SET
+         p256dh = excluded.p256dh,
+         auth = excluded.auth,
+         platform = excluded.platform,
+         user_agent = excluded.user_agent,
+         tz_offset_minutes = excluded.tz_offset_minutes,
+         updated_at = excluded.updated_at`
+    )
+      .bind(id, body.endpoint, body.keys.p256dh, body.keys.auth, platform, userAgent, tzOffset, nowIso)
+      .run();
+  } catch {
+    // Fallback if migration 0003 hasn't been applied yet
+    await c.env.DB.prepare(
+      `INSERT INTO push_subscriptions (id, endpoint, p256dh, auth)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth`
+    )
+      .bind(id, body.endpoint, body.keys.p256dh, body.keys.auth)
+      .run();
+  }
+
   return c.json({ ok: true });
+});
+
+app.post('/api/push/unsubscribe', async (c) => {
+  const body = await c.req.json<{ endpoint?: string }>();
+  if (!body.endpoint) return c.json({ error: 'Missing endpoint' }, 400);
+  await c.env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').bind(body.endpoint).run();
+  return c.json({ ok: true });
+});
+
+app.post('/api/push/test', async (c) => {
+  let targetEndpoint: string | undefined;
+  try {
+    const body = await c.req.json<{ endpoint?: string }>();
+    if (body?.endpoint) targetEndpoint = body.endpoint;
+  } catch {
+    // empty body is fine — broadcast to all subscribed devices
+  }
+
+  const summary = await broadcastPush(
+    c.env.DB,
+    c.env,
+    {
+      title: 'LP Agenda — Teste de notificação',
+      body: 'Notificações push ativas! Você receberá alertas dos seus lembretes.',
+      url: '/',
+      tag: 'lp-agenda-test'
+    },
+    targetEndpoint
+  );
+
+  if (!summary.configured) {
+    return c.json({ ...summary, error: 'Chaves VAPID não configuradas no Worker.' }, 503);
+  }
+
+  return c.json(summary);
 });
 
 // Fallback to Cloudflare Static Assets (SPA)
@@ -459,16 +572,28 @@ app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
 export default {
   fetch: app.fetch,
   async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext) {
-    // Runs every minute via Cloudflare Cron Triggers to flag due reminders
-    const nowIso = new Date().toISOString().slice(0, 16);
+    // Runs every minute via Cloudflare Cron Triggers to dispatch due reminders via Web Push
+    const tzOffsetMinutes = await getEffectiveTzOffsetMinutes(env.DB, env);
+    const nowLocalIso = formatLocalIsoForOffset(new Date(), tzOffsetMinutes);
+
     const due = await env.DB.prepare(
       `SELECT id, title, reminder_at FROM items
-       WHERE completed = 0 AND reminder_enabled = 1 AND reminder_sent = 0 AND reminder_at <= ?`
+       WHERE completed = 0 AND reminder_enabled = 1 AND reminder_sent = 0
+         AND reminder_at IS NOT NULL AND reminder_at != '' AND reminder_at <= ?`
     )
-      .bind(nowIso)
+      .bind(nowLocalIso)
       .all<{ id: string; title: string; reminder_at: string }>();
 
     if (due.results && due.results.length > 0) {
+      for (const row of due.results) {
+        await broadcastPush(env.DB, env, {
+          title: 'Lembrete — LP Agenda',
+          body: row.title,
+          url: `/?item=${encodeURIComponent(row.id)}`,
+          tag: `reminder-${row.id}`
+        });
+      }
+
       await env.DB.batch(
         due.results.map((row) => env.DB.prepare('UPDATE items SET reminder_sent = 1 WHERE id = ?').bind(row.id))
       );

@@ -11,14 +11,19 @@
     "preview": "vite preview",
     "db:migrate:local": "wrangler d1 migrations apply lp-agenda-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply lp-agenda-db --remote",
+    "push:vapid": "node scripts/generate-vapid.mjs",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
+    "@block65/webcrypto-web-push": "^2.0.0",
     "hono": "^4.7.4",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.2.0"
+    "react-router-dom": "^7.2.0",
+    "workbox-core": "^7.4.1",
+    "workbox-precaching": "^7.4.1",
+    "workbox-routing": "^7.4.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250214.0",

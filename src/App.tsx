@@ -9,6 +9,7 @@ import { ItemModal } from './components/modals/ItemModal';
 import { EventModal } from './components/modals/EventModal';
 import { CommandSearch } from './components/modals/CommandSearch';
 import { PwaInstallModal } from './components/modals/PwaInstallModal';
+import { PushNotificationsModal } from './components/modals/PushNotificationsModal';
 import { CalendarImportModal } from './components/modals/CalendarImportModal';
 import { HomeView } from './features/home/HomeView';
 import { CalendarView } from './features/calendar/CalendarView';
@@ -162,6 +163,7 @@ function AppShell() {
       <EventModal />
       <CommandSearch />
       <PwaInstallModal />
+      <PushNotificationsModal />
       <CalendarImportModal />
       <ToastStack />
     </div>

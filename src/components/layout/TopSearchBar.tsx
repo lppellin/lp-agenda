@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bell,
+  Calendar,
   CalendarPlus,
   CheckCircle2,
   ChevronDown,
@@ -28,12 +29,15 @@ export function TopSearchBar() {
     backendMode,
     theme,
     toggleTheme,
+    weekStartsOn,
+    setWeekStartsOn,
     rightPanelOpen,
     setRightPanelOpen,
     mobileDrawerOpen,
     setMobileDrawerOpen,
     setSearchOpen,
     setPwaModalOpen,
+    setPushModalOpen,
     setImportModalOpen,
     openNewItemModal,
     openNewEventModal,
@@ -82,18 +86,9 @@ export function TopSearchBar() {
     }
   };
 
-  const requestPushPermission = async () => {
+  const openPushSettings = () => {
     setUserMenuOpen(false);
-    if (!('Notification' in window)) {
-      notify('Notificações indisponíveis neste navegador', undefined, 'error');
-      return;
-    }
-    const perm = await Notification.requestPermission();
-    if (perm === 'granted') {
-      notify('Notificações ativadas', 'Você receberá alertas dos lembretes agendados.', 'success');
-    } else {
-      notify('Permissão de notificação não concedida', undefined, 'error');
-    }
+    setPushModalOpen(true);
   };
 
   return (
@@ -161,12 +156,12 @@ export function TopSearchBar() {
               type="button"
               role="menuitem"
               className="dropdown-item"
-              onClick={requestPushPermission}
+              onClick={openPushSettings}
             >
               <Bell size={15} aria-hidden="true" />
               <div>
-                <div style={{ fontWeight: 500, fontSize: 13 }}>Alertas de lembrete</div>
-                <div style={{ fontSize: 11, color: 'var(--muted)' }}>Ativar notificações</div>
+                <div style={{ fontWeight: 500, fontSize: 13 }}>Notificações Push</div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>iOS, Android e Desktop</div>
               </div>
             </button>
 
@@ -187,6 +182,29 @@ export function TopSearchBar() {
             </button>
 
             <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
+
+            <button
+              type="button"
+              role="menuitem"
+              className="dropdown-item"
+              onClick={() => {
+                const next: 0 | 1 = weekStartsOn === 0 ? 1 : 0;
+                setWeekStartsOn(next);
+                notify(
+                  'Início da semana atualizado',
+                  next === 0 ? 'Exibição de Domingo a Sábado' : 'Exibição de Segunda a Domingo',
+                  'success'
+                );
+              }}
+            >
+              <Calendar size={15} aria-hidden="true" />
+              <div>
+                <div style={{ fontWeight: 500, fontSize: 13 }}>Início da semana</div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                  {weekStartsOn === 0 ? 'Domingo (Dom – Sáb)' : 'Segunda-feira (Seg – Dom)'}
+                </div>
+              </div>
+            </button>
 
             <button
               type="button"

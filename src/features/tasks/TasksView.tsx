@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Bell, Check, CheckSquare, MessageSquare, Plus, Star } from 'lucide-react';
+import { Bell, Check, CheckSquare, MessageSquare, Pencil, Plus, Star } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { SimpleListModal } from '../../components/modals/SimpleListModal';
 import { formatReminderShort, getChecklistStats, isOverdue, offsetDateTimeISO, toDateStr, uid } from '../../utils/dates';
 import { stripMarkdown } from '../../utils/markdown';
 
@@ -16,12 +17,15 @@ export function TasksView() {
     openNewItemModal,
     toggleItemCompleted,
     toggleItemStarred,
-    saveItem
+    saveItem,
+    updateList
   } = useWorkspace();
 
   const activeFilter = listId || 'all';
   const [subFilter, setSubFilter] = useState<'all' | 'projects' | 'reminders'>('all');
+  const [sortBy, setSortBy] = useState<'default' | 'newest' | 'oldest' | 'title' | 'starred'>('default');
   const [quickTitle, setQuickTitle] = useState('');
+  const [editListOpen, setEditListOpen] = useState(false);
 
   const todayStr = toDateStr(new Date());
 
@@ -53,6 +57,19 @@ export function TasksView() {
       return true;
     })
     .sort((a, b) => {
+      if (sortBy === 'newest') {
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+      if (sortBy === 'oldest') {
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      }
+      if (sortBy === 'title') {
+        return a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' });
+      }
+      if (sortBy === 'starred') {
+        if (a.starred !== b.starred) return a.starred ? -1 : 1;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
       const ao = isOverdue(a) ? 0 : 1;
       const bo = isOverdue(b) ? 0 : 1;
       if (ao !== bo) return ao - bo;
@@ -97,9 +114,34 @@ export function TasksView() {
           {activeCustomList && <span className="dot" aria-hidden="true" style={{ background: activeCustomList.color, width: 9, height: 9 }} />}
           <h1 className="view-title">{activeTitle}</h1>
           <span className="badge">{filtered.length}</span>
+          {activeCustomList && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon btn-sm"
+              style={{ width: 26, minHeight: 26, color: 'var(--muted)' }}
+              aria-label={`Editar lista ${activeCustomList.name}`}
+              title="Renomear ou alterar cor da lista"
+              onClick={() => setEditListOpen(true)}
+            >
+              <Pencil size={13} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <select
+            className="select select-sm"
+            style={{ width: 'auto' }}
+            aria-label="Ordenar tarefas"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as 'default' | 'newest' | 'oldest' | 'title' | 'starred')}
+          >
+            <option value="default">Ordenar: Padrão</option>
+            <option value="newest">Mais recentes</option>
+            <option value="oldest">Mais antigos</option>
+            <option value="title">Título (A–Z)</option>
+            <option value="starred">Favoritos primeiro</option>
+          </select>
           <select
             className="select select-sm"
             style={{ width: 'auto' }}
@@ -291,6 +333,20 @@ export function TasksView() {
           )}
         </div>
       </div>
+
+      <SimpleListModal
+        open={editListOpen && Boolean(activeCustomList)}
+        title="Editar Lista"
+        placeholder="Nome da lista…"
+        submitLabel="Salvar"
+        initialName={activeCustomList?.name || ''}
+        initialColor={activeCustomList?.color || '#2563eb'}
+        onClose={() => setEditListOpen(false)}
+        onSubmit={async (name, color) => {
+          if (!activeCustomList) return;
+          await updateList({ ...activeCustomList, name, color });
+        }}
+      />
     </div>
   );
 }

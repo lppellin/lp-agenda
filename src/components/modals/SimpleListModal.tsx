@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { COLOR_PALETTE } from '../../../shared/types';
 import { ModalDialog } from './ModalDialog';
 
@@ -84,28 +84,34 @@ export function SimpleListModal({
           </div>
 
           <div>
-            <span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginBottom: 6 }}>
-              Cor
-            </span>
-            <div style={{ display: 'flex', gap: 8 }} role="group" aria-label="Cor">
-              {COLOR_PALETTE.map((c) => (
-                <button
-                  key={c.hex}
-                  type="button"
-                  onClick={() => setColor(c.hex)}
-                  aria-label={`Cor ${c.name}`}
-                  aria-pressed={color === c.hex}
-                  title={c.name}
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 999,
-                    border: color === c.hex ? '2px solid var(--fg)' : '2px solid transparent',
-                    background: c.hex,
-                    cursor: 'pointer'
-                  }}
-                />
-              ))}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>
+                Cor
+              </span>
+              {COLOR_PALETTE.find((c) => c.hex === color) && (
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  {COLOR_PALETTE.find((c) => c.hex === color)?.name}
+                </span>
+              )}
+            </div>
+            <div className="event-swatches-row" role="group" aria-label="Cor">
+              {COLOR_PALETTE.map((c) => {
+                const selected = color === c.hex;
+                return (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    className="event-swatch"
+                    onClick={() => setColor(c.hex)}
+                    aria-label={`Cor ${c.name}`}
+                    aria-pressed={selected}
+                    title={c.name}
+                    style={{ background: c.hex }}
+                  >
+                    {selected && <Check size={14} strokeWidth={2.75} aria-hidden="true" />}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

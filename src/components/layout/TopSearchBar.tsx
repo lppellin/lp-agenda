@@ -9,6 +9,7 @@ import {
   Flag,
   FolderKanban,
   Home,
+  Keyboard,
   Moon,
   PanelLeft,
   PanelRight,
@@ -23,6 +24,7 @@ import {
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { isOverdue } from '../../utils/dates';
 import { ModalDialog } from '../modals/ModalDialog';
+import { ShortcutsModal } from '../modals/ShortcutsModal';
 
 export function TopSearchBar() {
   const {
@@ -53,6 +55,7 @@ export function TopSearchBar() {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -181,6 +184,22 @@ export function TopSearchBar() {
               <div>
                 <div style={{ fontWeight: 500, fontSize: 13 }}>Notificações Push</div>
                 <div style={{ fontSize: 11, color: 'var(--muted)' }}>iOS, Android e Desktop</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              className="dropdown-item"
+              onClick={() => {
+                setUserMenuOpen(false);
+                setShortcutsModalOpen(true);
+              }}
+            >
+              <Keyboard size={15} aria-hidden="true" />
+              <div>
+                <div style={{ fontWeight: 500, fontSize: 13 }}>Atalhos de teclado</div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>Navegação e calendário</div>
               </div>
             </button>
 
@@ -462,6 +481,7 @@ export function TopSearchBar() {
           </button>
         </div>
       </ModalDialog>
+      <ShortcutsModal open={shortcutsModalOpen} onClose={() => setShortcutsModalOpen(false)} />
     </header>
   );
 }

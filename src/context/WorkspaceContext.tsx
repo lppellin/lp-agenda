@@ -1,7 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { CalendarEvent, KanbanColumn, TaskItem, TaskList, WorkspaceSnapshot } from '../../shared/types';
+import type { CalendarEvent, KanbanColumn, RecurrenceEditScope, TaskItem, TaskList, WorkspaceSnapshot } from '../../shared/types';
 import { api, getBackendMode, writeLocal } from '../services/api';
 import { uid } from '../utils/dates';
+import { addDaysToDateStr, diffDaysBetween } from '../utils/recurrence';
+import { syncBrazilHolidaysFromGoogle } from '../utils/brazilHolidays';
 import { installGlobalTextUndoRedo } from '../utils/textHistory';
 
 interface HistoryEntry {
@@ -45,6 +47,15 @@ interface WorkspaceContextValue {
   toggleTheme: () => void;
   weekStartsOn: 0 | 1;
   setWeekStartsOn: (day: 0 | 1) => void;
+  showBrazilHolidays: boolean;
+  setShowBrazilHolidays: (show: boolean) => void;
+  holidaysVersion: number;
+  showCalendarEvents: boolean;
+  setShowCalendarEvents: (show: boolean) => void;
+  showCalendarReminders: boolean;
+  setShowCalendarReminders: (show: boolean) => void;
+  leftSidebarOpen: boolean;
+  setLeftSidebarOpen: (open: boolean) => void;
   rightPanelOpen: boolean;
   setRightPanelOpen: (open: boolean) => void;
   mobileDrawerOpen: boolean;
@@ -64,19 +75,31 @@ interface WorkspaceContextValue {
   openNewItemModal: (defaults?: ItemModalDefaults) => void;
   closeItemModal: () => void;
   editingEventId: string | null;
+  editingEventOccurrenceDate: string | null;
   newEventDate: string | null;
-  openEventModal: (id: string) => void;
+  openEventModal: (id: string, occurrenceDate?: string) => void;
   openNewEventModal: (date?: string) => void;
   closeEventModal: () => void;
   // CRUD
-  saveItem: (item: TaskItem, isNew: boolean) => Promise<void>;
+  saveItem: (item: TaskItem, isNew: boolean, options?: { silent?: boolean }) => Promise<void>;
   deleteItem: (id: string) => Promise<void>;
   toggleItemCompleted: (id: string) => Promise<void>;
   toggleItemStarred: (id: string) => Promise<void>;
   moveItemToColumn: (itemId: string, colId: string) => Promise<void>;
   saveEvent: (ev: CalendarEvent, isNew: boolean) => Promise<void>;
+  saveRecurringEvent: (
+    sourceId: string,
+    occurrenceDate: string,
+    draft: CalendarEvent,
+    scope: RecurrenceEditScope
+  ) => Promise<void>;
   importEvents: (events: CalendarEvent[]) => Promise<void>;
   deleteEvent: (id: string) => Promise<void>;
+  deleteRecurringEvent: (
+    sourceId: string,
+    occurrenceDate: string,
+    scope: RecurrenceEditScope
+  ) => Promise<void>;
   clearAllItemsAndEvents: () => Promise<void>;
   createList: (name: string, color: string) => Promise<TaskList>;
   updateList: (list: TaskList) => Promise<void>;
@@ -116,6 +139,50 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setWeekStartsOnState(day);
     localStorage.setItem('lp_agenda_week_start', String(day));
   }, []);
+  const [showBrazilHolidays, setShowBrazilHolidaysState] = useState<boolean>(() => {
+    const saved = localStorage.getItem('lp_agenda_br_holidays');
+    return saved === 'false' ? false : true;
+  });
+  const [holidaysVersion, setHolidaysVersion] = useState(0);
+  const setShowBrazilHolidays = useCallback((show: boolean) => {
+    setShowBrazilHolidaysState(show);
+    localStorage.setItem('lp_agenda_br_holidays', String(show));
+  }, []);
+
+  useEffect(() => {
+    if (!showBrazilHolidays) return;
+    let active = true;
+    void syncBrazilHolidaysFromGoogle().then((ok) => {
+      if (active && ok) setHolidaysVersion((v) => v + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, [showBrazilHolidays]);
+  const [showCalendarEvents, setShowCalendarEventsState] = useState<boolean>(() => {
+    const saved = localStorage.getItem('lp_agenda_cal_events');
+    return saved === 'false' ? false : true;
+  });
+  const setShowCalendarEvents = useCallback((show: boolean) => {
+    setShowCalendarEventsState(show);
+    localStorage.setItem('lp_agenda_cal_events', String(show));
+  }, []);
+  const [showCalendarReminders, setShowCalendarRemindersState] = useState<boolean>(() => {
+    const saved = localStorage.getItem('lp_agenda_cal_reminders');
+    return saved === 'false' ? false : true;
+  });
+  const setShowCalendarReminders = useCallback((show: boolean) => {
+    setShowCalendarRemindersState(show);
+    localStorage.setItem('lp_agenda_cal_reminders', String(show));
+  }, []);
+  const [leftSidebarOpen, setLeftSidebarOpenState] = useState<boolean>(() => {
+    const saved = localStorage.getItem('lp_agenda_left_sidebar');
+    return saved === 'false' ? false : true;
+  });
+  const setLeftSidebarOpen = useCallback((open: boolean) => {
+    setLeftSidebarOpenState(open);
+    localStorage.setItem('lp_agenda_left_sidebar', String(open));
+  }, []);
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -126,6 +193,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [newItemDefaults, setNewItemDefaults] = useState<ItemModalDefaults | null>(null);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [editingEventOccurrenceDate, setEditingEventOccurrenceDate] = useState<string | null>(null);
   const [newEventDate, setNewEventDate] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -353,23 +421,26 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setNewItemDefaults(null);
   }, []);
 
-  const openEventModal = useCallback((id: string) => {
+  const openEventModal = useCallback((id: string, occurrenceDate?: string) => {
     setNewEventDate(null);
     setEditingEventId(id);
+    setEditingEventOccurrenceDate(occurrenceDate || null);
   }, []);
 
   const openNewEventModal = useCallback((date?: string) => {
     setEditingEventId(null);
+    setEditingEventOccurrenceDate(null);
     setNewEventDate(date || new Date().toISOString().slice(0, 10));
   }, []);
 
   const closeEventModal = useCallback(() => {
     setEditingEventId(null);
+    setEditingEventOccurrenceDate(null);
     setNewEventDate(null);
   }, []);
 
   const saveItem = useCallback(
-    async (item: TaskItem, isNew: boolean) => {
+    async (item: TaskItem, isNew: boolean, options?: { silent?: boolean }) => {
       const previous = isNew ? null : snapshot.items.find((x) => x.id === item.id) || null;
       setSnapshot((prev) => ({
         ...prev,
@@ -411,7 +482,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           }
         }
       });
-      notify(isNew ? (item.isProject ? 'Projeto criado' : 'Tarefa criada') : 'Alterações salvas', item.title, 'success');
+      if (!options?.silent) {
+        notify(isNew ? (item.isProject ? 'Projeto criado' : 'Tarefa criada') : 'Alterações salvas', item.title, 'success');
+      }
     },
     [snapshot.items, notify, pushHistory]
   );
@@ -600,6 +673,281 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }
       });
       notify(isNew ? 'Evento agendado' : 'Evento atualizado', ev.title, 'success');
+    },
+    [snapshot.events, notify, pushHistory]
+  );
+
+  const saveRecurringEvent = useCallback(
+    async (
+      sourceId: string,
+      occurrenceDate: string,
+      draft: CalendarEvent,
+      scope: RecurrenceEditScope
+    ) => {
+      const source = snapshot.events.find((x) => x.id === sourceId);
+      if (!source) return;
+
+      if (scope === 'all' || (scope === 'following' && occurrenceDate <= source.date)) {
+        const deltaDays = diffDaysBetween(occurrenceDate, draft.date);
+        const shiftedStart = deltaDays !== 0 ? addDaysToDateStr(source.date, deltaDays) : source.date;
+        const draftSpanOffset =
+          draft.endDate && draft.endDate > draft.date ? diffDaysBetween(draft.date, draft.endDate) : 0;
+        const shiftedEnd = draftSpanOffset > 0 ? addDaysToDateStr(shiftedStart, draftSpanOffset) : '';
+        const shiftedExceptions =
+          deltaDays !== 0
+            ? (source.recurrenceExceptions || []).map((d) => addDaysToDateStr(d, deltaDays))
+            : source.recurrenceExceptions || [];
+        const updated: CalendarEvent = {
+          ...source,
+          title: draft.title,
+          description: draft.description,
+          date: shiftedStart,
+          endDate: shiftedEnd,
+          startTime: draft.startTime,
+          endTime: draft.endTime,
+          allDay: draft.allDay,
+          color: draft.color,
+          recurrence: draft.recurrence || 'none',
+          recurrenceEnd: draft.recurrenceEnd || '',
+          recurrenceExceptions: shiftedExceptions
+        };
+        setSnapshot((prev) => ({
+          ...prev,
+          events: prev.events.map((x) => (x.id === source.id ? updated : x))
+        }));
+        try {
+          await api.updateEvent(updated);
+        } catch {
+          // ignore
+        }
+        pushHistory({
+          label: `Editar série "${updated.title}"`,
+          undo: async () => {
+            setSnapshot((prev) => ({
+              ...prev,
+              events: prev.events.map((x) => (x.id === source.id ? source : x))
+            }));
+            await api.updateEvent(source).catch(() => {});
+          },
+          redo: async () => {
+            setSnapshot((prev) => ({
+              ...prev,
+              events: prev.events.map((x) => (x.id === updated.id ? updated : x))
+            }));
+            await api.updateEvent(updated).catch(() => {});
+          }
+        });
+        notify('Série atualizada', updated.title, 'success');
+        return;
+      }
+
+      if (scope === 'single') {
+        const nextExceptions = Array.from(new Set([...(source.recurrenceExceptions || []), occurrenceDate]));
+        const updatedSource: CalendarEvent = { ...source, recurrenceExceptions: nextExceptions };
+        const detached: CalendarEvent = {
+          ...draft,
+          id: uid('ev'),
+          recurrence: 'none',
+          recurrenceEnd: '',
+          recurrenceExceptions: [],
+          recurrenceParentId: source.id
+        };
+        setSnapshot((prev) => ({
+          ...prev,
+          events: [...prev.events.map((x) => (x.id === source.id ? updatedSource : x)), detached]
+        }));
+        try {
+          await Promise.all([api.updateEvent(updatedSource), api.createEvent(detached)]);
+        } catch {
+          // ignore
+        }
+        pushHistory({
+          label: `Editar ocorrência "${detached.title}"`,
+          undo: async () => {
+            setSnapshot((prev) => ({
+              ...prev,
+              events: prev.events
+                .filter((x) => x.id !== detached.id)
+                .map((x) => (x.id === source.id ? source : x))
+            }));
+            await Promise.all([
+              api.updateEvent(source).catch(() => {}),
+              api.deleteEvent(detached.id).catch(() => {})
+            ]);
+          },
+          redo: async () => {
+            setSnapshot((prev) => ({
+              ...prev,
+              events: [
+                ...prev.events.map((x) => (x.id === source.id ? updatedSource : x)),
+                ...(prev.events.some((x) => x.id === detached.id) ? [] : [detached])
+              ]
+            }));
+            await Promise.all([
+              api.updateEvent(updatedSource).catch(() => {}),
+              api.createEvent(detached).catch(() => {})
+            ]);
+          }
+        });
+        notify('Ocorrência atualizada', detached.title, 'success');
+        return;
+      }
+
+      // scope === 'following' (splitting series from occurrenceDate onward)
+      const prevEnd = addDaysToDateStr(occurrenceDate, -1);
+      const updatedSource: CalendarEvent = {
+        ...source,
+        recurrenceEnd: prevEnd,
+        recurrenceExceptions: (source.recurrenceExceptions || []).filter((d) => d < occurrenceDate)
+      };
+      const newSeries: CalendarEvent = {
+        ...draft,
+        id: uid('ev'),
+        date: draft.date,
+        recurrence: draft.recurrence || 'none',
+        recurrenceEnd: draft.recurrenceEnd || '',
+        recurrenceExceptions: (source.recurrenceExceptions || []).filter((d) => d >= draft.date),
+        recurrenceParentId: ''
+      };
+      setSnapshot((prev) => ({
+        ...prev,
+        events: [...prev.events.map((x) => (x.id === source.id ? updatedSource : x)), newSeries]
+      }));
+      try {
+        await Promise.all([api.updateEvent(updatedSource), api.createEvent(newSeries)]);
+      } catch {
+        // ignore
+      }
+      pushHistory({
+        label: `Editar próximos "${newSeries.title}"`,
+        undo: async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            events: prev.events
+              .filter((x) => x.id !== newSeries.id)
+              .map((x) => (x.id === source.id ? source : x))
+          }));
+          await Promise.all([
+            api.updateEvent(source).catch(() => {}),
+            api.deleteEvent(newSeries.id).catch(() => {})
+          ]);
+        },
+        redo: async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            events: [
+              ...prev.events.map((x) => (x.id === source.id ? updatedSource : x)),
+              ...(prev.events.some((x) => x.id === newSeries.id) ? [] : [newSeries])
+            ]
+          }));
+          await Promise.all([
+            api.updateEvent(updatedSource).catch(() => {}),
+            api.createEvent(newSeries).catch(() => {})
+          ]);
+        }
+      });
+      notify('Este e os próximos eventos atualizados', newSeries.title, 'success');
+    },
+    [snapshot.events, notify, pushHistory]
+  );
+
+  const deleteRecurringEvent = useCallback(
+    async (sourceId: string, occurrenceDate: string, scope: RecurrenceEditScope) => {
+      const source = snapshot.events.find((x) => x.id === sourceId);
+      if (!source) return;
+
+      if (scope === 'all' || (scope === 'following' && occurrenceDate <= source.date)) {
+        setSnapshot((prev) => ({ ...prev, events: prev.events.filter((x) => x.id !== source.id) }));
+        try {
+          await api.deleteEvent(source.id);
+        } catch {
+          // ignore
+        }
+        pushHistory({
+          label: `Excluir série "${source.title}"`,
+          undo: async () => {
+            setSnapshot((prev) => ({
+              ...prev,
+              events: prev.events.some((x) => x.id === source.id) ? prev.events : [...prev.events, source]
+            }));
+            await api.createEvent(source).catch(() => {});
+          },
+          redo: async () => {
+            setSnapshot((prev) => ({ ...prev, events: prev.events.filter((x) => x.id !== source.id) }));
+            await api.deleteEvent(source.id).catch(() => {});
+          }
+        });
+        notify('Série de eventos removida', source.title);
+        return;
+      }
+
+      if (scope === 'single') {
+        const nextExceptions = Array.from(new Set([...(source.recurrenceExceptions || []), occurrenceDate]));
+        const updatedSource: CalendarEvent = { ...source, recurrenceExceptions: nextExceptions };
+        setSnapshot((prev) => ({
+          ...prev,
+          events: prev.events.map((x) => (x.id === source.id ? updatedSource : x))
+        }));
+        try {
+          await api.updateEvent(updatedSource);
+        } catch {
+          // ignore
+        }
+        pushHistory({
+          label: `Excluir ocorrência "${source.title}"`,
+          undo: async () => {
+            setSnapshot((prev) => ({
+              ...prev,
+              events: prev.events.map((x) => (x.id === source.id ? source : x))
+            }));
+            await api.updateEvent(source).catch(() => {});
+          },
+          redo: async () => {
+            setSnapshot((prev) => ({
+              ...prev,
+              events: prev.events.map((x) => (x.id === source.id ? updatedSource : x))
+            }));
+            await api.updateEvent(updatedSource).catch(() => {});
+          }
+        });
+        notify('Ocorrência removida', source.title);
+        return;
+      }
+
+      // scope === 'following'
+      const prevEnd = addDaysToDateStr(occurrenceDate, -1);
+      const updatedSource: CalendarEvent = {
+        ...source,
+        recurrenceEnd: prevEnd,
+        recurrenceExceptions: (source.recurrenceExceptions || []).filter((d) => d < occurrenceDate)
+      };
+      setSnapshot((prev) => ({
+        ...prev,
+        events: prev.events.map((x) => (x.id === source.id ? updatedSource : x))
+      }));
+      try {
+        await api.updateEvent(updatedSource);
+      } catch {
+        // ignore
+      }
+      pushHistory({
+        label: `Excluir próximos "${source.title}"`,
+        undo: async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            events: prev.events.map((x) => (x.id === source.id ? source : x))
+          }));
+          await api.updateEvent(source).catch(() => {});
+        },
+        redo: async () => {
+          setSnapshot((prev) => ({
+            ...prev,
+            events: prev.events.map((x) => (x.id === source.id ? updatedSource : x))
+          }));
+          await api.updateEvent(updatedSource).catch(() => {});
+        }
+      });
+      notify('Este e os próximos eventos removidos', source.title);
     },
     [snapshot.events, notify, pushHistory]
   );
@@ -964,6 +1312,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       toggleTheme,
       weekStartsOn,
       setWeekStartsOn,
+      showBrazilHolidays,
+      setShowBrazilHolidays,
+      holidaysVersion,
+      showCalendarEvents,
+      setShowCalendarEvents,
+      showCalendarReminders,
+      setShowCalendarReminders,
+      leftSidebarOpen,
+      setLeftSidebarOpen,
       rightPanelOpen,
       setRightPanelOpen,
       mobileDrawerOpen,
@@ -982,6 +1339,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       openNewItemModal,
       closeItemModal,
       editingEventId,
+      editingEventOccurrenceDate,
       newEventDate,
       openEventModal,
       openNewEventModal,
@@ -992,8 +1350,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       toggleItemStarred,
       moveItemToColumn,
       saveEvent,
+      saveRecurringEvent,
       importEvents,
       deleteEvent,
+      deleteRecurringEvent,
       clearAllItemsAndEvents,
       createList,
       updateList,
@@ -1009,10 +1369,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       dismissToast
     }),
     [
-      loading, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen,
+      loading, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
-      editingEventId, newEventDate, openEventModal, openNewEventModal, closeEventModal,
-      saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, saveEvent, importEvents, deleteEvent,
+      editingEventId, editingEventOccurrenceDate, newEventDate, openEventModal, openNewEventModal, closeEventModal,
+      saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,
       clearAllItemsAndEvents,
       createList, updateList, reorderLists, deleteList, createColumn, updateColumn, deleteColumn, undo, redo, toasts, notify, dismissToast
     ]

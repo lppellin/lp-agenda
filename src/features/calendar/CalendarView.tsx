@@ -1,22 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Check, CheckSquare, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
-import type { CalendarEvent, TaskItem } from '../../../shared/types';
+import { Bell, Check, CheckSquare, ChevronLeft, ChevronRight, Plus, Repeat, X } from 'lucide-react';
+import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from '../../components/modals/ModalDialog';
 import { getChecklistStats, isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
+import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
+import { expandEventsForDate, formatExpandedEventTime, type ExpandedCalendarEvent } from '../../utils/recurrence';
 import { stripMarkdown } from '../../utils/markdown';
 
 type CalViewMode = 'month' | 'week' | 'day';
 type CalEntry =
-  | { kind: 'event'; time: string; allDay: boolean; raw: CalendarEvent }
+  | { kind: 'holiday'; time: '00:00'; allDay: true; raw: BrazilHoliday }
+  | { kind: 'event'; time: string; allDay: boolean; raw: ExpandedCalendarEvent }
   | { kind: 'task'; time: string; allDay: false; raw: TaskItem };
+
+const HOLIDAY_COLOR = '#0d9488';
 
 export function CalendarView() {
   const {
     events,
     items,
     weekStartsOn,
+    showCalendarEvents,
+    setShowCalendarEvents,
+    showCalendarReminders,
+    setShowCalendarReminders,
+    showBrazilHolidays,
+    setShowBrazilHolidays,
     openEventModal,
     openItemModal,
     openNewEventModal,
@@ -26,13 +37,20 @@ export function CalendarView() {
 
   const [view, setView] = useState<CalViewMode>('month');
   const [cursor, setCursor] = useState<Date>(() => new Date());
-  const [showEvents, setShowEvents] = useState(true);
-  const [showReminders, setShowReminders] = useState(true);
   const [quickDate, setQuickDate] = useState<string | null>(null);
+  const [dayDetailDate, setDayDetailDate] = useState<string | null>(null);
   const weekScrollRef = useRef<HTMLDivElement>(null);
   const todayColRef = useRef<HTMLDivElement>(null);
 
   const todayStr = toDateStr(new Date());
+
+  const handleDayClick = (dateStr: string) => {
+    if (getEntriesForDate(dateStr).length > 0) {
+      setDayDetailDate(dateStr);
+    } else {
+      setQuickDate(dateStr);
+    }
+  };
 
   const getWeekStart = (d: Date): Date => {
     const start = new Date(d);
@@ -57,17 +75,26 @@ export function CalendarView() {
 
   const getEntriesForDate = (dateStr: string): CalEntry[] => {
     const out: CalEntry[] = [];
-    if (showEvents) {
-      events
-        .filter((e) => e.date === dateStr)
-        .forEach((e) => out.push({ kind: 'event', time: e.allDay ? '00:00' : e.startTime || '09:00', allDay: e.allDay, raw: e }));
+    if (showBrazilHolidays) {
+      getBrazilHolidaysForDate(dateStr).forEach((h) =>
+        out.push({ kind: 'holiday', time: '00:00', allDay: true, raw: h })
+      );
     }
-    if (showReminders) {
+    if (showCalendarEvents) {
+      expandEventsForDate(events, dateStr).forEach((e) =>
+        out.push({ kind: 'event', time: e.allDay ? '00:00' : e.startTime || '09:00', allDay: e.allDay, raw: e })
+      );
+    }
+    if (showCalendarReminders) {
       items
         .filter((i) => i.reminderEnabled && i.reminderAt && i.reminderAt.slice(0, 10) === dateStr)
         .forEach((i) => out.push({ kind: 'task', time: i.reminderAt.slice(11, 16) || '09:00', allDay: false, raw: i }));
     }
-    return out.sort((a, b) => (a.allDay === b.allDay ? a.time.localeCompare(b.time) : a.allDay ? -1 : 1));
+    return out.sort((a, b) => {
+      if (a.kind === 'holiday' && b.kind !== 'holiday') return -1;
+      if (b.kind === 'holiday' && a.kind !== 'holiday') return 1;
+      return a.allDay === b.allDay ? a.time.localeCompare(b.time) : a.allDay ? -1 : 1;
+    });
   };
 
   const navigatePeriod = (dir: 'prev' | 'next' | 'today') => {
@@ -127,16 +154,20 @@ export function CalendarView() {
               <div
                 key={dateStr}
                 className={`cal-day-cell ${inMonth ? '' : 'outside'}`}
-                onClick={() => setQuickDate(dateStr)}
+                onClick={() => handleDayClick(dateStr)}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <button
                     type="button"
                     className={`cal-day-trigger ${isToday ? 'today' : ''}`}
-                    aria-label={`Criar evento ou tarefa em ${dayLabel}`}
+                    aria-label={
+                      entries.length > 0
+                        ? `Ver ${entries.length} itens em ${dayLabel}`
+                        : `Criar evento ou tarefa em ${dayLabel}`
+                    }
                     onClick={(e) => {
                       e.stopPropagation();
-                      setQuickDate(dateStr);
+                      handleDayClick(dateStr);
                     }}
                   >
                     {d.getDate()}
@@ -145,17 +176,42 @@ export function CalendarView() {
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 3, overflow: 'hidden' }}>
                     {entries.slice(0, 4).map((entry) => {
+                      if (entry.kind === 'holiday') {
+                        const h = entry.raw;
+                        return (
+                          <div
+                            key={h.id}
+                            style={{
+                              padding: '2px 6px',
+                              borderRadius: 5,
+                              fontSize: 11,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              overflow: 'hidden',
+                              whiteSpace: 'nowrap',
+                              background: `color-mix(in srgb, ${HOLIDAY_COLOR} 16%, transparent)`,
+                              borderLeft: `3px solid ${HOLIDAY_COLOR}`,
+                              color: 'var(--fg)'
+                            }}
+                            title={`${h.name} — ${h.description}`}
+                          >
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 500 }}>{h.name}</span>
+                          </div>
+                        );
+                      }
+
                       if (entry.kind === 'event') {
                         const ev = entry.raw;
                         return (
                           <Link
-                            key={`ev_${ev.id}`}
-                            to={`/calendario?event=${encodeURIComponent(ev.id)}`}
+                            key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
+                            to={`/calendario?event=${encodeURIComponent(ev.sourceId)}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               if (!e.ctrlKey && !e.metaKey && e.button === 0) {
                                 e.preventDefault();
-                                openEventModal(ev.id);
+                                openEventModal(ev.sourceId, ev.occurrenceDate);
                               }
                             }}
                             style={{
@@ -172,8 +228,15 @@ export function CalendarView() {
                             }}
                             title={ev.title}
                           >
-                            {!ev.allDay && <span className="mono" style={{ opacity: 0.75 }}>{ev.startTime}</span>}
+                            {ev.spanTotalDays > 1 ? (
+                              <span className="mono" style={{ opacity: 0.75, fontSize: 10 }}>
+                                {ev.spanDayIndex}/{ev.spanTotalDays}
+                              </span>
+                            ) : (
+                              !ev.allDay && <span className="mono" style={{ opacity: 0.75 }}>{ev.startTime}</span>
+                            )}
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 500 }}>{ev.title}</span>
+                            {ev.isRecurringInstance && <Repeat size={10} style={{ flexShrink: 0, opacity: 0.7 }} aria-hidden="true" />}
                           </Link>
                         );
                       }
@@ -314,7 +377,7 @@ export function CalendarView() {
 
                 <div
                   style={{ flex: 1, overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 8, cursor: 'pointer' }}
-                  onClick={() => setQuickDate(day.str)}
+                  onClick={() => handleDayClick(day.str)}
                 >
                   {entries.length === 0 ? (
                     <div style={{ padding: '18px 0', textAlign: 'center', fontSize: 12, color: 'var(--muted)', opacity: 0.7 }}>
@@ -322,17 +385,43 @@ export function CalendarView() {
                     </div>
                   ) : (
                     entries.map((entry) => {
+                      if (entry.kind === 'holiday') {
+                        const h = entry.raw;
+                        return (
+                          <div
+                            key={h.id}
+                            style={{
+                              borderRadius: 10,
+                              padding: 8,
+                              border: '1px solid var(--border)',
+                              borderLeft: `3px solid ${HOLIDAY_COLOR}`,
+                              background: `color-mix(in srgb, ${HOLIDAY_COLOR} 14%, var(--bg))`,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 3
+                            }}
+                          >
+                            <span className="mono" style={{ fontSize: 10, color: 'var(--muted)' }}>
+                              {h.kind === 'national' ? 'Feriado BR' : 'Ponto facultativo'}
+                            </span>
+                            <span style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.35, wordBreak: 'break-word' }}>
+                              {h.name}
+                            </span>
+                          </div>
+                        );
+                      }
+
                       if (entry.kind === 'event') {
                         const ev = entry.raw;
                         return (
                           <Link
-                            key={`ev_${ev.id}`}
-                            to={`/calendario?event=${encodeURIComponent(ev.id)}`}
+                            key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
+                            to={`/calendario?event=${encodeURIComponent(ev.sourceId)}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               if (!e.ctrlKey && !e.metaKey && e.button === 0) {
                                 e.preventDefault();
-                                openEventModal(ev.id);
+                                openEventModal(ev.sourceId, ev.occurrenceDate);
                               }
                             }}
                             style={{
@@ -346,8 +435,9 @@ export function CalendarView() {
                               gap: 3
                             }}
                           >
-                            <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-                              {ev.allDay ? 'Dia inteiro' : `${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''}`}
+                            <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <span>{formatExpandedEventTime(ev)}</span>
+                              {ev.isRecurringInstance && <Repeat size={10} aria-hidden="true" />}
                             </span>
                             <span style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.35, wordBreak: 'break-word' }}>
                               {ev.title}
@@ -433,28 +523,69 @@ export function CalendarView() {
     const timed = entries.filter((e) => !e.allDay);
 
     const renderRow = (entry: CalEntry) => {
+      if (entry.kind === 'holiday') {
+        const h = entry.raw;
+        return (
+          <div
+            key={h.id}
+            className="item-card"
+            style={{ borderLeft: `4px solid ${HOLIDAY_COLOR}`, padding: '12px 14px' }}
+          >
+            <div className="mono" style={{ width: 64, flexShrink: 0, fontSize: 12 }}>
+              <div style={{ fontWeight: 600 }}>Feriado</div>
+              <div style={{ color: 'var(--muted)' }}>Brasil</div>
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 600 }}>{h.name}</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 3 }}>{h.description}</div>
+            </div>
+          </div>
+        );
+      }
+
       if (entry.kind === 'event') {
         const ev = entry.raw;
         const snippet = stripMarkdown(ev.description);
         return (
           <Link
-            key={`ev_${ev.id}`}
-            to={`/calendario?event=${encodeURIComponent(ev.id)}`}
+            key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
+            to={`/calendario?event=${encodeURIComponent(ev.sourceId)}`}
             onClick={(e) => {
               if (!e.ctrlKey && !e.metaKey && e.button === 0) {
                 e.preventDefault();
-                openEventModal(ev.id);
+                openEventModal(ev.sourceId, ev.occurrenceDate);
               }
             }}
             className="item-card"
             style={{ borderLeft: `4px solid ${ev.color}`, padding: '12px 14px' }}
           >
             <div className="mono" style={{ width: 64, flexShrink: 0, fontSize: 12 }}>
-              <div style={{ fontWeight: 600 }}>{ev.allDay ? 'Dia todo' : ev.startTime}</div>
-              {!ev.allDay && ev.endTime && <div style={{ color: 'var(--muted)' }}>{ev.endTime}</div>}
+              <div style={{ fontWeight: 600 }}>
+                {ev.spanTotalDays > 1
+                  ? `Dia ${ev.spanDayIndex}/${ev.spanTotalDays}`
+                  : ev.allDay
+                    ? 'Dia todo'
+                    : ev.startTime}
+              </div>
+              {ev.spanTotalDays > 1 ? (
+                !ev.allDay && (
+                  <div style={{ color: 'var(--muted)' }}>
+                    {ev.spanDayIndex === 1
+                      ? ev.startTime
+                      : ev.spanDayIndex === ev.spanTotalDays
+                        ? `Até ${ev.endTime}`
+                        : 'Dia todo'}
+                  </div>
+                )
+              ) : (
+                !ev.allDay && ev.endTime && <div style={{ color: 'var(--muted)' }}>{ev.endTime}</div>
+              )}
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>{ev.title}</div>
+              <div style={{ fontSize: 14, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span>{ev.title}</span>
+                {ev.isRecurringInstance && <Repeat size={12} color="var(--muted)" aria-hidden="true" />}
+              </div>
               {snippet && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 3 }}>{snippet}</div>}
             </div>
           </Link>
@@ -591,27 +722,6 @@ export function CalendarView() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <div className="hide-mobile" style={{ display: 'flex', gap: 4 }}>
-            <button
-              type="button"
-              className={`smart-tab ${showEvents ? 'active' : ''}`}
-              style={{ border: 0, cursor: 'pointer', background: showEvents ? 'var(--active-bg)' : 'transparent' }}
-              onClick={() => setShowEvents((v) => !v)}
-            >
-              <span className="dot" aria-hidden="true" style={{ background: 'var(--primary-text)' }} />
-              Eventos
-            </button>
-            <button
-              type="button"
-              className={`smart-tab ${showReminders ? 'active' : ''}`}
-              style={{ border: 0, cursor: 'pointer', background: showReminders ? 'var(--active-bg)' : 'transparent' }}
-              onClick={() => setShowReminders((v) => !v)}
-            >
-              <span className="dot" aria-hidden="true" style={{ background: 'var(--warning)' }} />
-              Lembretes
-            </button>
-          </div>
-
           <div className="segmented">
             {(['month', 'week', 'day'] as const).map((m) => (
               <button key={m} type="button" className={`segmented-btn ${view === m ? 'active' : ''}`} onClick={() => setView(m)}>
@@ -631,9 +741,254 @@ export function CalendarView() {
         </div>
       </div>
 
+      {/* Mobile-only calendar layers strip (desktop uses LeftNavRail) */}
+      <div className="mobile-only-strip" style={{ padding: '8px 14px', borderBottom: '1px solid var(--border)', gap: 6, flexShrink: 0 }}>
+        <div className="smart-strip">
+          <button
+            type="button"
+            className={`smart-tab ${showCalendarEvents ? 'active' : ''}`}
+            style={{ cursor: 'pointer' }}
+            onClick={() => setShowCalendarEvents(!showCalendarEvents)}
+          >
+            <span className="dot" aria-hidden="true" style={{ background: '#2563eb' }} />
+            <span>Eventos</span>
+          </button>
+          <button
+            type="button"
+            className={`smart-tab ${showCalendarReminders ? 'active' : ''}`}
+            style={{ cursor: 'pointer' }}
+            onClick={() => setShowCalendarReminders(!showCalendarReminders)}
+          >
+            <span className="dot" aria-hidden="true" style={{ background: 'var(--warning)' }} />
+            <span>Lembretes</span>
+          </button>
+          <button
+            type="button"
+            className={`smart-tab ${showBrazilHolidays ? 'active' : ''}`}
+            style={{ cursor: 'pointer' }}
+            onClick={() => setShowBrazilHolidays(!showBrazilHolidays)}
+          >
+            <span className="dot" aria-hidden="true" style={{ background: HOLIDAY_COLOR }} />
+            <span>Feriados BR</span>
+          </button>
+        </div>
+      </div>
+
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {view === 'month' ? renderMonth() : view === 'week' ? renderWeek() : renderDay()}
       </div>
+
+      {/* Day items detail modal */}
+      <ModalDialog
+        open={dayDetailDate !== null}
+        onClose={() => setDayDetailDate(null)}
+        ariaLabelledBy="cal-day-detail-title"
+        boxClassName="modal-box"
+        boxStyle={{ maxWidth: 480 }}
+      >
+        {dayDetailDate && (() => {
+          const [y, m, d] = dayDetailDate.split('-').map(Number);
+          const dateObj = new Date(y, (m || 1) - 1, d || 1);
+          const heading = `${WEEKDAYS_SHORT[dateObj.getDay()]}, ${dateObj.getDate()} de ${MONTHS_PT[dateObj.getMonth()]} ${dateObj.getFullYear()}`;
+          const dayEntries = getEntriesForDate(dayDetailDate);
+
+          return (
+            <>
+              <div className="modal-header">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                  <span id="cal-day-detail-title" style={{ fontWeight: 600, fontSize: 14 }}>
+                    {heading}
+                  </span>
+                  <span className="badge">{dayEntries.length}</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-icon btn-sm"
+                  style={{ border: 0 }}
+                  aria-label="Fechar modal"
+                  onClick={() => setDayDetailDate(null)}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+
+              <div
+                className="modal-body"
+                style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '60vh', overflowY: 'auto' }}
+              >
+                {dayEntries.length === 0 ? (
+                  <div style={{ padding: '20px 0', textAlign: 'center', fontSize: 13, color: 'var(--muted)' }}>
+                    Nenhum item neste dia.
+                  </div>
+                ) : (
+                  dayEntries.map((entry) => {
+                    if (entry.kind === 'holiday') {
+                      const h = entry.raw;
+                      return (
+                        <div
+                          key={h.id}
+                          className="item-card"
+                          style={{ borderLeft: `4px solid ${HOLIDAY_COLOR}`, padding: '10px 12px' }}
+                        >
+                          <div className="mono" style={{ width: 58, flexShrink: 0, fontSize: 11 }}>
+                            <div style={{ fontWeight: 600 }}>Feriado</div>
+                            <div style={{ color: 'var(--muted)' }}>Brasil</div>
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 13, fontWeight: 600 }}>{h.name}</div>
+                            <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{h.description}</div>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    if (entry.kind === 'event') {
+                      const ev = entry.raw;
+                      const snippet = stripMarkdown(ev.description);
+                      return (
+                        <Link
+                          key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
+                          to={`/calendario?event=${encodeURIComponent(ev.sourceId)}`}
+                          onClick={(e) => {
+                            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                              e.preventDefault();
+                              setDayDetailDate(null);
+                              openEventModal(ev.sourceId, ev.occurrenceDate);
+                            }
+                          }}
+                          className="item-card"
+                          style={{ borderLeft: `4px solid ${ev.color}`, padding: '10px 12px' }}
+                        >
+                          <div className="mono" style={{ width: 58, flexShrink: 0, fontSize: 11 }}>
+                            <div style={{ fontWeight: 600 }}>
+                              {ev.spanTotalDays > 1
+                                ? `Dia ${ev.spanDayIndex}/${ev.spanTotalDays}`
+                                : ev.allDay
+                                  ? 'Dia todo'
+                                  : ev.startTime}
+                            </div>
+                            {ev.spanTotalDays > 1 ? (
+                              !ev.allDay && (
+                                <div style={{ color: 'var(--muted)' }}>
+                                  {ev.spanDayIndex === 1
+                                    ? ev.startTime
+                                    : ev.spanDayIndex === ev.spanTotalDays
+                                      ? `Até ${ev.endTime}`
+                                      : 'Dia todo'}
+                                </div>
+                              )
+                            ) : (
+                              !ev.allDay && ev.endTime && <div style={{ color: 'var(--muted)' }}>{ev.endTime}</div>
+                            )}
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 13, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                              <span>{ev.title}</span>
+                              {ev.isRecurringInstance && <Repeat size={11} color="var(--muted)" aria-hidden="true" />}
+                            </div>
+                            {snippet && (
+                              <div
+                                style={{
+                                  fontSize: 12,
+                                  color: 'var(--muted)',
+                                  marginTop: 2,
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                {snippet}
+                              </div>
+                            )}
+                          </div>
+                        </Link>
+                      );
+                    }
+
+                    const task = entry.raw;
+                    const overdue = isOverdue(task);
+                    const stats = getChecklistStats(task);
+                    return (
+                      <div key={`it_${task.id}`} className={`item-card ${overdue ? 'overdue' : ''}`} style={{ padding: '10px 12px' }}>
+                        <div
+                          className="mono"
+                          style={{
+                            width: 58,
+                            flexShrink: 0,
+                            fontSize: 11,
+                            color: overdue ? 'var(--error-text)' : 'var(--muted)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 3
+                          }}
+                        >
+                          <Bell size={11} aria-hidden="true" /> {entry.time}
+                        </div>
+                        <button
+                          type="button"
+                          className={`check-circle ${overdue ? 'overdue' : ''} ${task.completed ? 'done' : ''}`}
+                          aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+                          aria-pressed={task.completed}
+                          onClick={() => toggleItemCompleted(task.id)}
+                        >
+                          {task.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
+                        </button>
+                        <Link
+                          to={`/calendario?item=${encodeURIComponent(task.id)}`}
+                          onClick={(e) => {
+                            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                              e.preventDefault();
+                              setDayDetailDate(null);
+                              openItemModal(task.id);
+                            }
+                          }}
+                          style={{ flex: 1, minWidth: 0 }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span
+                              style={{
+                                fontSize: 13,
+                                fontWeight: 500,
+                                textDecoration: task.completed ? 'line-through' : 'none',
+                                opacity: task.completed ? 0.6 : 1,
+                                color: overdue ? 'var(--error-text)' : 'var(--fg)'
+                              }}
+                            >
+                              {task.title}
+                            </span>
+                            {task.isProject && stats.total > 0 && (
+                              <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                                <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}
+                              </span>
+                            )}
+                          </div>
+                        </Link>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
+                <button type="button" className="btn btn-sm" onClick={() => setDayDetailDate(null)}>
+                  Fechar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    const d = dayDetailDate;
+                    setDayDetailDate(null);
+                    setQuickDate(d);
+                  }}
+                >
+                  <Plus size={14} aria-hidden="true" /> Adicionar neste dia
+                </button>
+              </div>
+            </>
+          );
+        })()}
+      </ModalDialog>
 
       {/* Day quick create modal */}
       <ModalDialog

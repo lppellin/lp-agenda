@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, CalendarPlus, Check, CheckSquare, Plus, Star } from 'lucide-react';
+import { Bell, CalendarPlus, Check, CheckSquare, Plus, Repeat, Star } from 'lucide-react';
 import type { CalendarEvent, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { getChecklistStats, isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
+import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
+import { expandEventsForDate, type ExpandedCalendarEvent } from '../../utils/recurrence';
 import { stripMarkdown } from '../../utils/markdown';
 
 type AgendaEntry =
-  | { kind: 'event'; time: string; allDay: boolean; raw: CalendarEvent }
+  | { kind: 'holiday'; time: '00:00'; allDay: true; raw: BrazilHoliday }
+  | { kind: 'event'; time: string; allDay: boolean; raw: ExpandedCalendarEvent }
   | { kind: 'task'; time: string; allDay: false; raw: TaskItem };
 
 type UpcomingRange = 3 | 7;
@@ -22,16 +25,30 @@ function readUpcomingRange(): UpcomingRange {
   }
 }
 
-function getEntriesForDate(dateStr: string, events: CalendarEvent[], items: TaskItem[]): AgendaEntry[] {
+function getEntriesForDate(
+  dateStr: string,
+  events: CalendarEvent[],
+  items: TaskItem[],
+  showBrazilHolidays: boolean
+): AgendaEntry[] {
   const entries: AgendaEntry[] = [];
-  events
-    .filter((e) => e.date === dateStr)
-    .forEach((e) => entries.push({ kind: 'event', time: e.allDay ? '00:00' : e.startTime || '09:00', allDay: e.allDay, raw: e }));
+  if (showBrazilHolidays) {
+    getBrazilHolidaysForDate(dateStr).forEach((h) =>
+      entries.push({ kind: 'holiday', time: '00:00', allDay: true, raw: h })
+    );
+  }
+  expandEventsForDate(events, dateStr).forEach((e) =>
+    entries.push({ kind: 'event', time: e.allDay ? '00:00' : e.startTime || '09:00', allDay: e.allDay, raw: e })
+  );
   items
     .filter((i) => i.reminderEnabled && i.reminderAt && i.reminderAt.slice(0, 10) === dateStr)
     .forEach((i) => entries.push({ kind: 'task', time: i.reminderAt.slice(11, 16) || '09:00', allDay: false, raw: i }));
 
-  entries.sort((a, b) => (a.allDay === b.allDay ? a.time.localeCompare(b.time) : a.allDay ? -1 : 1));
+  entries.sort((a, b) => {
+    if (a.kind === 'holiday' && b.kind !== 'holiday') return -1;
+    if (b.kind === 'holiday' && a.kind !== 'holiday') return 1;
+    return a.allDay === b.allDay ? a.time.localeCompare(b.time) : a.allDay ? -1 : 1;
+  });
   return entries;
 }
 
@@ -45,6 +62,8 @@ export function HomeView() {
   const {
     events,
     items,
+    showBrazilHolidays,
+    holidaysVersion,
     setRightPanelOpen,
     openEventModal,
     openItemModal,
@@ -78,7 +97,10 @@ export function HomeView() {
   const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
   const fullDateLabel = `${WEEKDAYS_SHORT[now.getDay()]}, ${day} de ${MONTHS_PT[month]} de ${year}`;
 
-  const entries = useMemo(() => getEntriesForDate(todayStr, events, items), [todayStr, events, items]);
+  const entries = useMemo(
+    () => getEntriesForDate(todayStr, events, items, showBrazilHolidays),
+    [todayStr, events, items, showBrazilHolidays, holidaysVersion]
+  );
   const allDayEntries = entries.filter((e) => e.allDay);
   const timedEntries = entries.filter((e) => !e.allDay);
 
@@ -87,7 +109,7 @@ export function HomeView() {
     for (let offset = 1; offset <= upcomingDays; offset++) {
       const d = new Date(year, month, day + offset);
       const dateStr = toDateStr(d);
-      const dayEntries = getEntriesForDate(dateStr, events, items);
+      const dayEntries = getEntriesForDate(dateStr, events, items, showBrazilHolidays);
       if (dayEntries.length > 0) {
         groups.push({
           dateStr,
@@ -97,34 +119,74 @@ export function HomeView() {
       }
     }
     return groups;
-  }, [year, month, day, upcomingDays, events, items]);
+  }, [year, month, day, upcomingDays, events, items, showBrazilHolidays, holidaysVersion]);
 
   const upcomingTotal = upcomingGroups.reduce((sum, group) => sum + group.entries.length, 0);
 
   const renderEntry = (entry: AgendaEntry) => {
+    if (entry.kind === 'holiday') {
+      const h = entry.raw;
+      return (
+        <div key={h.id} className="item-row">
+          <div className="mono" style={{ width: 58, flexShrink: 0, fontSize: 12, paddingTop: 2 }}>
+            <div style={{ fontWeight: 500 }}>Feriado</div>
+            <div style={{ color: 'var(--muted)' }}>Brasil</div>
+          </div>
+          <div aria-hidden="true" style={{ width: 2, alignSelf: 'stretch', borderRadius: 999, background: '#0d9488', flexShrink: 0 }} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 14, fontWeight: 500 }}>{h.name}</span>
+            </div>
+            <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--muted)' }}>
+              {h.description}
+            </p>
+          </div>
+        </div>
+      );
+    }
+
     if (entry.kind === 'event') {
       const ev = entry.raw;
       const snippet = stripMarkdown(ev.description);
       return (
         <Link
-          key={`ev_${ev.id}`}
-          to={`/calendario?event=${encodeURIComponent(ev.id)}`}
+          key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
+          to={`/calendario?event=${encodeURIComponent(ev.sourceId)}`}
           onClick={(e) => {
             if (!e.ctrlKey && !e.metaKey && e.button === 0) {
               e.preventDefault();
-              openEventModal(ev.id);
+              openEventModal(ev.sourceId, ev.occurrenceDate);
             }
           }}
           className="item-row"
         >
           <div className="mono" style={{ width: 58, flexShrink: 0, fontSize: 12, paddingTop: 2 }}>
-            <div style={{ fontWeight: 500 }}>{ev.allDay ? 'Dia todo' : ev.startTime}</div>
-            {!ev.allDay && ev.endTime && <div style={{ color: 'var(--muted)' }}>{ev.endTime}</div>}
+            <div style={{ fontWeight: 500 }}>
+              {ev.spanTotalDays > 1
+                ? `Dia ${ev.spanDayIndex}/${ev.spanTotalDays}`
+                : ev.allDay
+                  ? 'Dia todo'
+                  : ev.startTime}
+            </div>
+            {ev.spanTotalDays > 1 ? (
+              !ev.allDay && (
+                <div style={{ color: 'var(--muted)' }}>
+                  {ev.spanDayIndex === 1
+                    ? ev.startTime
+                    : ev.spanDayIndex === ev.spanTotalDays
+                      ? `Até ${ev.endTime}`
+                      : 'Dia todo'}
+                </div>
+              )
+            ) : (
+              !ev.allDay && ev.endTime && <div style={{ color: 'var(--muted)' }}>{ev.endTime}</div>
+            )}
           </div>
           <div aria-hidden="true" style={{ width: 2, alignSelf: 'stretch', borderRadius: 999, background: ev.color, flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 14, fontWeight: 500 }}>{ev.title}</span>
+              {ev.isRecurringInstance && <Repeat size={12} color="var(--muted)" aria-hidden="true" />}
             </div>
             {snippet && (
               <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

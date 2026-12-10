@@ -146,16 +146,33 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
     };
   });
 
-  const events: CalendarEvent[] = (eventsRes.results || []).map((row) => ({
-    id: String(row.id),
-    title: String(row.title),
-    description: String(row.description_md || ''),
-    date: String(row.date),
-    startTime: String(row.start_time || '09:00'),
-    endTime: String(row.end_time || '10:00'),
-    allDay: Boolean(row.all_day),
-    color: String(row.color || '#2563eb')
-  }));
+  const events: CalendarEvent[] = (eventsRes.results || []).map((row) => {
+    let exceptions: string[] = [];
+    if (typeof row.recurrence_exceptions_json === 'string' && row.recurrence_exceptions_json) {
+      try {
+        const parsed = JSON.parse(row.recurrence_exceptions_json);
+        if (Array.isArray(parsed)) exceptions = parsed.map(String);
+      } catch {
+        // ignore
+      }
+    }
+    const rec = String(row.recurrence || 'none') as CalendarEvent['recurrence'];
+    return {
+      id: String(row.id),
+      title: String(row.title),
+      description: String(row.description_md || ''),
+      date: String(row.date),
+      endDate: row.end_date ? String(row.end_date) : '',
+      startTime: String(row.start_time || '09:00'),
+      endTime: String(row.end_time || '10:00'),
+      allDay: Boolean(row.all_day),
+      color: String(row.color || '#2563eb'),
+      recurrence: rec || 'none',
+      recurrenceEnd: row.recurrence_end ? String(row.recurrence_end) : '',
+      recurrenceExceptions: exceptions,
+      recurrenceParentId: row.recurrence_parent_id ? String(row.recurrence_parent_id) : ''
+    };
+  });
 
   return {
     lists: listsRes.results || [],
@@ -290,12 +307,60 @@ async function indexItem(db: D1Database, item: TaskItem) {
 // --- CALENDAR EVENTS ---
 app.post('/api/events', async (c) => {
   const ev = await c.req.json<CalendarEvent>();
-  await c.env.DB.prepare(
-    `INSERT INTO calendar_events (id, title, description_md, date, start_time, end_time, all_day, color, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-  )
-    .bind(ev.id, ev.title, ev.description || '', ev.date, ev.startTime || '09:00', ev.endTime || '10:00', ev.allDay ? 1 : 0, ev.color || '#2563eb')
-    .run();
+  const exceptionsJson = JSON.stringify(ev.recurrenceExceptions || []);
+  const endDate = ev.endDate && ev.endDate > ev.date ? ev.endDate : '';
+  try {
+    await c.env.DB.prepare(
+      `INSERT INTO calendar_events (id, title, description_md, date, end_date, start_time, end_time, all_day, color, recurrence, recurrence_end, recurrence_exceptions_json, recurrence_parent_id, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+    )
+      .bind(
+        ev.id,
+        ev.title,
+        ev.description || '',
+        ev.date,
+        endDate,
+        ev.startTime || '09:00',
+        ev.endTime || '10:00',
+        ev.allDay ? 1 : 0,
+        ev.color || '#2563eb',
+        ev.recurrence || 'none',
+        ev.recurrenceEnd || '',
+        exceptionsJson,
+        ev.recurrenceParentId || ''
+      )
+      .run();
+  } catch {
+    try {
+      await c.env.DB.prepare(
+        `INSERT INTO calendar_events (id, title, description_md, date, start_time, end_time, all_day, color, recurrence, recurrence_end, recurrence_exceptions_json, recurrence_parent_id, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+      )
+        .bind(
+          ev.id,
+          ev.title,
+          ev.description || '',
+          ev.date,
+          ev.startTime || '09:00',
+          ev.endTime || '10:00',
+          ev.allDay ? 1 : 0,
+          ev.color || '#2563eb',
+          ev.recurrence || 'none',
+          ev.recurrenceEnd || '',
+          exceptionsJson,
+          ev.recurrenceParentId || ''
+        )
+        .run();
+    } catch {
+      // Fallback if migrations 0004/0005 haven't been applied yet
+      await c.env.DB.prepare(
+        `INSERT INTO calendar_events (id, title, description_md, date, start_time, end_time, all_day, color, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+      )
+        .bind(ev.id, ev.title, ev.description || '', ev.date, ev.startTime || '09:00', ev.endTime || '10:00', ev.allDay ? 1 : 0, ev.color || '#2563eb')
+        .run();
+    }
+  }
   await upsertSearchIndex(c.env.DB, 'event', ev.id, ev.title, `${ev.description || ''} ${ev.date}`);
   return c.json(ev, 201);
 });
@@ -347,12 +412,60 @@ app.post('/api/events/import', async (c) => {
 app.put('/api/events/:id', async (c) => {
   const id = c.req.param('id');
   const ev = await c.req.json<CalendarEvent>();
-  await c.env.DB.prepare(
-    `UPDATE calendar_events SET title = ?, description_md = ?, date = ?, start_time = ?, end_time = ?, all_day = ?, color = ?, updated_at = datetime('now')
-     WHERE id = ?`
-  )
-    .bind(ev.title, ev.description || '', ev.date, ev.startTime || '09:00', ev.endTime || '10:00', ev.allDay ? 1 : 0, ev.color || '#2563eb', id)
-    .run();
+  const exceptionsJson = JSON.stringify(ev.recurrenceExceptions || []);
+  const endDate = ev.endDate && ev.endDate > ev.date ? ev.endDate : '';
+  try {
+    await c.env.DB.prepare(
+      `UPDATE calendar_events SET title = ?, description_md = ?, date = ?, end_date = ?, start_time = ?, end_time = ?, all_day = ?, color = ?, recurrence = ?, recurrence_end = ?, recurrence_exceptions_json = ?, recurrence_parent_id = ?, updated_at = datetime('now')
+       WHERE id = ?`
+    )
+      .bind(
+        ev.title,
+        ev.description || '',
+        ev.date,
+        endDate,
+        ev.startTime || '09:00',
+        ev.endTime || '10:00',
+        ev.allDay ? 1 : 0,
+        ev.color || '#2563eb',
+        ev.recurrence || 'none',
+        ev.recurrenceEnd || '',
+        exceptionsJson,
+        ev.recurrenceParentId || '',
+        id
+      )
+      .run();
+  } catch {
+    try {
+      await c.env.DB.prepare(
+        `UPDATE calendar_events SET title = ?, description_md = ?, date = ?, start_time = ?, end_time = ?, all_day = ?, color = ?, recurrence = ?, recurrence_end = ?, recurrence_exceptions_json = ?, recurrence_parent_id = ?, updated_at = datetime('now')
+         WHERE id = ?`
+      )
+        .bind(
+          ev.title,
+          ev.description || '',
+          ev.date,
+          ev.startTime || '09:00',
+          ev.endTime || '10:00',
+          ev.allDay ? 1 : 0,
+          ev.color || '#2563eb',
+          ev.recurrence || 'none',
+          ev.recurrenceEnd || '',
+          exceptionsJson,
+          ev.recurrenceParentId || '',
+          id
+        )
+        .run();
+    } catch {
+      // Fallback if migrations 0004/0005 haven't been applied yet
+      await c.env.DB.prepare(
+        `UPDATE calendar_events SET title = ?, description_md = ?, date = ?, start_time = ?, end_time = ?, all_day = ?, color = ?, updated_at = datetime('now')
+         WHERE id = ?`
+      )
+        .bind(ev.title, ev.description || '', ev.date, ev.startTime || '09:00', ev.endTime || '10:00', ev.allDay ? 1 : 0, ev.color || '#2563eb', id)
+        .run();
+    }
+  }
   await upsertSearchIndex(c.env.DB, 'event', id, ev.title, `${ev.description || ''} ${ev.date}`);
   return c.json({ ...ev, id });
 });
@@ -446,6 +559,115 @@ app.delete('/api/columns/:id', async (c) => {
   await c.env.DB.prepare('DELETE FROM kanban_columns WHERE id = ?').bind(id).run();
   await deleteSearchIndex(c.env.DB, 'column', id);
   return c.json({ deleted: true });
+});
+
+const GOOGLE_BR_HOLIDAYS_ICS_URL =
+  'https://calendar.google.com/calendar/ical/pt.brazilian%23holiday%40group.v.calendar.google.com/public/basic.ics';
+
+function unescapeIcsValue(val: string): string {
+  return val
+    .replace(/\\n/gi, ' ')
+    .replace(/\\,/g, ',')
+    .replace(/\\;/g, ';')
+    .replace(/\\\\/g, '\\')
+    .trim();
+}
+
+function parseGoogleHolidaysIcs(icsText: string) {
+  const unfolded = icsText.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '');
+  const lines = unfolded.split(/\r?\n/);
+
+  const holidays: Array<{
+    id: string;
+    date: string;
+    name: string;
+    kind: 'national' | 'optional';
+    description: string;
+  }> = [];
+  const seen = new Set<string>();
+
+  let inEvent = false;
+  let uid = '';
+  let summary = '';
+  let dtstart = '';
+  let description = '';
+
+  for (const line of lines) {
+    if (line === 'BEGIN:VEVENT') {
+      inEvent = true;
+      uid = '';
+      summary = '';
+      dtstart = '';
+      description = '';
+      continue;
+    }
+    if (line === 'END:VEVENT') {
+      inEvent = false;
+      const dateMatch = /^(\d{4})(\d{2})(\d{2})/.exec(dtstart);
+      if (dateMatch && summary) {
+        const date = `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}`;
+        const name = unescapeIcsValue(summary);
+        const desc = unescapeIcsValue(description);
+        const dedupKey = `${date}::${name.toLowerCase()}`;
+        if (!seen.has(dedupKey)) {
+          seen.add(dedupKey);
+          const isNational = /feriado nacional|public holiday/i.test(desc);
+          holidays.push({
+            id: uid ? `gcal_${uid}` : `gcal_${date}_${holidays.length}`,
+            date,
+            name,
+            kind: isNational ? 'national' : 'optional',
+            description: desc || (isNational ? 'Feriado nacional · Brasil' : 'Data comemorativa · Brasil')
+          });
+        }
+      }
+      continue;
+    }
+    if (!inEvent) continue;
+
+    const colonIdx = line.indexOf(':');
+    if (colonIdx === -1) continue;
+    const rawKey = line.slice(0, colonIdx).toUpperCase();
+    const val = line.slice(colonIdx + 1);
+    const keyName = rawKey.split(';')[0];
+
+    if (keyName === 'UID') uid = val.trim();
+    else if (keyName === 'SUMMARY') summary = val;
+    else if (keyName === 'DTSTART') dtstart = val.trim();
+    else if (keyName === 'DESCRIPTION') description = val;
+  }
+
+  holidays.sort((a, b) => a.date.localeCompare(b.date));
+  return holidays;
+}
+
+// --- PUBLIC BRAZIL HOLIDAYS (GOOGLE CALENDAR ICS) ---
+app.get('/api/holidays/br', async (c) => {
+  try {
+    const res = await fetch(GOOGLE_BR_HOLIDAYS_ICS_URL, {
+      headers: {
+        'User-Agent': 'lp-agenda/1.0'
+      },
+      cf: {
+        cacheTtl: 86400,
+        cacheEverything: true
+      }
+    } as RequestInit);
+
+    if (!res.ok) {
+      return c.json({ error: `Upstream HTTP ${res.status}`, holidays: [] }, 502);
+    }
+
+    const icsText = await res.text();
+    const holidays = parseGoogleHolidaysIcs(icsText);
+    c.header('Cache-Control', 'public, max-age=43200');
+    return c.json({ source: 'google-ics', holidays });
+  } catch (err) {
+    return c.json(
+      { error: err instanceof Error ? err.message : 'Failed to fetch Google Calendar ICS', holidays: [] },
+      502
+    );
+  }
 });
 
 // --- GLOBAL SEARCH (FTS5) ---

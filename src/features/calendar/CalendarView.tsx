@@ -185,9 +185,6 @@ export function CalendarView() {
       } else if (key === 'd') {
         e.preventDefault();
         setView('day');
-      } else if (key === 't') {
-        e.preventDefault();
-        navigatePeriod('today');
       } else if (e.key === ',') {
         e.preventDefault();
         navigatePeriod('prev');
@@ -802,7 +799,7 @@ export function CalendarView() {
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="view-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button type="button" className="btn btn-sm" title="Ir para hoje (T)" onClick={() => navigatePeriod('today')}>Hoje</button>
+          <button type="button" className="btn btn-sm" onClick={() => navigatePeriod('today')}>Hoje</button>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
             <button
               type="button"

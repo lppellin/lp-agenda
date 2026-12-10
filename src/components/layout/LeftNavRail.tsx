@@ -115,7 +115,7 @@ export function LeftNavRail() {
       id: 'today',
       to: '/tarefas/today',
       label: 'Hoje',
-      shortcut: 'T',
+      shortcut: '',
       icon: Sun,
       iconColor: 'var(--primary-text)',
       count: items.filter((i) => !i.completed && i.reminderEnabled && i.reminderAt && i.reminderAt.slice(0, 10) <= todayStr).length

@@ -109,7 +109,7 @@ export function TopSearchBar() {
           onClick={() => setLeftSidebarOpen(!leftSidebarOpen)}
           aria-label={leftSidebarOpen ? 'Retrair barra lateral esquerda' : 'Expandir barra lateral esquerda'}
           aria-expanded={leftSidebarOpen}
-          title={leftSidebarOpen ? 'Retrair barra lateral' : 'Expandir barra lateral'}
+          title={leftSidebarOpen ? 'Retrair barra lateral (Ctrl+B)' : 'Expandir barra lateral (Ctrl+B)'}
           style={{ color: 'var(--muted)' }}
         >
           <PanelLeft size={16} aria-hidden="true" />
@@ -404,7 +404,7 @@ export function TopSearchBar() {
           onClick={handleToggleRight}
           aria-label={`Alternar painel de Acompanhamento${overdueCount > 0 ? ` (${overdueCount} atrasadas)` : ''}`}
           aria-expanded={rightPanelOpen || mobileDrawerOpen}
-          title="Expandir ou ocultar painel de Acompanhamento"
+          title="Expandir ou ocultar painel de Acompanhamento (Alt+B)"
           style={{ padding: '0 8px' }}
         >
           {overdueCount > 0 && <span className="badge badge-error" aria-hidden="true">{overdueCount}</span>}

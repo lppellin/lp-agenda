@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { shouldIgnoreSingleKeyShortcut } from './utils/shortcuts';
@@ -99,14 +99,51 @@ function ToastStack() {
 
 function GlobalShortcuts() {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const { openNewItemModal, setRightPanelOpen, setSearchOpen } = useWorkspace();
+  const {
+    leftSidebarOpen,
+    setLeftSidebarOpen,
+    rightPanelOpen,
+    setRightPanelOpen,
+    mobileDrawerOpen,
+    setMobileDrawerOpen,
+    openNewItemModal,
+    setSearchOpen
+  } = useWorkspace();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (shouldIgnoreSingleKeyShortcut(e)) return;
+      if (e.defaultPrevented || e.repeat) return;
 
       const key = e.key.toLowerCase();
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target !== null &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          target.closest('[contenteditable="true"]') !== null);
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === 'KeyB' || key === 'b')) {
+        if (isEditable) return;
+        e.preventDefault();
+        setLeftSidebarOpen(!leftSidebarOpen);
+        return;
+      }
+
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.code === 'KeyB' || key === 'b')) {
+        if (isEditable) return;
+        e.preventDefault();
+        if (window.innerWidth >= 960) {
+          setRightPanelOpen(!rightPanelOpen);
+        } else {
+          setMobileDrawerOpen(!mobileDrawerOpen);
+        }
+        return;
+      }
+
+      if (shouldIgnoreSingleKeyShortcut(e)) return;
+
       if (key === 'n') {
         e.preventDefault();
         setSearchOpen(false);
@@ -128,10 +165,6 @@ function GlobalShortcuts() {
         e.preventDefault();
         setSearchOpen(false);
         navigate('/kanban');
-      } else if (key === 't' && !pathname.startsWith('/calendario')) {
-        e.preventDefault();
-        setSearchOpen(false);
-        navigate('/tarefas/today');
       } else if (key === 'j') {
         e.preventDefault();
         setSearchOpen(false);
@@ -141,7 +174,17 @@ function GlobalShortcuts() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [navigate, pathname, openNewItemModal, setRightPanelOpen, setSearchOpen]);
+  }, [
+    navigate,
+    leftSidebarOpen,
+    setLeftSidebarOpen,
+    rightPanelOpen,
+    setRightPanelOpen,
+    mobileDrawerOpen,
+    setMobileDrawerOpen,
+    openNewItemModal,
+    setSearchOpen
+  ]);
 
   return null;
 }

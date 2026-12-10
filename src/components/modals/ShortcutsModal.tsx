@@ -13,7 +13,8 @@ const GLOBAL_SHORTCUTS: ShortcutRow[] = [
   { keys: ['Q'], description: 'Abrir Quadro Kanban' },
   { keys: ['N'], description: 'Criar nova tarefa' },
   { keys: ['J'], description: 'Abrir Favoritos' },
-  { keys: ['T'], description: 'Tarefas de Hoje (fora do Calendário)' },
+  { keys: ['Ctrl B'], description: 'Abrir / fechar menu esquerdo' },
+  { keys: ['Alt B'], description: 'Abrir / fechar barra direita (Acompanhamento)' },
   { keys: ['Ctrl K'], description: 'Pesquisar na conta inteira' },
   { keys: ['Ctrl Z', 'Ctrl Y'], description: 'Desfazer / Refazer' }
 ];
@@ -23,8 +24,7 @@ const CALENDAR_SHORTCUTS: ShortcutRow[] = [
   { keys: ['W'], description: 'Visão Semana' },
   { keys: ['D'], description: 'Visão Dia' },
   { keys: [','], description: 'Voltar período (mês, semana ou dia)' },
-  { keys: ['.'], description: 'Avançar período (mês, semana ou dia)' },
-  { keys: ['T'], description: 'Ir para Hoje (em qualquer visão)' }
+  { keys: ['.'], description: 'Avançar período (mês, semana ou dia)' }
 ];
 
 interface ShortcutsModalProps {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Check, CheckSquare, ChevronLeft, ChevronRight, Plus, Repeat, X } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
@@ -8,8 +8,8 @@ import { getChecklistStats, isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } fr
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
 import { expandEventsForDate, formatExpandedEventTime, type ExpandedCalendarEvent } from '../../utils/recurrence';
 import { stripMarkdown } from '../../utils/markdown';
+import { shouldIgnoreSingleKeyShortcut } from '../../utils/shortcuts';
 
-type CalViewMode = 'month' | 'week' | 'day';
 type CalEntry =
   | { kind: 'holiday'; time: '00:00'; allDay: true; raw: BrazilHoliday }
   | { kind: 'event'; time: string; allDay: boolean; raw: ExpandedCalendarEvent }
@@ -20,6 +20,10 @@ export function CalendarView() {
     events,
     items,
     weekStartsOn,
+    calendarView: view,
+    setCalendarView: setView,
+    calendarCursor: cursor,
+    setCalendarCursor: setCursor,
     showCalendarEvents,
     setShowCalendarEvents,
     showCalendarReminders,
@@ -36,12 +40,12 @@ export function CalendarView() {
 
   const holidayColor = calendarLayers.holidays.color;
 
-  const [view, setView] = useState<CalViewMode>('month');
-  const [cursor, setCursor] = useState<Date>(() => new Date());
   const [quickDate, setQuickDate] = useState<string | null>(null);
   const [dayDetailDate, setDayDetailDate] = useState<string | null>(null);
   const weekScrollRef = useRef<HTMLDivElement>(null);
   const todayColRef = useRef<HTMLDivElement>(null);
+  const suppressWeekClickRef = useRef(false);
+  const weekDragCleanupRef = useRef<(() => void) | null>(null);
 
   const todayStr = toDateStr(new Date());
 
@@ -98,18 +102,104 @@ export function CalendarView() {
     });
   };
 
-  const navigatePeriod = (dir: 'prev' | 'next' | 'today') => {
-    if (dir === 'today') {
-      setCursor(new Date());
-      return;
-    }
-    const delta = dir === 'next' ? 1 : -1;
-    const d = new Date(cursor);
-    if (view === 'month') d.setMonth(d.getMonth() + delta);
-    else if (view === 'week') d.setDate(d.getDate() + delta * 7);
-    else d.setDate(d.getDate() + delta);
-    setCursor(d);
+  useEffect(() => {
+    return () => {
+      weekDragCleanupRef.current?.();
+    };
+  }, []);
+
+  const handleWeekMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const container = weekScrollRef.current;
+    if (!container) return;
+
+    weekDragCleanupRef.current?.();
+
+    const startX = e.clientX;
+    const startScrollLeft = container.scrollLeft;
+    let hasDragged = false;
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      const dx = moveEvent.clientX - startX;
+      if (!hasDragged && Math.abs(dx) >= 5) {
+        hasDragged = true;
+        container.classList.add('dragging');
+      }
+      if (hasDragged) {
+        moveEvent.preventDefault();
+        container.scrollLeft = startScrollLeft - dx;
+      }
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      container.classList.remove('dragging');
+      weekDragCleanupRef.current = null;
+    };
+
+    const onMouseUp = () => {
+      cleanup();
+      if (hasDragged) {
+        suppressWeekClickRef.current = true;
+        setTimeout(() => {
+          suppressWeekClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    weekDragCleanupRef.current = cleanup;
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
   };
+
+  const navigatePeriod = useCallback(
+    (dir: 'prev' | 'next' | 'today') => {
+      if (dir === 'today') {
+        setCursor(new Date());
+        return;
+      }
+      const delta = dir === 'next' ? 1 : -1;
+      setCursor((prev) => {
+        const d = new Date(prev);
+        if (view === 'month') d.setMonth(d.getMonth() + delta);
+        else if (view === 'week') d.setDate(d.getDate() + delta * 7);
+        else d.setDate(d.getDate() + delta);
+        return d;
+      });
+    },
+    [view, setCursor]
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (shouldIgnoreSingleKeyShortcut(e)) return;
+
+      const key = e.key.toLowerCase();
+      if (key === 'w') {
+        e.preventDefault();
+        setView('week');
+      } else if (key === 'm') {
+        e.preventDefault();
+        setView('month');
+      } else if (key === 'd') {
+        e.preventDefault();
+        setView('day');
+      } else if (key === 't') {
+        e.preventDefault();
+        navigatePeriod('today');
+      } else if (e.key === ',') {
+        e.preventDefault();
+        navigatePeriod('prev');
+      } else if (e.key === '.') {
+        e.preventDefault();
+        navigatePeriod('next');
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [setView, navigatePeriod]);
 
   let periodTitle = `${MONTHS_PT[cursor.getMonth()]} ${cursor.getFullYear()}`;
   if (view === 'day') {
@@ -319,7 +409,19 @@ export function CalendarView() {
     });
 
     return (
-      <div className="cal-week-scroll" ref={weekScrollRef}>
+      <div
+        className="cal-week-scroll"
+        ref={weekScrollRef}
+        onMouseDown={handleWeekMouseDown}
+        onDragStart={(e) => e.preventDefault()}
+        onClickCapture={(e) => {
+          if (suppressWeekClickRef.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            suppressWeekClickRef.current = false;
+          }
+        }}
+      >
         <div className="cal-week-row">
           {days.map((day) => {
             const entries = getEntriesForDate(day.str);
@@ -700,12 +802,13 @@ export function CalendarView() {
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="view-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button type="button" className="btn btn-sm" onClick={() => navigatePeriod('today')}>Hoje</button>
+          <button type="button" className="btn btn-sm" title="Ir para hoje (T)" onClick={() => navigatePeriod('today')}>Hoje</button>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
             <button
               type="button"
               className="btn btn-ghost btn-icon btn-sm"
               aria-label="Período anterior"
+              title="Período anterior (,)"
               onClick={() => navigatePeriod('prev')}
             >
               <ChevronLeft size={16} aria-hidden="true" />
@@ -714,6 +817,7 @@ export function CalendarView() {
               type="button"
               className="btn btn-ghost btn-icon btn-sm"
               aria-label="Próximo período"
+              title="Próximo período (.)"
               onClick={() => navigatePeriod('next')}
             >
               <ChevronRight size={16} aria-hidden="true" />
@@ -725,7 +829,13 @@ export function CalendarView() {
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <div className="segmented">
             {(['month', 'week', 'day'] as const).map((m) => (
-              <button key={m} type="button" className={`segmented-btn ${view === m ? 'active' : ''}`} onClick={() => setView(m)}>
+              <button
+                key={m}
+                type="button"
+                className={`segmented-btn ${view === m ? 'active' : ''}`}
+                title={m === 'month' ? 'Visão mensal (M)' : m === 'week' ? 'Visão semanal (W)' : 'Visão diária (D)'}
+                onClick={() => setView(m)}
+              >
                 {m === 'month' ? 'Mês' : m === 'week' ? 'Semana' : 'Dia'}
               </button>
             ))}

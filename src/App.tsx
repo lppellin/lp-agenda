@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
+import { shouldIgnoreSingleKeyShortcut } from './utils/shortcuts';
 import { TopSearchBar } from './components/layout/TopSearchBar';
 import { LeftNavRail, MobileBottomNav } from './components/layout/LeftNavRail';
 import { RightFocusPanel } from './components/layout/RightFocusPanel';
@@ -98,28 +99,40 @@ function ToastStack() {
 
 function GlobalShortcuts() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { openNewItemModal, setRightPanelOpen, setSearchOpen } = useWorkspace();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (shouldIgnoreSingleKeyShortcut(e)) return;
 
       const key = e.key.toLowerCase();
-      if (e.code === 'KeyN' || key === 'n') {
+      if (key === 'n') {
         e.preventDefault();
         setSearchOpen(false);
         openNewItemModal({ isProject: false });
-      } else if (e.code === 'KeyH' || key === 'h') {
+      } else if (key === 'h') {
         e.preventDefault();
         setSearchOpen(false);
         setRightPanelOpen(true);
         navigate('/');
-      } else if (e.code === 'KeyT' || key === 't') {
+      } else if (key === 'c') {
+        e.preventDefault();
+        setSearchOpen(false);
+        navigate('/calendario');
+      } else if (key === 'a') {
+        e.preventDefault();
+        setSearchOpen(false);
+        navigate('/tarefas');
+      } else if (key === 'q') {
+        e.preventDefault();
+        setSearchOpen(false);
+        navigate('/kanban');
+      } else if (key === 't' && !pathname.startsWith('/calendario')) {
         e.preventDefault();
         setSearchOpen(false);
         navigate('/tarefas/today');
-      } else if (e.code === 'KeyJ' || key === 'j') {
+      } else if (key === 'j') {
         e.preventDefault();
         setSearchOpen(false);
         navigate('/tarefas/favorites');
@@ -128,7 +141,7 @@ function GlobalShortcuts() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [navigate, openNewItemModal, setRightPanelOpen, setSearchOpen]);
+  }, [navigate, pathname, openNewItemModal, setRightPanelOpen, setSearchOpen]);
 
   return null;
 }

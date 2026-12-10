@@ -15,6 +15,7 @@ interface HistoryEntry {
 const MAX_HISTORY = 35;
 
 export type CalendarLayerId = 'events' | 'reminders' | 'holidays';
+export type CalViewMode = 'month' | 'week' | 'day';
 
 export interface CalendarLayerConfig {
   id: CalendarLayerId;
@@ -90,6 +91,10 @@ interface WorkspaceContextValue {
   toggleTheme: () => void;
   weekStartsOn: 0 | 1;
   setWeekStartsOn: (day: 0 | 1) => void;
+  calendarView: CalViewMode;
+  setCalendarView: (view: CalViewMode) => void;
+  calendarCursor: Date;
+  setCalendarCursor: React.Dispatch<React.SetStateAction<Date>>;
   showBrazilHolidays: boolean;
   setShowBrazilHolidays: (show: boolean) => void;
   holidaysVersion: number;
@@ -184,6 +189,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setWeekStartsOnState(day);
     localStorage.setItem('lp_agenda_week_start', String(day));
   }, []);
+  const [calendarView, setCalendarViewState] = useState<CalViewMode>(() => {
+    const saved = localStorage.getItem('lp_agenda_cal_view');
+    return saved === 'week' || saved === 'day' || saved === 'month' ? saved : 'month';
+  });
+  const setCalendarView = useCallback((next: CalViewMode) => {
+    setCalendarViewState(next);
+    localStorage.setItem('lp_agenda_cal_view', next);
+  }, []);
+  const [calendarCursor, setCalendarCursor] = useState<Date>(() => new Date());
   const [showBrazilHolidays, setShowBrazilHolidaysState] = useState<boolean>(() => {
     const saved = localStorage.getItem('lp_agenda_br_holidays');
     return saved === 'false' ? false : true;
@@ -1402,6 +1416,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       toggleTheme,
       weekStartsOn,
       setWeekStartsOn,
+      calendarView,
+      setCalendarView,
+      calendarCursor,
+      setCalendarCursor,
       showBrazilHolidays,
       setShowBrazilHolidays,
       holidaysVersion,
@@ -1461,7 +1479,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       dismissToast
     }),
     [
-      loading, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, calendarLayers, updateCalendarLayer, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen,
+      loading, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, calendarLayers, updateCalendarLayer, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, editingEventOccurrenceDate, newEventDate, openEventModal, openNewEventModal, closeEventModal,
       saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,

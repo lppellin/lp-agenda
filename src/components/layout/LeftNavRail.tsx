@@ -25,10 +25,10 @@ import { SimpleListModal } from '../modals/SimpleListModal';
 import { toDateStr } from '../../utils/dates';
 
 const MAIN_NAV_ITEMS = [
-  { to: '/', label: 'Home', shortcut: 'Alt+H', icon: Home, match: (p: string) => p === '/' },
-  { to: '/calendario', label: 'Calendário', shortcut: '', icon: Calendar, match: (p: string) => p.startsWith('/calendario') },
-  { to: '/tarefas', label: 'Tarefas', shortcut: '', icon: CheckSquare, match: (p: string) => p === '/tarefas' },
-  { to: '/kanban', label: 'Quadro Kanban', shortcut: '', icon: Kanban, match: (p: string) => p.startsWith('/kanban') }
+  { to: '/', label: 'Home', shortcut: 'H', icon: Home, match: (p: string) => p === '/' },
+  { to: '/calendario', label: 'Calendário', shortcut: 'C', icon: Calendar, match: (p: string) => p.startsWith('/calendario') },
+  { to: '/tarefas', label: 'Tarefas', shortcut: 'A', icon: CheckSquare, match: (p: string) => p === '/tarefas' },
+  { to: '/kanban', label: 'Quadro Kanban', shortcut: 'Q', icon: Kanban, match: (p: string) => p.startsWith('/kanban') }
 ];
 
 const MOBILE_NAV_ITEMS = [
@@ -106,6 +106,7 @@ export function LeftNavRail() {
       id: 'all',
       to: '/tarefas',
       label: 'Todos',
+      shortcut: 'A',
       icon: Inbox,
       iconColor: 'var(--muted)',
       count: items.filter((i) => !i.completed).length
@@ -114,7 +115,7 @@ export function LeftNavRail() {
       id: 'today',
       to: '/tarefas/today',
       label: 'Hoje',
-      shortcut: 'Alt+T',
+      shortcut: 'T',
       icon: Sun,
       iconColor: 'var(--primary-text)',
       count: items.filter((i) => !i.completed && i.reminderEnabled && i.reminderAt && i.reminderAt.slice(0, 10) <= todayStr).length
@@ -132,7 +133,7 @@ export function LeftNavRail() {
       id: 'favorites',
       to: '/tarefas/favorites',
       label: 'Favoritos',
-      shortcut: 'Alt+J',
+      shortcut: 'J',
       icon: Star,
       iconColor: 'var(--warning)',
       count: items.filter((i) => !i.completed && i.starred).length

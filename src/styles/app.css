@@ -1016,6 +1016,12 @@ button, a {
   overflow-x: auto;
   overflow-y: hidden;
   padding: 16px 20px;
+  cursor: grab;
+}
+.cal-week-scroll.dragging,
+.cal-week-scroll.dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
 }
 .cal-week-row {
   display: flex;

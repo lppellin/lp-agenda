@@ -3,13 +3,17 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
   Calendar,
+  Check,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
+  ChevronRight,
   FolderKanban,
   GripVertical,
   Home,
   Inbox,
   Kanban,
+  PanelLeftOpen,
   Pencil,
   Plus,
   Star,
@@ -23,6 +27,7 @@ import { toDateStr } from '../../utils/dates';
 const MAIN_NAV_ITEMS = [
   { to: '/', label: 'Home', shortcut: 'Alt+H', icon: Home, match: (p: string) => p === '/' },
   { to: '/calendario', label: 'Calendário', shortcut: '', icon: Calendar, match: (p: string) => p.startsWith('/calendario') },
+  { to: '/tarefas', label: 'Tarefas', shortcut: '', icon: CheckSquare, match: (p: string) => p === '/tarefas' },
   { to: '/kanban', label: 'Quadro Kanban', shortcut: '', icon: Kanban, match: (p: string) => p.startsWith('/kanban') }
 ];
 
@@ -36,11 +41,49 @@ const MOBILE_NAV_ITEMS = [
 export function LeftNavRail() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { lists, items, setRightPanelOpen, createList, updateList, reorderLists, deleteList } = useWorkspace();
+  const {
+    lists,
+    items,
+    leftSidebarOpen,
+    setLeftSidebarOpen,
+    setRightPanelOpen,
+    createList,
+    updateList,
+    reorderLists,
+    deleteList,
+    showCalendarEvents,
+    setShowCalendarEvents,
+    showCalendarReminders,
+    setShowCalendarReminders,
+    showBrazilHolidays,
+    setShowBrazilHolidays
+  } = useWorkspace();
   const [newListModalOpen, setNewListModalOpen] = useState(false);
   const [editingList, setEditingList] = useState<TaskList | null>(null);
   const [draggingListId, setDraggingListId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; pos: 'before' | 'after' } | null>(null);
+  const [taskCategoriesOpen, setTaskCategoriesOpen] = useState<boolean>(() => {
+    return localStorage.getItem('lp_agenda_sidebar_tasks_open') !== 'false';
+  });
+  const [customListsOpen, setCustomListsOpen] = useState<boolean>(() => {
+    return localStorage.getItem('lp_agenda_sidebar_lists_open') !== 'false';
+  });
+
+  const toggleTaskCategories = () => {
+    setTaskCategoriesOpen((prev) => {
+      const next = !prev;
+      localStorage.setItem('lp_agenda_sidebar_tasks_open', String(next));
+      return next;
+    });
+  };
+
+  const toggleCustomLists = () => {
+    setCustomListsOpen((prev) => {
+      const next = !prev;
+      localStorage.setItem('lp_agenda_sidebar_lists_open', String(next));
+      return next;
+    });
+  };
 
   const todayStr = toDateStr(new Date());
 
@@ -100,6 +143,41 @@ export function LeftNavRail() {
 
   return (
     <>
+      {!leftSidebarOpen ? (
+        <nav className="left-rail collapsed" aria-label="Navegação principal recolhida">
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+            {MAIN_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = item.to === '/tarefas' ? pathname.startsWith('/tarefas') : item.match(pathname);
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`nav-item nav-item-icon-only ${active ? 'active' : ''}`}
+                  aria-label={item.label}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => {
+                    if (item.to === '/') setRightPanelOpen(true);
+                  }}
+                  title={item.shortcut ? `${item.label} (${item.shortcut})` : item.label}
+                >
+                  <Icon size={17} strokeWidth={1.9} aria-hidden="true" />
+                </Link>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            className="nav-item nav-item-icon-only"
+            style={{ border: 0, background: 'transparent', cursor: 'pointer' }}
+            aria-label="Expandir barra lateral"
+            title="Expandir barra lateral"
+            onClick={() => setLeftSidebarOpen(true)}
+          >
+            <PanelLeftOpen size={16} aria-hidden="true" />
+          </button>
+        </nav>
+      ) : (
       <nav className="left-rail" aria-label="Navegação principal">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {/* Principal */}
@@ -127,10 +205,20 @@ export function LeftNavRail() {
             })}
           </div>
 
-          {/* Tarefas (Filtros) */}
+          {/* Tarefas (Categorias) */}
           <div className="sidebar-section" style={{ borderTop: '1px solid var(--border)', paddingTop: 4 }}>
-            <div className="sidebar-label">Tarefas</div>
-            {taskFilters.map((filter) => {
+            <div className="sidebar-label-row">
+              <button
+                type="button"
+                className="sidebar-collapse-btn"
+                aria-expanded={taskCategoriesOpen}
+                onClick={toggleTaskCategories}
+              >
+                {taskCategoriesOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+                <span className="sidebar-label">Categorias</span>
+              </button>
+            </div>
+            {taskCategoriesOpen && taskFilters.map((filter) => {
               const Icon = filter.icon;
               const active = pathname === filter.to;
               return (
@@ -159,7 +247,15 @@ export function LeftNavRail() {
           {/* Listas Personalizadas */}
           <div className="sidebar-section" style={{ borderTop: '1px solid var(--border)', paddingTop: 4 }}>
             <div className="sidebar-label-row">
-              <div className="sidebar-label">Listas</div>
+              <button
+                type="button"
+                className="sidebar-collapse-btn"
+                aria-expanded={customListsOpen}
+                onClick={toggleCustomLists}
+              >
+                {customListsOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+                <span className="sidebar-label">Listas</span>
+              </button>
               <button
                 type="button"
                 className="sidebar-icon-btn"
@@ -170,7 +266,7 @@ export function LeftNavRail() {
                 <Plus size={14} aria-hidden="true" />
               </button>
             </div>
-            {lists.length === 0 ? (
+            {customListsOpen && (lists.length === 0 ? (
               <div style={{ padding: '4px 10px', fontSize: 12, color: 'var(--muted)' }}>
                 Nenhuma lista criada
               </div>
@@ -275,10 +371,72 @@ export function LeftNavRail() {
                   </div>
                 );
               })
-            )}
+            ))}
+          </div>
+
+          {/* Calendário (Camadas exibidas) */}
+          <div className="sidebar-section" style={{ borderTop: '1px solid var(--border)', paddingTop: 4 }}>
+            <div className="sidebar-label">Calendário</div>
+            {[
+              {
+                id: 'events',
+                label: 'Eventos',
+                color: '#2563eb',
+                checked: showCalendarEvents,
+                onToggle: () => setShowCalendarEvents(!showCalendarEvents)
+              },
+              {
+                id: 'reminders',
+                label: 'Lembretes',
+                color: 'var(--warning)',
+                checked: showCalendarReminders,
+                onToggle: () => setShowCalendarReminders(!showCalendarReminders)
+              },
+              {
+                id: 'holidays',
+                label: 'Feriados (Brasil)',
+                color: '#0d9488',
+                checked: showBrazilHolidays,
+                onToggle: () => setShowBrazilHolidays(!showBrazilHolidays)
+              }
+            ].map((cal) => (
+              <button
+                key={cal.id}
+                type="button"
+                role="checkbox"
+                aria-checked={cal.checked}
+                className="nav-item sidebar-cal-toggle"
+                onClick={cal.onToggle}
+                title={cal.checked ? `Ocultar ${cal.label} no calendário` : `Exibir ${cal.label} no calendário`}
+              >
+                <span className="nav-item-left">
+                  <span
+                    className={`sidebar-cal-check ${cal.checked ? 'checked' : ''}`}
+                    style={{
+                      borderColor: cal.color,
+                      background: cal.checked ? cal.color : 'transparent'
+                    }}
+                    aria-hidden="true"
+                  >
+                    {cal.checked && <Check size={10} strokeWidth={3} color="#ffffff" />}
+                  </span>
+                  <span
+                    style={{
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      opacity: cal.checked ? 1 : 0.6
+                    }}
+                  >
+                    {cal.label}
+                  </span>
+                </span>
+              </button>
+            ))}
           </div>
         </div>
       </nav>
+      )}
 
       <SimpleListModal
         open={newListModalOpen}

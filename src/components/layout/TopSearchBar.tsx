@@ -6,9 +6,11 @@ import {
   CalendarPlus,
   CheckCircle2,
   ChevronDown,
+  Flag,
   FolderKanban,
   Home,
   Moon,
+  PanelLeft,
   PanelRight,
   Plus,
   Search,
@@ -31,6 +33,10 @@ export function TopSearchBar() {
     toggleTheme,
     weekStartsOn,
     setWeekStartsOn,
+    showBrazilHolidays,
+    setShowBrazilHolidays,
+    leftSidebarOpen,
+    setLeftSidebarOpen,
     rightPanelOpen,
     setRightPanelOpen,
     mobileDrawerOpen,
@@ -93,7 +99,20 @@ export function TopSearchBar() {
 
   return (
     <header className="top-bar">
-      <div style={{ position: 'relative', flexShrink: 0 }} ref={userMenuRef}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon btn-sm hide-mobile"
+          onClick={() => setLeftSidebarOpen(!leftSidebarOpen)}
+          aria-label={leftSidebarOpen ? 'Retrair barra lateral esquerda' : 'Expandir barra lateral esquerda'}
+          aria-expanded={leftSidebarOpen}
+          title={leftSidebarOpen ? 'Retrair barra lateral' : 'Expandir barra lateral'}
+          style={{ color: 'var(--muted)' }}
+        >
+          <PanelLeft size={16} aria-hidden="true" />
+        </button>
+
+        <div style={{ position: 'relative', flexShrink: 0 }} ref={userMenuRef}>
         <button
           type="button"
           className="brand-link"
@@ -211,6 +230,29 @@ export function TopSearchBar() {
               role="menuitem"
               className="dropdown-item"
               onClick={() => {
+                const next = !showBrazilHolidays;
+                setShowBrazilHolidays(next);
+                notify(
+                  'Feriados do Brasil',
+                  next ? 'Exibindo feriados nacionais no calendário' : 'Feriados ocultados',
+                  'success'
+                );
+              }}
+            >
+              <Flag size={15} color={showBrazilHolidays ? 'var(--success)' : 'var(--muted)'} aria-hidden="true" />
+              <div>
+                <div style={{ fontWeight: 500, fontSize: 13 }}>Feriados (Brasil)</div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                  {showBrazilHolidays ? 'Ativado no calendário' : 'Oculto'}
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              className="dropdown-item"
+              onClick={() => {
                 setUserMenuOpen(false);
                 toggleTheme();
               }}
@@ -251,6 +293,7 @@ export function TopSearchBar() {
             </button>
           </div>
         )}
+        </div>
       </div>
 
       <button

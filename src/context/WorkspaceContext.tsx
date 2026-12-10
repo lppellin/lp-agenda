@@ -14,6 +14,49 @@ interface HistoryEntry {
 
 const MAX_HISTORY = 35;
 
+export type CalendarLayerId = 'events' | 'reminders' | 'holidays';
+
+export interface CalendarLayerConfig {
+  id: CalendarLayerId;
+  name: string;
+  color: string;
+}
+
+const DEFAULT_CALENDAR_LAYERS: Record<CalendarLayerId, CalendarLayerConfig> = {
+  events: { id: 'events', name: 'Eventos', color: '#2563eb' },
+  reminders: { id: 'reminders', name: 'Lembretes', color: '#d97706' },
+  holidays: { id: 'holidays', name: 'Feriados (Brasil)', color: '#0d9488' }
+};
+
+function readCalendarLayers(): Record<CalendarLayerId, CalendarLayerConfig> {
+  try {
+    const raw = localStorage.getItem('lp_agenda_calendar_layers_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<Record<CalendarLayerId, Partial<CalendarLayerConfig>>>;
+      return {
+        events: {
+          id: 'events',
+          name: parsed.events?.name?.trim() || DEFAULT_CALENDAR_LAYERS.events.name,
+          color: parsed.events?.color || DEFAULT_CALENDAR_LAYERS.events.color
+        },
+        reminders: {
+          id: 'reminders',
+          name: parsed.reminders?.name?.trim() || DEFAULT_CALENDAR_LAYERS.reminders.name,
+          color: parsed.reminders?.color || DEFAULT_CALENDAR_LAYERS.reminders.color
+        },
+        holidays: {
+          id: 'holidays',
+          name: parsed.holidays?.name?.trim() || DEFAULT_CALENDAR_LAYERS.holidays.name,
+          color: parsed.holidays?.color || DEFAULT_CALENDAR_LAYERS.holidays.color
+        }
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_CALENDAR_LAYERS;
+}
+
 export interface ToastAction {
   label: string;
   onClick: () => void;
@@ -54,6 +97,8 @@ interface WorkspaceContextValue {
   setShowCalendarEvents: (show: boolean) => void;
   showCalendarReminders: boolean;
   setShowCalendarReminders: (show: boolean) => void;
+  calendarLayers: Record<CalendarLayerId, CalendarLayerConfig>;
+  updateCalendarLayer: (id: CalendarLayerId, name: string, color: string) => void;
   leftSidebarOpen: boolean;
   setLeftSidebarOpen: (open: boolean) => void;
   rightPanelOpen: boolean;
@@ -175,6 +220,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setShowCalendarRemindersState(show);
     localStorage.setItem('lp_agenda_cal_reminders', String(show));
   }, []);
+  const [calendarLayers, setCalendarLayers] = useState<Record<CalendarLayerId, CalendarLayerConfig>>(readCalendarLayers);
   const [leftSidebarOpen, setLeftSidebarOpenState] = useState<boolean>(() => {
     const saved = localStorage.getItem('lp_agenda_left_sidebar');
     return saved === 'false' ? false : true;
@@ -239,6 +285,25 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }
     },
     []
+  );
+
+  const updateCalendarLayer = useCallback(
+    (id: CalendarLayerId, name: string, color: string) => {
+      setCalendarLayers((prev) => {
+        const next = {
+          ...prev,
+          [id]: { id, name: name.trim() || DEFAULT_CALENDAR_LAYERS[id].name, color }
+        };
+        try {
+          localStorage.setItem('lp_agenda_calendar_layers_v1', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      notify('Calendário atualizado', name.trim() || DEFAULT_CALENDAR_LAYERS[id].name, 'success');
+    },
+    [notify]
   );
 
   useEffect(() => {
@@ -1344,6 +1409,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setShowCalendarEvents,
       showCalendarReminders,
       setShowCalendarReminders,
+      calendarLayers,
+      updateCalendarLayer,
       leftSidebarOpen,
       setLeftSidebarOpen,
       rightPanelOpen,
@@ -1394,7 +1461,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       dismissToast
     }),
     [
-      loading, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen,
+      loading, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, calendarLayers, updateCalendarLayer, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, editingEventOccurrenceDate, newEventDate, openEventModal, openNewEventModal, closeEventModal,
       saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,

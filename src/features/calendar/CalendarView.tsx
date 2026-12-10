@@ -15,8 +15,6 @@ type CalEntry =
   | { kind: 'event'; time: string; allDay: boolean; raw: ExpandedCalendarEvent }
   | { kind: 'task'; time: string; allDay: false; raw: TaskItem };
 
-const HOLIDAY_COLOR = '#0d9488';
-
 export function CalendarView() {
   const {
     events,
@@ -28,12 +26,15 @@ export function CalendarView() {
     setShowCalendarReminders,
     showBrazilHolidays,
     setShowBrazilHolidays,
+    calendarLayers,
     openEventModal,
     openItemModal,
     openNewEventModal,
     openNewItemModal,
     toggleItemCompleted
   } = useWorkspace();
+
+  const holidayColor = calendarLayers.holidays.color;
 
   const [view, setView] = useState<CalViewMode>('month');
   const [cursor, setCursor] = useState<Date>(() => new Date());
@@ -190,8 +191,8 @@ export function CalendarView() {
                               gap: 4,
                               overflow: 'hidden',
                               whiteSpace: 'nowrap',
-                              background: `color-mix(in srgb, ${HOLIDAY_COLOR} 16%, transparent)`,
-                              borderLeft: `3px solid ${HOLIDAY_COLOR}`,
+                              background: `color-mix(in srgb, ${holidayColor} 16%, transparent)`,
+                              borderLeft: `3px solid ${holidayColor}`,
                               color: 'var(--fg)'
                             }}
                             title={`${h.name} — ${h.description}`}
@@ -394,8 +395,8 @@ export function CalendarView() {
                               borderRadius: 10,
                               padding: 8,
                               border: '1px solid var(--border)',
-                              borderLeft: `3px solid ${HOLIDAY_COLOR}`,
-                              background: `color-mix(in srgb, ${HOLIDAY_COLOR} 14%, var(--bg))`,
+                              borderLeft: `3px solid ${holidayColor}`,
+                              background: `color-mix(in srgb, ${holidayColor} 14%, var(--bg))`,
                               display: 'flex',
                               flexDirection: 'column',
                               gap: 3
@@ -529,7 +530,7 @@ export function CalendarView() {
           <div
             key={h.id}
             className="item-card"
-            style={{ borderLeft: `4px solid ${HOLIDAY_COLOR}`, padding: '12px 14px' }}
+            style={{ borderLeft: `4px solid ${holidayColor}`, padding: '12px 14px' }}
           >
             <div className="mono" style={{ width: 64, flexShrink: 0, fontSize: 12 }}>
               <div style={{ fontWeight: 600 }}>Feriado</div>
@@ -750,8 +751,8 @@ export function CalendarView() {
             style={{ cursor: 'pointer' }}
             onClick={() => setShowCalendarEvents(!showCalendarEvents)}
           >
-            <span className="dot" aria-hidden="true" style={{ background: '#2563eb' }} />
-            <span>Eventos</span>
+            <span className="dot" aria-hidden="true" style={{ background: calendarLayers.events.color }} />
+            <span>{calendarLayers.events.name}</span>
           </button>
           <button
             type="button"
@@ -759,8 +760,8 @@ export function CalendarView() {
             style={{ cursor: 'pointer' }}
             onClick={() => setShowCalendarReminders(!showCalendarReminders)}
           >
-            <span className="dot" aria-hidden="true" style={{ background: 'var(--warning)' }} />
-            <span>Lembretes</span>
+            <span className="dot" aria-hidden="true" style={{ background: calendarLayers.reminders.color }} />
+            <span>{calendarLayers.reminders.name}</span>
           </button>
           <button
             type="button"
@@ -768,8 +769,8 @@ export function CalendarView() {
             style={{ cursor: 'pointer' }}
             onClick={() => setShowBrazilHolidays(!showBrazilHolidays)}
           >
-            <span className="dot" aria-hidden="true" style={{ background: HOLIDAY_COLOR }} />
-            <span>Feriados BR</span>
+            <span className="dot" aria-hidden="true" style={{ background: holidayColor }} />
+            <span>{calendarLayers.holidays.name}</span>
           </button>
         </div>
       </div>
@@ -828,7 +829,7 @@ export function CalendarView() {
                         <div
                           key={h.id}
                           className="item-card"
-                          style={{ borderLeft: `4px solid ${HOLIDAY_COLOR}`, padding: '10px 12px' }}
+                          style={{ borderLeft: `4px solid ${holidayColor}`, padding: '10px 12px' }}
                         >
                           <div className="mono" style={{ width: 58, flexShrink: 0, fontSize: 11 }}>
                             <div style={{ fontWeight: 600 }}>Feriado</div>

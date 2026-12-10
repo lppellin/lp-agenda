@@ -64,6 +64,7 @@ export function HomeView() {
     items,
     showBrazilHolidays,
     holidaysVersion,
+    calendarLayers,
     setRightPanelOpen,
     openEventModal,
     openItemModal,
@@ -132,7 +133,7 @@ export function HomeView() {
             <div style={{ fontWeight: 500 }}>Feriado</div>
             <div style={{ color: 'var(--muted)' }}>Brasil</div>
           </div>
-          <div aria-hidden="true" style={{ width: 2, alignSelf: 'stretch', borderRadius: 999, background: '#0d9488', flexShrink: 0 }} />
+          <div aria-hidden="true" style={{ width: 2, alignSelf: 'stretch', borderRadius: 999, background: calendarLayers.holidays.color, flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 14, fontWeight: 500 }}>{h.name}</span>

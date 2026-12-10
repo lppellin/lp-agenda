@@ -20,7 +20,7 @@ import {
   Sun
 } from 'lucide-react';
 import type { TaskList } from '../../../shared/types';
-import { useWorkspace } from '../../context/WorkspaceContext';
+import { useWorkspace, type CalendarLayerConfig } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../modals/SimpleListModal';
 import { toDateStr } from '../../utils/dates';
 
@@ -56,10 +56,13 @@ export function LeftNavRail() {
     showCalendarReminders,
     setShowCalendarReminders,
     showBrazilHolidays,
-    setShowBrazilHolidays
+    setShowBrazilHolidays,
+    calendarLayers,
+    updateCalendarLayer
   } = useWorkspace();
   const [newListModalOpen, setNewListModalOpen] = useState(false);
   const [editingList, setEditingList] = useState<TaskList | null>(null);
+  const [editingCalLayer, setEditingCalLayer] = useState<CalendarLayerConfig | null>(null);
   const [draggingListId, setDraggingListId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; pos: 'before' | 'after' } | null>(null);
   const [taskCategoriesOpen, setTaskCategoriesOpen] = useState<boolean>(() => {
@@ -67,6 +70,9 @@ export function LeftNavRail() {
   });
   const [customListsOpen, setCustomListsOpen] = useState<boolean>(() => {
     return localStorage.getItem('lp_agenda_sidebar_lists_open') !== 'false';
+  });
+  const [calendarSectionOpen, setCalendarSectionOpen] = useState<boolean>(() => {
+    return localStorage.getItem('lp_agenda_sidebar_calendar_open') !== 'false';
   });
 
   const toggleTaskCategories = () => {
@@ -81,6 +87,14 @@ export function LeftNavRail() {
     setCustomListsOpen((prev) => {
       const next = !prev;
       localStorage.setItem('lp_agenda_sidebar_lists_open', String(next));
+      return next;
+    });
+  };
+
+  const toggleCalendarSection = () => {
+    setCalendarSectionOpen((prev) => {
+      const next = !prev;
+      localStorage.setItem('lp_agenda_sidebar_calendar_open', String(next));
       return next;
     });
   };
@@ -376,62 +390,82 @@ export function LeftNavRail() {
 
           {/* Calendário (Camadas exibidas) */}
           <div className="sidebar-section" style={{ borderTop: '1px solid var(--border)', paddingTop: 4 }}>
-            <div className="sidebar-label">Calendário</div>
-            {[
+            <div className="sidebar-label-row">
+              <button
+                type="button"
+                className="sidebar-collapse-btn"
+                aria-expanded={calendarSectionOpen}
+                onClick={toggleCalendarSection}
+              >
+                {calendarSectionOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+                <span className="sidebar-label">Calendário</span>
+              </button>
+            </div>
+            {calendarSectionOpen && [
               {
-                id: 'events',
-                label: 'Eventos',
-                color: '#2563eb',
+                layer: calendarLayers.events,
                 checked: showCalendarEvents,
                 onToggle: () => setShowCalendarEvents(!showCalendarEvents)
               },
               {
-                id: 'reminders',
-                label: 'Lembretes',
-                color: 'var(--warning)',
+                layer: calendarLayers.reminders,
                 checked: showCalendarReminders,
                 onToggle: () => setShowCalendarReminders(!showCalendarReminders)
               },
               {
-                id: 'holidays',
-                label: 'Feriados (Brasil)',
-                color: '#0d9488',
+                layer: calendarLayers.holidays,
                 checked: showBrazilHolidays,
                 onToggle: () => setShowBrazilHolidays(!showBrazilHolidays)
               }
-            ].map((cal) => (
-              <button
-                key={cal.id}
-                type="button"
-                role="checkbox"
-                aria-checked={cal.checked}
-                className="nav-item sidebar-cal-toggle"
-                onClick={cal.onToggle}
-                title={cal.checked ? `Ocultar ${cal.label} no calendário` : `Exibir ${cal.label} no calendário`}
-              >
-                <span className="nav-item-left">
-                  <span
-                    className={`sidebar-cal-check ${cal.checked ? 'checked' : ''}`}
-                    style={{
-                      borderColor: cal.color,
-                      background: cal.checked ? cal.color : 'transparent'
-                    }}
-                    aria-hidden="true"
-                  >
-                    {cal.checked && <Check size={10} strokeWidth={3} color="#ffffff" />}
+            ].map(({ layer, checked, onToggle }) => (
+              <div key={layer.id} className="sidebar-list-row">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={checked}
+                  className="nav-item sidebar-cal-toggle"
+                  onClick={onToggle}
+                  title={checked ? `Ocultar ${layer.name} no calendário` : `Exibir ${layer.name} no calendário`}
+                >
+                  <span className="nav-item-left">
+                    <span
+                      className={`sidebar-cal-check ${checked ? 'checked' : ''}`}
+                      style={{
+                        borderColor: layer.color,
+                        background: checked ? layer.color : 'transparent'
+                      }}
+                      aria-hidden="true"
+                    >
+                      {checked && <Check size={10} strokeWidth={3} color="#ffffff" />}
+                    </span>
+                    <span
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        opacity: checked ? 1 : 0.6
+                      }}
+                    >
+                      {layer.name}
+                    </span>
                   </span>
-                  <span
-                    style={{
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                      opacity: cal.checked ? 1 : 0.6
+                </button>
+                <div className="sidebar-list-actions">
+                  <button
+                    type="button"
+                    className="sidebar-list-action"
+                    aria-label={`Editar calendário ${layer.name}`}
+                    title={`Renomear / editar cor de ${layer.name}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setEditingCalLayer(layer);
                     }}
                   >
-                    {cal.label}
-                  </span>
-                </span>
-              </button>
+                    <Pencil size={11} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
             ))}
           </div>
         </div>
@@ -460,6 +494,20 @@ export function LeftNavRail() {
         onSubmit={async (name, color) => {
           if (!editingList) return;
           await updateList({ ...editingList, name, color });
+        }}
+      />
+
+      <SimpleListModal
+        open={editingCalLayer !== null}
+        title="Editar Calendário"
+        placeholder="Nome do calendário…"
+        submitLabel="Salvar"
+        initialName={editingCalLayer?.name || ''}
+        initialColor={editingCalLayer?.color || '#2563eb'}
+        onClose={() => setEditingCalLayer(null)}
+        onSubmit={(name, color) => {
+          if (!editingCalLayer) return;
+          updateCalendarLayer(editingCalLayer.id, name, color);
         }}
       />
     </>

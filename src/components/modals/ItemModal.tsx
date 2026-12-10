@@ -26,7 +26,6 @@ import { renderMarkdownToHtml } from '../../utils/markdown';
 
 export function ItemModal() {
   const {
-    isDemoMode,
     items,
     lists,
     kanbanColumns,
@@ -250,17 +249,13 @@ export function ItemModal() {
     closeItemModal();
   };
 
-  const modalTitleText = isDemoMode
+  const modalTitleText = isNew
     ? draft.isProject
-      ? 'Visualizando projeto'
-      : 'Visualizando tarefa'
-    : isNew
-      ? draft.isProject
-        ? 'Novo projeto'
-        : 'Nova tarefa'
-      : draft.isProject
-        ? 'Editando projeto'
-        : 'Editando tarefa';
+      ? 'Novo projeto'
+      : 'Nova tarefa'
+    : draft.isProject
+      ? 'Editando projeto'
+      : 'Editando tarefa';
 
   const primaryActionLabel = isNew
     ? draft.isProject
@@ -281,19 +276,17 @@ export function ItemModal() {
           <div className="item-modal-type-group" role="group" aria-label="Tipo do item">
             <button
               type="button"
-              disabled={isDemoMode}
               className={`item-modal-type-btn ${!draft.isProject ? 'active' : ''}`}
               aria-pressed={!draft.isProject}
-              onClick={() => !isDemoMode && handleToggleProject(false)}
+              onClick={() => handleToggleProject(false)}
             >
               Tarefa
             </button>
             <button
               type="button"
-              disabled={isDemoMode}
               className={`item-modal-type-btn ${draft.isProject ? 'active' : ''}`}
               aria-pressed={draft.isProject}
-              onClick={() => !isDemoMode && handleToggleProject(true)}
+              onClick={() => handleToggleProject(true)}
             >
               Projeto
             </button>
@@ -301,20 +294,16 @@ export function ItemModal() {
           <h2 id="item-modal-title" className="item-modal-subtitle hide-mobile">
             {modalTitleText}
           </h2>
-          {isDemoMode && (
-            <span className="badge" style={{ fontSize: 11 }}>Somente leitura</span>
-          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <button
             type="button"
-            disabled={isDemoMode}
             className={`star-btn ${draft.starred ? 'active' : ''}`}
             aria-label={draft.starred ? 'Remover dos favoritos' : 'Marcar como favorito'}
             aria-pressed={draft.starred}
             title={draft.starred ? 'Remover dos favoritos' : 'Marcar como favorito'}
-            onClick={() => !isDemoMode && setDraft({ ...draft, starred: !draft.starred })}
+            onClick={() => setDraft({ ...draft, starred: !draft.starred })}
           >
             <Star size={16} fill={draft.starred ? 'currentColor' : 'none'} aria-hidden="true" />
           </button>
@@ -338,12 +327,11 @@ export function ItemModal() {
             <div className="item-hero-row">
               <button
                 type="button"
-                disabled={isDemoMode}
                 className={`check-circle ${draft.completed ? 'done' : ''}`}
                 aria-label={draft.completed ? 'Marcar como pendente' : 'Marcar como concluída'}
                 aria-pressed={draft.completed}
                 title={draft.completed ? 'Marcar como pendente' : 'Marcar como concluída'}
-                onClick={() => !isDemoMode && setDraft({ ...draft, completed: !draft.completed })}
+                onClick={() => setDraft({ ...draft, completed: !draft.completed })}
               >
                 {draft.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
               </button>
@@ -351,7 +339,6 @@ export function ItemModal() {
                 id="item-title-input"
                 ref={titleRef}
                 type="text"
-                readOnly={isDemoMode}
                 className={`item-hero-input ${draft.completed ? 'done' : ''}`}
                 aria-label={draft.isProject ? 'Nome do projeto' : 'Nome da tarefa'}
                 aria-invalid={Boolean(titleError)}
@@ -380,32 +367,17 @@ export function ItemModal() {
           </div>
 
           {/* Unified Markdown Description */}
-          {isDemoMode ? (
-            <div>
-              <div className="item-field-label" style={{ marginBottom: 6 }}>Descrição</div>
-              {draft.description.trim() ? (
-                <div
-                  className="md-preview"
-                  style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg)' }}
-                  dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(draft.description, false) }}
-                />
-              ) : (
-                <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--muted)' }}>Sem descrição.</p>
-              )}
-            </div>
-          ) : (
-            <MarkdownEditor
-              key={`item-desc-${draft.id}`}
-              id="item-desc-input"
-              label="Descrição"
-              value={draft.description}
-              onChange={(next) => setDraft({ ...draft, description: next })}
-              rows={5}
-              defaultMode={mdDefaultMode}
-              placeholder="Adicione notas, contexto ou links…"
-              emptyPreviewText="Sem descrição ainda."
-            />
-          )}
+          <MarkdownEditor
+            key={`item-desc-${draft.id}`}
+            id="item-desc-input"
+            label="Descrição"
+            value={draft.description}
+            onChange={(next) => setDraft({ ...draft, description: next })}
+            rows={5}
+            defaultMode={mdDefaultMode}
+            placeholder="Adicione notas, contexto ou links…"
+            emptyPreviewText="Sem descrição ainda."
+          />
 
           {/* PROJECT SECTIONS: Checklists & Comentários */}
           {draft.isProject && (
@@ -429,31 +401,29 @@ export function ItemModal() {
 
                 {checklistsOpen && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {!isDemoMode && (
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <input
-                        type="text"
-                        className="input"
-                        aria-label="Nome da nova checklist"
-                        placeholder="Ex.: Deploy, Revisão, Entrega…"
-                        value={newChecklistTitle}
-                        onChange={(e) => setNewChecklistTitle(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddChecklist();
-                          }
-                        }}
-                      />
-                      <button type="button" className="btn btn-sm" onClick={handleAddChecklist}>
-                        Adicionar
-                      </button>
-                    </div>
-                  )}
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      type="text"
+                      className="input"
+                      aria-label="Nome da nova checklist"
+                      placeholder="Ex.: Deploy, Revisão, Entrega…"
+                      value={newChecklistTitle}
+                      onChange={(e) => setNewChecklistTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddChecklist();
+                        }
+                      }}
+                    />
+                    <button type="button" className="btn btn-sm" onClick={handleAddChecklist}>
+                      Adicionar
+                    </button>
+                  </div>
 
                   {draft.checklists.length === 0 ? (
                     <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--muted)' }}>
-                      {isDemoMode ? 'Nenhuma checklist neste projeto.' : 'Divida o projeto em etapas criando uma checklist acima.'}
+                      Divida o projeto em etapas criando uma checklist acima.
                     </p>
                   ) : (
                     draft.checklists.map((cl) => {
@@ -494,30 +464,28 @@ export function ItemModal() {
                               <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
                                 {done}/{total} ({pct}%)
                               </span>
-                              {!isDemoMode && (
-                                <button
-                                  type="button"
-                                  className="btn btn-ghost btn-sm"
-                                  style={{ minHeight: 24, padding: '0 6px', fontSize: '0.75rem' }}
-                                  aria-label={`Excluir checklist ${cl.title}`}
-                                  onClick={() => {
-                                    const removed = cl;
-                                    setDraft((prev) =>
-                                      prev ? { ...prev, checklists: prev.checklists.filter((x) => x.id !== cl.id) } : prev
-                                    );
-                                    notify('Checklist removida', removed.title, 'default', {
-                                      label: 'Desfazer',
-                                      onClick: () => {
-                                        setDraft((prev) =>
-                                          prev ? { ...prev, checklists: [...prev.checklists, removed] } : prev
-                                        );
-                                      }
-                                    });
-                                  }}
-                                >
-                                  Excluir
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                style={{ minHeight: 24, padding: '0 6px', fontSize: '0.75rem' }}
+                                aria-label={`Excluir checklist ${cl.title}`}
+                                onClick={() => {
+                                  const removed = cl;
+                                  setDraft((prev) =>
+                                    prev ? { ...prev, checklists: prev.checklists.filter((x) => x.id !== cl.id) } : prev
+                                  );
+                                  notify('Checklist removida', removed.title, 'default', {
+                                    label: 'Desfazer',
+                                    onClick: () => {
+                                      setDraft((prev) =>
+                                        prev ? { ...prev, checklists: [...prev.checklists, removed] } : prev
+                                      );
+                                    }
+                                  });
+                                }}
+                              >
+                                Excluir
+                              </button>
                             </div>
                           </div>
 
@@ -536,10 +504,8 @@ export function ItemModal() {
                                   <label className="item-checklist-label">
                                     <input
                                       type="checkbox"
-                                      disabled={isDemoMode}
                                       checked={ci.done}
                                       onChange={(e) => {
-                                        if (isDemoMode) return;
                                         const nextChecklists = draft.checklists.map((x) =>
                                           x.id === cl.id
                                             ? {
@@ -568,55 +534,51 @@ export function ItemModal() {
                                       {ci.text}
                                     </span>
                                   </label>
-                                  {!isDemoMode && (
-                                    <button
-                                      type="button"
-                                      className="btn btn-ghost btn-icon btn-sm"
-                                      style={{ width: 26, minHeight: 26 }}
-                                      aria-label={`Remover item ${ci.text}`}
-                                      onClick={() =>
-                                        setDraft({
-                                          ...draft,
-                                          checklists: draft.checklists.map((x) =>
-                                            x.id === cl.id ? { ...x, items: x.items.filter((it) => it.id !== ci.id) } : x
-                                          )
-                                        })
-                                      }
-                                    >
-                                      <X size={13} aria-hidden="true" />
-                                    </button>
-                                  )}
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-icon btn-sm"
+                                    style={{ width: 26, minHeight: 26 }}
+                                    aria-label={`Remover item ${ci.text}`}
+                                    onClick={() =>
+                                      setDraft({
+                                        ...draft,
+                                        checklists: draft.checklists.map((x) =>
+                                          x.id === cl.id ? { ...x, items: x.items.filter((it) => it.id !== ci.id) } : x
+                                        )
+                                      })
+                                    }
+                                  >
+                                    <X size={13} aria-hidden="true" />
+                                  </button>
                                 </div>
                               ))
                             )}
                           </div>
 
-                          {!isDemoMode && (
-                            <div style={{ display: 'flex', gap: 8 }}>
-                              <input
-                                type="text"
-                                className="input"
-                                aria-label={`Novo item para checklist ${cl.title}`}
-                                placeholder="Adicionar etapa…"
-                                value={checklistInputs[cl.id] || ''}
-                                onChange={(e) => setChecklistInputs((prev) => ({ ...prev, [cl.id]: e.target.value }))}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    handleAddChecklistItem(cl.id);
-                                  }
-                                }}
-                              />
-                              <button
-                                type="button"
-                                className="btn btn-sm"
-                                aria-label={`Adicionar item à checklist ${cl.title}`}
-                                onClick={() => handleAddChecklistItem(cl.id)}
-                              >
-                                <Plus size={14} aria-hidden="true" />
-                              </button>
-                            </div>
-                          )}
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <input
+                              type="text"
+                              className="input"
+                              aria-label={`Novo item para checklist ${cl.title}`}
+                              placeholder="Adicionar etapa…"
+                              value={checklistInputs[cl.id] || ''}
+                              onChange={(e) => setChecklistInputs((prev) => ({ ...prev, [cl.id]: e.target.value }))}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleAddChecklistItem(cl.id);
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              aria-label={`Adicionar item à checklist ${cl.title}`}
+                              onClick={() => handleAddChecklistItem(cl.id)}
+                            >
+                              <Plus size={14} aria-hidden="true" />
+                            </button>
+                          </div>
                         </div>
                       );
                     })
@@ -644,31 +606,27 @@ export function ItemModal() {
 
                 {commentsOpen && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {!isDemoMode && (
-                    <>
-                      <MarkdownEditor
-                        key={`new-comment-${draft.id}-${draft.comments.length}`}
-                        id="item-comment-input"
-                        ariaLabel="Escrever comentário"
-                        value={newComment}
-                        onChange={setNewComment}
-                        rows={3}
-                        compact
-                        interactiveCheckboxes={false}
-                        placeholder="Registre uma atualização ou decisão…"
-                        emptyPreviewText="Nada para visualizar ainda."
-                        onSubmitShortcut={handleAddComment}
-                      />
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                        <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
-                          Suporta Markdown • Ctrl+Enter envia
-                        </span>
-                        <button type="button" className="btn btn-sm" onClick={handleAddComment}>
-                          Comentar
-                        </button>
-                      </div>
-                    </>
-                  )}
+                  <MarkdownEditor
+                    key={`new-comment-${draft.id}-${draft.comments.length}`}
+                    id="item-comment-input"
+                    ariaLabel="Escrever comentário"
+                    value={newComment}
+                    onChange={setNewComment}
+                    rows={3}
+                    compact
+                    interactiveCheckboxes={false}
+                    placeholder="Registre uma atualização ou decisão…"
+                    emptyPreviewText="Nada para visualizar ainda."
+                    onSubmitShortcut={handleAddComment}
+                  />
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
+                      Suporta Markdown • Ctrl+Enter envia
+                    </span>
+                    <button type="button" className="btn btn-sm" onClick={handleAddComment}>
+                      Comentar
+                    </button>
+                  </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {draft.comments.length === 0 ? (
@@ -692,7 +650,7 @@ export function ItemModal() {
                               <span style={{ fontWeight: 600 }}>{cm.author}</span>
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--muted)' }}>
                                 <span style={{ marginRight: 2 }}>{formatRelativeTime(cm.createdAt)}</span>
-                                {!isDemoMode && !isEditing && (
+                                {!isEditing && (
                                   <button
                                     type="button"
                                     className="btn btn-ghost btn-icon btn-sm"
@@ -704,18 +662,16 @@ export function ItemModal() {
                                     <Pencil size={12} aria-hidden="true" />
                                   </button>
                                 )}
-                                {!isDemoMode && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-ghost btn-icon btn-sm"
-                                    style={{ width: 26, minHeight: 26 }}
-                                    aria-label="Excluir comentário"
-                                    title="Excluir comentário"
-                                    onClick={() => handleDeleteComment(cm.id)}
-                                  >
-                                    <Trash2 size={12} aria-hidden="true" />
-                                  </button>
-                                )}
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-icon btn-sm"
+                                  style={{ width: 26, minHeight: 26 }}
+                                  aria-label="Excluir comentário"
+                                  title="Excluir comentário"
+                                  onClick={() => handleDeleteComment(cm.id)}
+                                >
+                                  <Trash2 size={12} aria-hidden="true" />
+                                </button>
                               </span>
                             </div>
 
@@ -773,11 +729,10 @@ export function ItemModal() {
               <button
                 type="button"
                 role="switch"
-                disabled={isDemoMode}
                 className="item-switch"
                 aria-checked={draft.reminderEnabled}
                 aria-label="Ativar lembrete de data e hora"
-                onClick={() => !isDemoMode && handleToggleReminder(!draft.reminderEnabled)}
+                onClick={() => handleToggleReminder(!draft.reminderEnabled)}
               >
                 <span className="item-switch-thumb" aria-hidden="true" />
               </button>
@@ -790,7 +745,6 @@ export function ItemModal() {
                     <label htmlFor="item-rem-date" className="item-field-label">Data</label>
                     <DatePicker
                       id="item-rem-date"
-                      disabled={isDemoMode}
                       value={remDate}
                       onChange={(nextDate) => setDraft({ ...draft, reminderAt: `${nextDate}T${remTime}` })}
                     />
@@ -799,15 +753,13 @@ export function ItemModal() {
                     <label htmlFor="item-rem-time" className="item-field-label">Hora</label>
                     <TimePicker
                       id="item-rem-time"
-                      disabled={isDemoMode}
                       value={remTime}
                       onChange={(nextTime) => setDraft({ ...draft, reminderAt: `${remDate}T${nextTime || '09:00'}` })}
                     />
                   </div>
                 </div>
 
-                {!isDemoMode && (
-                  <div className="item-chips-wrap" role="group" aria-label="Sugestões rápidas de horário">
+                <div className="item-chips-wrap" role="group" aria-label="Sugestões rápidas de horário">
                   {timeChips.map((chip) => {
                     const active = draft.reminderAt === chip.iso;
                     return (
@@ -824,7 +776,6 @@ export function ItemModal() {
                     );
                   })}
                 </div>
-                )}
 
                 <p style={{ margin: 0, fontSize: '0.75rem', lineHeight: 1.45, color: 'var(--muted)' }}>
                   Aparece no Calendário e entra em &ldquo;A Fazer&rdquo; no Kanban.
@@ -845,7 +796,6 @@ export function ItemModal() {
               <label htmlFor="item-list-select" className="item-field-label">Lista</label>
               <CustomSelect
                 id="item-list-select"
-                disabled={isDemoMode}
                 ariaLabel="Lista"
                 value={draft.listId}
                 onChange={(val) => setDraft({ ...draft, listId: val })}
@@ -860,7 +810,6 @@ export function ItemModal() {
               <label htmlFor="item-kanban-select" className="item-field-label">Quadro Kanban</label>
               <CustomSelect
                 id="item-kanban-select"
-                disabled={isDemoMode}
                 ariaLabel="Quadro Kanban"
                 value={draft.kanbanColumnId}
                 onChange={(val) => {
@@ -880,7 +829,7 @@ export function ItemModal() {
       {/* FOOTER */}
       <div className="modal-footer">
         <div>
-          {!isNew && !isDemoMode && (
+          {!isNew && (
             <button type="button" className="btn btn-danger btn-sm" onClick={handleDelete}>
               <Trash2 size={14} aria-hidden="true" />
               <span>Excluir</span>
@@ -889,13 +838,11 @@ export function ItemModal() {
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" className="btn btn-sm" onClick={closeItemModal}>
-            {isDemoMode ? 'Fechar' : 'Cancelar'}
+            Cancelar
           </button>
-          {!isDemoMode && (
-            <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>
-              {primaryActionLabel}
-            </button>
-          )}
+          <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>
+            {primaryActionLabel}
+          </button>
         </div>
       </div>
     </ModalDialog>

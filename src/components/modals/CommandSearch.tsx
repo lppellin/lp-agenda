@@ -24,7 +24,6 @@ interface PaletteRow {
 export function CommandSearch() {
   const navigate = useNavigate();
   const {
-    isDemoMode,
     items,
     events,
     lists,
@@ -53,34 +52,30 @@ export function CommandSearch() {
     const q = query.trim().toLowerCase();
     if (!q) {
       const defaults: PaletteRow[] = [
-        ...(!isDemoMode
-          ? [
-              {
-                key: 'act_task',
-                title: 'Criar nova tarefa',
-                subtitle: 'Abrir modal de tarefa simples',
-                badge: 'Ação',
-                sortTs: 0,
-                onSelect: () => openNewItemModal({ isProject: false })
-              },
-              {
-                key: 'act_project',
-                title: 'Criar novo projeto',
-                subtitle: 'Modal expandido com checklists e comentários',
-                badge: 'Ação',
-                sortTs: 0,
-                onSelect: () => openNewItemModal({ isProject: true })
-              },
-              {
-                key: 'act_event',
-                title: 'Criar novo evento no calendário',
-                subtitle: 'Agendar compromisso',
-                badge: 'Ação',
-                sortTs: 0,
-                onSelect: () => openNewEventModal()
-              }
-            ]
-          : []),
+        {
+          key: 'act_task',
+          title: 'Criar nova tarefa',
+          subtitle: 'Abrir modal de tarefa simples',
+          badge: 'Ação',
+          sortTs: 0,
+          onSelect: () => openNewItemModal({ isProject: false })
+        },
+        {
+          key: 'act_project',
+          title: 'Criar novo projeto',
+          subtitle: 'Modal expandido com checklists e comentários',
+          badge: 'Ação',
+          sortTs: 0,
+          onSelect: () => openNewItemModal({ isProject: true })
+        },
+        {
+          key: 'act_event',
+          title: 'Criar novo evento no calendário',
+          subtitle: 'Agendar compromisso',
+          badge: 'Ação',
+          sortTs: 0,
+          onSelect: () => openNewEventModal()
+        },
         {
           key: 'nav_cal',
           title: 'Ir para Calendário',
@@ -215,7 +210,7 @@ export function CommandSearch() {
     archived.sort((a, b) => b.sortTs - a.sortTs);
 
     return { activeRows: active, archivedRows: archived, rows: [...active, ...archived] };
-  }, [isDemoMode, query, items, events, lists, kanbanColumns, navigate, openEventModal, openItemModal, openNewEventModal, openNewItemModal]);
+  }, [query, items, events, lists, kanbanColumns, navigate, openEventModal, openItemModal, openNewEventModal, openNewItemModal]);
 
   if (!searchOpen) return null;
 

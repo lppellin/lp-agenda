@@ -53,9 +53,9 @@ npm run dev
    npm run deploy
    ```
 
-## Modo Demonstração (Portfólio — Somente Leitura)
+## Modo Demonstração (Portfólio — Sandbox no Navegador)
 
-O projeto possui um ambiente **Demo** isolado e somente leitura com dados de teste variados (projetos com checklists e comentários, tarefas atrasadas/hoje/agendadas/concluídas e eventos recorrentes/multi-dias):
+O projeto possui um ambiente **Demo** isolado com dados de teste variados (projetos com checklists e comentários, tarefas atrasadas/hoje/agendadas/concluídas e eventos recorrentes/multi-dias). O visitante pode criar, editar, arrastar e excluir livremente — tudo fica salvo apenas no `localStorage` do navegador (`lp_agenda_demo_v1`), com opção de **Restaurar dados de exemplo** no menu do app:
 
 - **Rodar localmente:** `npm run dev:demo` (ou acesse `/?demo=1` no ambiente local).
 - **Deploy separado na Cloudflare (conta gratuita):**

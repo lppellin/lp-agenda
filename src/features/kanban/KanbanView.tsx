@@ -66,7 +66,6 @@ function sortKanbanCards(cards: TaskItem[], mode: KanbanSortMode): TaskItem[] {
 
 export function KanbanView() {
   const {
-    isDemoMode,
     items,
     lists,
     kanbanColumns,
@@ -135,7 +134,7 @@ export function KanbanView() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <h1 className="view-title">Quadro Kanban</h1>
           <span className="hide-mobile" style={{ fontSize: 12, color: 'var(--muted)' }}>
-            {isDemoMode ? 'Somente visualização' : 'Arraste os cartões entre colunas'}
+            Arraste os cartões entre colunas
           </span>
         </div>
 
@@ -165,11 +164,9 @@ export function KanbanView() {
             <span>Somente projetos</span>
           </label>
 
-          {!isDemoMode && (
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setNewColOpen(true)}>
-              <Plus size={14} aria-hidden="true" /> Nova coluna
-            </button>
-          )}
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setNewColOpen(true)}>
+            <Plus size={14} aria-hidden="true" /> Nova coluna
+          </button>
         </div>
       </div>
 
@@ -223,20 +220,19 @@ export function KanbanView() {
                   <span className="dot" style={{ background: col.color, width: 9, height: 9 }} />
                   <button
                     type="button"
-                    disabled={isDemoMode}
-                    onClick={() => !isDemoMode && setEditingCol(col)}
+                    onClick={() => setEditingCol(col)}
                     style={{
                       border: 0,
                       background: 'transparent',
                       padding: 0,
                       fontWeight: 600,
                       fontSize: '0.8125rem',
-                      cursor: isDemoMode ? 'default' : 'pointer',
+                      cursor: 'pointer',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap'
                     }}
-                    title={isDemoMode ? col.name : 'Clique para editar nome ou cor da coluna'}
+                    title="Clique para editar nome ou cor da coluna"
                   >
                     {col.name}
                   </button>
@@ -287,18 +283,16 @@ export function KanbanView() {
                       </div>
                     )}
                   </div>
-                  {!isDemoMode && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-icon btn-sm"
-                      style={{ width: 26, minHeight: 26 }}
-                      onClick={() => deleteColumn(col.id)}
-                      aria-label={`Excluir coluna ${col.name}`}
-                      title={`Excluir coluna ${col.name}`}
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon btn-sm"
+                    style={{ width: 26, minHeight: 26 }}
+                    onClick={() => deleteColumn(col.id)}
+                    aria-label={`Excluir coluna ${col.name}`}
+                    title={`Excluir coluna ${col.name}`}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
                 </div>
               </div>
 
@@ -327,9 +321,8 @@ export function KanbanView() {
                     return (
                       <div
                         key={card.id}
-                        draggable={!isDemoMode}
+                        draggable
                         onDragStart={(e) => {
-                          if (isDemoMode) return;
                           setDraggingId(card.id);
                           e.dataTransfer.effectAllowed = 'move';
                           e.dataTransfer.setData('text/plain', card.id);
@@ -478,46 +471,42 @@ export function KanbanView() {
                 )}
               </div>
 
-              {!isDemoMode && (
-                <div style={{ padding: 8, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    style={{ width: '100%' }}
-                    onClick={() => openNewItemModal({ kanbanColumnId: col.id, isProject: false })}
-                  >
-                    <Plus size={14} aria-hidden="true" /> Adicionar cartão
-                  </button>
-                </div>
-              )}
+              <div style={{ padding: 8, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ width: '100%' }}
+                  onClick={() => openNewItemModal({ kanbanColumnId: col.id, isProject: false })}
+                >
+                  <Plus size={14} aria-hidden="true" /> Adicionar cartão
+                </button>
+              </div>
             </div>
           );
         })}
 
-        {!isDemoMode && (
-          <button
-            type="button"
-            onClick={() => setNewColOpen(true)}
-            style={{
-              width: 248,
-              flexShrink: 0,
-              height: 46,
-              borderRadius: 12,
-              border: '1px dashed var(--border-control)',
-              background: 'transparent',
-              color: 'var(--muted)',
-              fontSize: 13,
-              fontWeight: 500,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              cursor: 'pointer'
-            }}
-          >
-            <Plus size={15} aria-hidden="true" /> Adicionar nova coluna
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setNewColOpen(true)}
+          style={{
+            width: 248,
+            flexShrink: 0,
+            height: 46,
+            borderRadius: 12,
+            border: '1px dashed var(--border-control)',
+            background: 'transparent',
+            color: 'var(--muted)',
+            fontSize: 13,
+            fontWeight: 500,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            cursor: 'pointer'
+          }}
+        >
+          <Plus size={15} aria-hidden="true" /> Adicionar nova coluna
+        </button>
       </div>
 
       <SimpleListModal

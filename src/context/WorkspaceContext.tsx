@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { CalendarEvent, KanbanColumn, RecurrenceEditScope, TaskItem, TaskList, WorkspaceSnapshot } from '../../shared/types';
-import { api, getBackendMode, isDemoModeClient, writeLocal } from '../services/api';
+import { api, getBackendMode, isDemoModeClient, resetDemoLocal, writeLocal } from '../services/api';
 import { uid } from '../utils/dates';
 import { addDaysToDateStr, diffDaysBetween } from '../utils/recurrence';
 import { syncBrazilHolidaysFromGoogle } from '../utils/brazilHolidays';
@@ -83,6 +83,7 @@ export interface ItemModalDefaults {
 interface WorkspaceContextValue {
   loading: boolean;
   isDemoMode: boolean;
+  resetDemoData: () => void;
   backendMode: 'd1' | 'local' | 'demo';
   lists: TaskList[];
   kanbanColumns: KanbanColumn[];
@@ -303,11 +304,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const guardDemoWrite = useCallback((): boolean => {
-    if (!isDemoMode) return false;
-    notify('Modo demonstração', 'Somente visualização — alterações não são permitidas.');
-    return true;
-  }, [isDemoMode, notify]);
+  const resetDemoData = useCallback(() => {
+    const fresh = resetDemoLocal();
+    setSnapshot(fresh);
+    setEditingItemId(null);
+    setNewItemDefaults(null);
+    setEditingEventId(null);
+    setEditingEventOccurrenceDate(null);
+    setNewEventDate(null);
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    firedRemindersRef.current.clear();
+    notify('Dados de exemplo restaurados', 'Ambiente de demonstração reiniciado', 'success');
+  }, [notify]);
 
   const updateCalendarLayer = useCallback(
     (id: CalendarLayerId, name: string, color: string) => {
@@ -418,7 +427,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, [snapshot.items, notify]);
 
   const undo = useCallback(async () => {
-    if (guardDemoWrite()) return;
     if (isReplayingRef.current) return;
     const entry = undoStackRef.current.pop();
     if (!entry) {
@@ -436,7 +444,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, [notify]);
 
   const redo = useCallback(async () => {
-    if (guardDemoWrite()) return;
     if (isReplayingRef.current) return;
     const entry = redoStackRef.current.pop();
     if (!entry) {
@@ -503,10 +510,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const openNewItemModal = useCallback((defaults: ItemModalDefaults = {}) => {
-    if (guardDemoWrite()) return;
     setEditingItemId(null);
     setNewItemDefaults(defaults);
-  }, [guardDemoWrite]);
+  }, []);
 
   const closeItemModal = useCallback(() => {
     setEditingItemId(null);
@@ -520,11 +526,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const openNewEventModal = useCallback((date?: string) => {
-    if (guardDemoWrite()) return;
     setEditingEventId(null);
     setEditingEventOccurrenceDate(null);
     setNewEventDate(date || new Date().toISOString().slice(0, 10));
-  }, [guardDemoWrite]);
+  }, []);
 
   const closeEventModal = useCallback(() => {
     setEditingEventId(null);
@@ -534,7 +539,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const saveItem = useCallback(
     async (item: TaskItem, isNew: boolean, options?: { silent?: boolean }) => {
-      if (guardDemoWrite()) return;
       const previous = isNew ? null : snapshot.items.find((x) => x.id === item.id) || null;
       setSnapshot((prev) => ({
         ...prev,
@@ -585,7 +589,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const deleteItem = useCallback(
     async (id: string) => {
-      if (guardDemoWrite()) return;
       const target = snapshot.items.find((x) => x.id === id);
       if (!target) return;
       setSnapshot((prev) => ({ ...prev, items: prev.items.filter((x) => x.id !== id) }));
@@ -624,7 +627,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const toggleItemCompleted = useCallback(
     async (id: string) => {
-      if (guardDemoWrite()) return;
       const current = snapshot.items.find((x) => x.id === id);
       if (!current) return;
       const nextCompleted = !current.completed;
@@ -663,7 +665,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const toggleItemStarred = useCallback(
     async (id: string) => {
-      if (guardDemoWrite()) return;
       const current = snapshot.items.find((x) => x.id === id);
       if (!current) return;
       const updated: TaskItem = { ...current, starred: !current.starred };
@@ -693,7 +694,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const moveItemToColumn = useCallback(
     async (itemId: string, colId: string) => {
-      if (guardDemoWrite()) return;
       const current = snapshot.items.find((x) => x.id === itemId);
       if (!current || current.kanbanColumnId === colId) return;
       const targetCol = snapshot.kanbanColumns.find((c) => c.id === colId);
@@ -729,7 +729,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const reorderKanbanColumnItems = useCallback(
     async (colId: string, orderedIds: string[]) => {
-      if (guardDemoWrite()) return;
       const targetCol = snapshot.kanbanColumns.find((c) => c.id === colId);
       const isDoneCol = Boolean(targetCol && targetCol.name.toLowerCase().includes('conclu'));
       const posById = new Map(orderedIds.map((id, idx) => [id, idx]));
@@ -766,12 +765,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
       await Promise.all(changed.map((u) => api.updateItem(u).catch(() => {})));
     },
-    [guardDemoWrite, snapshot.items, snapshot.kanbanColumns]
+    [snapshot.items, snapshot.kanbanColumns]
   );
 
   const saveEvent = useCallback(
     async (ev: CalendarEvent, isNew: boolean) => {
-      if (guardDemoWrite()) return;
       const previous = isNew ? null : snapshot.events.find((x) => x.id === ev.id) || null;
       setSnapshot((prev) => ({
         ...prev,
@@ -825,7 +823,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       draft: CalendarEvent,
       scope: RecurrenceEditScope
     ) => {
-      if (guardDemoWrite()) return;
       const source = snapshot.events.find((x) => x.id === sourceId);
       if (!source) return;
 
@@ -1021,7 +1018,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const deleteRecurringEvent = useCallback(
     async (sourceId: string, occurrenceDate: string, scope: RecurrenceEditScope) => {
-      if (guardDemoWrite()) return;
       const source = snapshot.events.find((x) => x.id === sourceId);
       if (!source) return;
 
@@ -1121,7 +1117,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const importEvents = useCallback(
     async (newEvents: CalendarEvent[]) => {
-      if (guardDemoWrite()) return;
       if (newEvents.length === 0) return;
       setSnapshot((prev) => ({
         ...prev,
@@ -1143,7 +1138,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const deleteEvent = useCallback(
     async (id: string) => {
-      if (guardDemoWrite()) return;
       const target = snapshot.events.find((x) => x.id === id);
       if (!target) return;
       setSnapshot((prev) => ({ ...prev, events: prev.events.filter((x) => x.id !== id) }));
@@ -1181,7 +1175,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const clearAllItemsAndEvents = useCallback(async () => {
-    if (guardDemoWrite()) return;
     const itemsCount = snapshot.items.length;
     const eventsCount = snapshot.events.length;
     if (itemsCount === 0 && eventsCount === 0) return;
@@ -1207,7 +1200,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const createList = useCallback(
     async (name: string, color: string): Promise<TaskList> => {
-      if (guardDemoWrite()) return { id: '', name, color, position: 0 };
       const list: TaskList = { id: uid('list'), name, color, position: snapshot.lists.length };
       setSnapshot((prev) => ({ ...prev, lists: [...prev.lists, list] }));
       try {
@@ -1237,7 +1229,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const updateList = useCallback(
     async (list: TaskList) => {
-      if (guardDemoWrite()) return;
       const previous = snapshot.lists.find((l) => l.id === list.id) || null;
       setSnapshot((prev) => ({
         ...prev,
@@ -1286,7 +1277,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const reorderLists = useCallback(
     async (orderedIds: string[]) => {
-      if (guardDemoWrite()) return;
       const previousIds = snapshot.lists.map((l) => l.id);
       if (previousIds.join(',') === orderedIds.join(',')) return;
       applyListOrder(orderedIds);
@@ -1312,7 +1302,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const deleteList = useCallback(
     async (id: string) => {
-      if (guardDemoWrite()) return;
       const targetList = snapshot.lists.find((l) => l.id === id);
       if (!targetList) return;
       const affectedItemIds = new Set(snapshot.items.filter((i) => i.listId === id).map((i) => i.id));
@@ -1360,7 +1349,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const createColumn = useCallback(
     async (name: string, color: string, showInTracking = false): Promise<KanbanColumn> => {
-      if (guardDemoWrite()) return { id: '', name, color, position: 0, showInTracking };
       const col: KanbanColumn = {
         id: uid('col'),
         name,
@@ -1396,7 +1384,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const updateColumn = useCallback(
     async (col: KanbanColumn) => {
-      if (guardDemoWrite()) return;
       const previous = snapshot.kanbanColumns.find((c) => c.id === col.id) || null;
       setSnapshot((prev) => ({
         ...prev,
@@ -1433,7 +1420,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const deleteColumn = useCallback(
     async (id: string) => {
-      if (guardDemoWrite()) return;
       if (snapshot.kanbanColumns.length <= 1) {
         notify('Mantenha pelo menos uma coluna no Kanban', undefined, 'error');
         return;
@@ -1487,6 +1473,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     () => ({
       loading,
       isDemoMode,
+      resetDemoData,
       backendMode: getBackendMode(),
       lists: snapshot.lists,
       kanbanColumns: snapshot.kanbanColumns,
@@ -1560,7 +1547,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       dismissToast
     }),
     [
-      loading, isDemoMode, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, calendarLayers, updateCalendarLayer, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen,
+      loading, isDemoMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, calendarLayers, updateCalendarLayer, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, editingEventOccurrenceDate, newEventDate, openEventModal, openNewEventModal, closeEventModal,
       saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, reorderKanbanColumnItems, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,

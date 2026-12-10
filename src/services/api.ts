@@ -4,6 +4,7 @@ import { offsetDateStr, offsetDateTimeISO } from '../utils/dates';
 import { normalizeKanbanColumnTracking } from '../utils/tracking';
 
 const LOCAL_STORAGE_KEY = 'lp_agenda_local_v1';
+const DEMO_LOCAL_STORAGE_KEY = 'lp_agenda_demo_v1';
 
 let backendMode: 'd1' | 'local' | 'demo' = 'd1';
 let runtimeDemoMode = false;
@@ -103,9 +104,9 @@ export function createSeedSnapshot(): WorkspaceSnapshot {
   };
 }
 
-function readLocal(): WorkspaceSnapshot {
+function readLocalSnapshot(storageKey: string, fallbackFactory: () => WorkspaceSnapshot): WorkspaceSnapshot {
   try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (raw) {
       const parsed = JSON.parse(raw) as WorkspaceSnapshot;
       if (parsed && Array.isArray(parsed.items)) {
@@ -127,15 +128,37 @@ function readLocal(): WorkspaceSnapshot {
   } catch {
     // ignore
   }
-  const seed = createSeedSnapshot();
-  writeLocal(seed);
+  const seed = fallbackFactory();
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(seed));
+  } catch {
+    // ignore
+  }
+  return seed;
+}
+
+function readLocal(): WorkspaceSnapshot {
+  return readLocalSnapshot(LOCAL_STORAGE_KEY, createSeedSnapshot);
+}
+
+function readDemoLocal(): WorkspaceSnapshot {
+  return readLocalSnapshot(DEMO_LOCAL_STORAGE_KEY, createDemoSnapshot);
+}
+
+export function resetDemoLocal(): WorkspaceSnapshot {
+  const seed = createDemoSnapshot();
+  try {
+    localStorage.setItem(DEMO_LOCAL_STORAGE_KEY, JSON.stringify(seed));
+  } catch {
+    // ignore
+  }
   return seed;
 }
 
 export function writeLocal(snapshot: WorkspaceSnapshot): void {
-  if (isDemoModeClient() || backendMode === 'demo') return;
+  const key = isDemoModeClient() || backendMode === 'demo' ? DEMO_LOCAL_STORAGE_KEY : LOCAL_STORAGE_KEY;
   try {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(snapshot));
+    localStorage.setItem(key, JSON.stringify(snapshot));
   } catch {
     // ignore
   }
@@ -155,28 +178,25 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   async bootstrap(): Promise<WorkspaceSnapshot> {
-    if (typeof window !== 'undefined') {
-      const param = new URLSearchParams(window.location.search).get('demo');
-      if (param === '1' || param === 'true') {
-        runtimeDemoMode = true;
-        backendMode = 'demo';
-        return createDemoSnapshot();
-      }
+    if (isDemoModeClient()) {
+      runtimeDemoMode = true;
+      backendMode = 'demo';
+      return readDemoLocal();
     }
     try {
       const data = await apiRequest<WorkspaceSnapshot & { demoMode?: boolean }>('/api/bootstrap');
-      if (data.demoMode || import.meta.env.VITE_DEMO_MODE === 'true') {
+      if (data.demoMode) {
         runtimeDemoMode = true;
         backendMode = 'demo';
-      } else {
-        backendMode = 'd1';
+        return readDemoLocal();
       }
+      backendMode = 'd1';
       return data;
     } catch {
       if (isDemoModeClient()) {
         runtimeDemoMode = true;
         backendMode = 'demo';
-        return createDemoSnapshot();
+        return readDemoLocal();
       }
       backendMode = 'local';
       return readLocal();

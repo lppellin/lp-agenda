@@ -45,7 +45,6 @@ export function LeftNavRail() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const {
-    isDemoMode,
     lists,
     items,
     leftSidebarOpen,
@@ -284,17 +283,15 @@ export function LeftNavRail() {
                 {customListsOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
                 <span className="sidebar-label">Listas</span>
               </button>
-              {!isDemoMode && (
-                <button
-                  type="button"
-                  className="sidebar-icon-btn"
-                  aria-label="Nova lista"
-                  title="Nova lista"
-                  onClick={() => setNewListModalOpen(true)}
-                >
-                  <Plus size={14} aria-hidden="true" />
-                </button>
-              )}
+              <button
+                type="button"
+                className="sidebar-icon-btn"
+                aria-label="Nova lista"
+                title="Nova lista"
+                onClick={() => setNewListModalOpen(true)}
+              >
+                <Plus size={14} aria-hidden="true" />
+              </button>
             </div>
             {customListsOpen && (lists.length === 0 ? (
               <div style={{ padding: '4px 10px', fontSize: 12, color: 'var(--muted)' }}>
@@ -316,9 +313,8 @@ export function LeftNavRail() {
                   <div
                     key={list.id}
                     className={`sidebar-list-row ${isDragging ? 'dragging' : ''} ${dropClass}`}
-                    draggable={!isDemoMode}
+                    draggable
                     onDragStart={(e) => {
-                      if (isDemoMode) return;
                       setDraggingListId(list.id);
                       e.dataTransfer.effectAllowed = 'move';
                       e.dataTransfer.setData('text/plain', list.id);
@@ -355,11 +351,9 @@ export function LeftNavRail() {
                       setDropTarget(null);
                     }}
                   >
-                    {!isDemoMode && (
-                      <span className="sidebar-list-grip" aria-hidden="true">
-                        <GripVertical size={12} />
-                      </span>
-                    )}
+                    <span className="sidebar-list-grip" aria-hidden="true">
+                      <GripVertical size={12} />
+                    </span>
                     <Link
                       to={target}
                       className={`nav-item ${active ? 'active' : ''}`}
@@ -372,8 +366,7 @@ export function LeftNavRail() {
                       </span>
                       <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>{cnt}</span>
                     </Link>
-                    {!isDemoMode && (
-                      <div className="sidebar-list-actions">
+                    <div className="sidebar-list-actions">
                         {lists.length > 1 && (
                           <>
                             <button
@@ -434,7 +427,6 @@ export function LeftNavRail() {
                           <X size={13} aria-hidden="true" />
                         </button>
                       </div>
-                    )}
                   </div>
                 );
               })
@@ -503,23 +495,21 @@ export function LeftNavRail() {
                     </span>
                   </span>
                 </button>
-                {!isDemoMode && (
-                  <div className="sidebar-list-actions">
-                    <button
-                      type="button"
-                      className="sidebar-list-action"
-                      aria-label={`Editar calendário ${layer.name}`}
-                      title={`Renomear / editar cor de ${layer.name}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setEditingCalLayer(layer);
-                      }}
-                    >
-                      <Pencil size={11} aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
+                <div className="sidebar-list-actions">
+                  <button
+                    type="button"
+                    className="sidebar-list-action"
+                    aria-label={`Editar calendário ${layer.name}`}
+                    title={`Renomear / editar cor de ${layer.name}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setEditingCalLayer(layer);
+                    }}
+                  >
+                    <Pencil size={11} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>

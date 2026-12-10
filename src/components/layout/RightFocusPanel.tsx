@@ -138,7 +138,7 @@ interface TrackingConfigButtonProps {
 }
 
 function TrackingConfigButton({ open, onToggle, onClose }: TrackingConfigButtonProps) {
-  const { kanbanColumns, updateColumn, isDemoMode } = useWorkspace();
+  const { kanbanColumns, updateColumn } = useWorkspace();
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -161,8 +161,6 @@ function TrackingConfigButton({ open, onToggle, onClose }: TrackingConfigButtonP
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [open, onClose]);
-
-  if (isDemoMode) return null;
 
   return (
     <div className="tracking-config-wrap" ref={wrapRef}>
@@ -322,7 +320,6 @@ function TrackingGroupSection({
 }
 
 function TrackingSectionsList({ onOpenConfig }: { onOpenConfig?: () => void }) {
-  const { isDemoMode } = useWorkspace();
   const { overdueItems, columnGroups } = useTrackingData();
   const [overdueOpen, setOverdueOpen] = useState(true);
   const [showAllOverdue, setShowAllOverdue] = useState(false);
@@ -388,7 +385,7 @@ function TrackingSectionsList({ onOpenConfig }: { onOpenConfig?: () => void }) {
           }}
         >
           <span>Nenhuma coluna do Kanban selecionada para acompanhar.</span>
-          {!isDemoMode && onOpenConfig && (
+          {onOpenConfig && (
             <button type="button" className="btn btn-sm" onClick={onOpenConfig}>
               <SlidersHorizontal size={12} aria-hidden="true" />
               <span>Escolher colunas</span>
@@ -470,7 +467,7 @@ export function MobileHomeTrackingBlock() {
 }
 
 function PanelBody({ onClose }: { onClose: () => void }) {
-  const { isDemoMode, openNewItemModal } = useWorkspace();
+  const { openNewItemModal } = useWorkspace();
   const { overdueItems, columnGroups } = useTrackingData();
   const [expanded, setExpanded] = useState(true);
   const [configOpen, setConfigOpen] = useState(false);
@@ -576,19 +573,17 @@ function PanelBody({ onClose }: { onClose: () => void }) {
         )}
       </div>
 
-      {!isDemoMode && (
-        <div style={{ padding: 10, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            style={{ width: '100%' }}
-            onClick={() => openNewItemModal()}
-          >
-            <Plus size={14} aria-hidden="true" />
-            <span>Nova tarefa / projeto</span>
-          </button>
-        </div>
-      )}
+      <div style={{ padding: 10, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          style={{ width: '100%' }}
+          onClick={() => openNewItemModal()}
+        >
+          <Plus size={14} aria-hidden="true" />
+          <span>Nova tarefa / projeto</span>
+        </button>
+      </div>
     </>
   );
 }

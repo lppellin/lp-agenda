@@ -15,6 +15,7 @@ import {
   PanelLeft,
   PanelRight,
   Plus,
+  RotateCcw,
   Search,
   Smartphone,
   Sun,
@@ -32,6 +33,7 @@ export function TopSearchBar() {
     items,
     events,
     isDemoMode,
+    resetDemoData,
     backendMode,
     theme,
     toggleTheme,
@@ -168,7 +170,7 @@ export function TopSearchBar() {
             <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--border)', marginBottom: 4 }}>
               <div style={{ fontWeight: 600, fontSize: '0.8125rem' }}>LP Agenda</div>
               <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 1 }}>
-                {isDemoMode ? 'Modo demonstração · Somente leitura' : `${backendMode === 'd1' ? 'Cloudflare D1' : 'Modo local'} · PWA`}
+                {isDemoMode ? 'Modo Demo · Salvo no navegador' : `${backendMode === 'd1' ? 'Cloudflare D1' : 'Modo local'} · PWA`}
               </div>
             </div>
 
@@ -182,37 +184,35 @@ export function TopSearchBar() {
               <span style={{ fontWeight: 500, fontSize: 13 }}>Ir para Home</span>
             </Link>
 
-            {!isDemoMode && (
-              <>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="dropdown-item"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    setImportModalOpen(true);
-                  }}
-                >
-                  <Upload size={15} color="var(--primary-text)" aria-hidden="true" />
-                  <div>
-                    <div style={{ fontWeight: 500, fontSize: 13 }}>Importar calendário</div>
-                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>Arquivos .ics e .csv</div>
-                  </div>
-                </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="dropdown-item"
+              onClick={() => {
+                setUserMenuOpen(false);
+                setImportModalOpen(true);
+              }}
+            >
+              <Upload size={15} color="var(--primary-text)" aria-hidden="true" />
+              <div>
+                <div style={{ fontWeight: 500, fontSize: 13 }}>Importar calendário</div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>Arquivos .ics e .csv</div>
+              </div>
+            </button>
 
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="dropdown-item"
-                  onClick={openPushSettings}
-                >
-                  <Bell size={15} aria-hidden="true" />
-                  <div>
-                    <div style={{ fontWeight: 500, fontSize: 13 }}>Notificações Push</div>
-                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>iOS, Android e Desktop</div>
-                  </div>
-                </button>
-              </>
+            {!isDemoMode && (
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={openPushSettings}
+              >
+                <Bell size={15} aria-hidden="true" />
+                <div>
+                  <div style={{ fontWeight: 500, fontSize: 13 }}>Notificações Push</div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>iOS, Android e Desktop</div>
+                </div>
+              </button>
             )}
 
             <button
@@ -310,38 +310,52 @@ export function TopSearchBar() {
               </span>
             </button>
 
-            {!isDemoMode && (
-              <>
-                <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
+            <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
 
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="dropdown-item"
-                  disabled={totalDataCount === 0}
-                  style={{
-                    opacity: totalDataCount === 0 ? 0.5 : 1,
-                    cursor: totalDataCount === 0 ? 'not-allowed' : 'pointer'
-                  }}
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    setClearModalOpen(true);
-                  }}
-                >
-                  <Trash2 size={15} color="var(--error-text)" aria-hidden="true" />
-                  <div>
-                    <div style={{ fontWeight: 500, fontSize: 13, color: 'var(--error-text)' }}>
-                      Apagar eventos e tarefas
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>
-                      {totalDataCount === 0
-                        ? 'Nenhum item para apagar'
-                        : `${items.length} ${items.length === 1 ? 'tarefa' : 'tarefas'} · ${events.length} ${events.length === 1 ? 'evento' : 'eventos'}`}
-                    </div>
-                  </div>
-                </button>
-              </>
+            {isDemoMode && (
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  resetDemoData();
+                }}
+              >
+                <RotateCcw size={15} color="var(--primary-text)" aria-hidden="true" />
+                <div>
+                  <div style={{ fontWeight: 500, fontSize: 13 }}>Restaurar dados de exemplo</div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>Reiniciar ambiente demo</div>
+                </div>
+              </button>
             )}
+
+            <button
+              type="button"
+              role="menuitem"
+              className="dropdown-item"
+              disabled={totalDataCount === 0}
+              style={{
+                opacity: totalDataCount === 0 ? 0.5 : 1,
+                cursor: totalDataCount === 0 ? 'not-allowed' : 'pointer'
+              }}
+              onClick={() => {
+                setUserMenuOpen(false);
+                setClearModalOpen(true);
+              }}
+            >
+              <Trash2 size={15} color="var(--error-text)" aria-hidden="true" />
+              <div>
+                <div style={{ fontWeight: 500, fontSize: 13, color: 'var(--error-text)' }}>
+                  Apagar eventos e tarefas
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                  {totalDataCount === 0
+                    ? 'Nenhum item para apagar'
+                    : `${items.length} ${items.length === 1 ? 'tarefa' : 'tarefas'} · ${events.length} ${events.length === 1 ? 'evento' : 'eventos'}`}
+                </div>
+              </div>
+            </button>
           </div>
         )}
         </div>
@@ -363,10 +377,10 @@ export function TopSearchBar() {
       </button>
 
       <div className="top-actions">
-        {isDemoMode ? (
+        {isDemoMode && (
           <span
             className="badge"
-            title="Modo Demonstração — dados de teste somente visualização"
+            title="Modo Demonstração — suas alterações ficam salvas apenas no seu navegador"
             style={{
               background: 'color-mix(in srgb, var(--primary) 14%, transparent)',
               color: 'var(--primary-text)',
@@ -380,8 +394,8 @@ export function TopSearchBar() {
             <Eye size={12} aria-hidden="true" style={{ marginRight: 5 }} />
             <span>Modo Demo</span>
           </span>
-        ) : (
-          <div style={{ position: 'relative' }} ref={menuRef}>
+        )}
+        <div style={{ position: 'relative' }} ref={menuRef}>
           <button
             type="button"
             className="btn btn-primary btn-sm"
@@ -447,7 +461,6 @@ export function TopSearchBar() {
             </div>
           )}
         </div>
-        )}
 
         <button
           type="button"

@@ -11,7 +11,6 @@ import { stripMarkdown } from '../../utils/markdown';
 export function TasksView() {
   const { listId } = useParams<{ listId?: string }>();
   const {
-    isDemoMode,
     items,
     lists,
     kanbanColumns,
@@ -117,7 +116,7 @@ export function TasksView() {
           {activeCustomList && <span className="dot" aria-hidden="true" style={{ background: activeCustomList.color, width: 9, height: 9 }} />}
           <h1 className="view-title">{activeTitle}</h1>
           <span className="badge">{filtered.length}</span>
-          {activeCustomList && !isDemoMode && (
+          {activeCustomList && (
             <button
               type="button"
               className="btn btn-ghost btn-icon btn-sm"
@@ -158,20 +157,18 @@ export function TasksView() {
               { value: 'reminders', label: 'Com lembrete' }
             ]}
           />
-          {!isDemoMode && (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() =>
-                openNewItemModal({
-                  listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '',
-                  starred: activeFilter === 'favorites'
-                })
-              }
-            >
-              <Plus size={14} aria-hidden="true" /> Nova tarefa
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() =>
+              openNewItemModal({
+                listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '',
+                starred: activeFilter === 'favorites'
+              })
+            }
+          >
+            <Plus size={14} aria-hidden="true" /> Nova tarefa
+          </button>
         </div>
       </div>
 
@@ -209,40 +206,36 @@ export function TasksView() {
       {/* Items + Inline Quick Capture */}
       <div className="view-scroll">
         <div style={{ maxWidth: 820, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {!isDemoMode && (
-            <form onSubmit={handleQuickAdd} className="quick-capture">
-              <Plus size={15} color="var(--muted)" aria-hidden="true" style={{ flexShrink: 0 }} />
-              <input
-                type="text"
-                className="quick-capture-input"
-                aria-label={`Adicionar tarefa rápida em ${activeTitle}`}
-                value={quickTitle}
-                onChange={(e) => setQuickTitle(e.target.value)}
-                placeholder={`Adicionar tarefa rápida em "${activeTitle}" e pressionar Enter…`}
-              />
-              {quickTitle.trim() && (
-                <button type="submit" className="btn btn-primary btn-sm" style={{ minHeight: 26 }}>Adicionar</button>
-              )}
-            </form>
-          )}
+          <form onSubmit={handleQuickAdd} className="quick-capture">
+            <Plus size={15} color="var(--muted)" aria-hidden="true" style={{ flexShrink: 0 }} />
+            <input
+              type="text"
+              className="quick-capture-input"
+              aria-label={`Adicionar tarefa rápida em ${activeTitle}`}
+              value={quickTitle}
+              onChange={(e) => setQuickTitle(e.target.value)}
+              placeholder={`Adicionar tarefa rápida em "${activeTitle}" e pressionar Enter…`}
+            />
+            {quickTitle.trim() && (
+              <button type="submit" className="btn btn-primary btn-sm" style={{ minHeight: 26 }}>Adicionar</button>
+            )}
+          </form>
 
           {filtered.length === 0 ? (
             <div style={{ borderRadius: 12, border: '1px dashed var(--border)', padding: 36, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
               <div style={{ fontSize: 14, color: 'var(--muted)' }}>Nenhum item nesta lista</div>
-              {!isDemoMode && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() =>
-                    openNewItemModal({
-                      listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '',
-                      starred: activeFilter === 'favorites'
-                    })
-                  }
-                >
-                  Criar nova tarefa ou projeto
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() =>
+                  openNewItemModal({
+                    listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '',
+                    starred: activeFilter === 'favorites'
+                  })
+                }
+              >
+                Criar nova tarefa ou projeto
+              </button>
             </div>
           ) : (
             <div className="item-list">

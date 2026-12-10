@@ -17,7 +17,6 @@ type CalEntry =
 
 export function CalendarView() {
   const {
-    isDemoMode,
     events,
     items,
     weekStartsOn,
@@ -53,7 +52,7 @@ export function CalendarView() {
   const handleDayClick = (dateStr: string) => {
     if (getEntriesForDate(dateStr).length > 0) {
       setDayDetailDate(dateStr);
-    } else if (!isDemoMode) {
+    } else {
       setQuickDate(dateStr);
     }
   };
@@ -876,16 +875,14 @@ export function CalendarView() {
             ))}
           </div>
 
-          {!isDemoMode && (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              aria-label="Criar novo evento"
-              onClick={() => openNewEventModal(toDateStr(cursor))}
-            >
-              <Plus size={14} aria-hidden="true" /> <span className="hide-mobile">Evento</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            aria-label="Criar novo evento"
+            onClick={() => openNewEventModal(toDateStr(cursor))}
+          >
+            <Plus size={14} aria-hidden="true" /> <span className="hide-mobile">Evento</span>
+          </button>
         </div>
       </div>
 

@@ -61,7 +61,6 @@ function formatUpcomingDayLabel(date: Date, offset: number): string {
 
 export function HomeView() {
   const {
-    isDemoMode,
     events,
     items,
     showBrazilHolidays,
@@ -301,18 +300,16 @@ export function HomeView() {
           <h1 className="view-title-lg">{greeting}</h1>
           <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{fullDateLabel}</div>
         </div>
-        {!isDemoMode && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
-              <CalendarPlus size={14} aria-hidden="true" />
-              <span>Evento</span>
-            </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
-              <Plus size={14} aria-hidden="true" />
-              <span>Tarefa</span>
-            </button>
-          </div>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
+            <CalendarPlus size={14} aria-hidden="true" />
+            <span>Evento</span>
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
+            <Plus size={14} aria-hidden="true" />
+            <span>Tarefa</span>
+          </button>
+        </div>
       </div>
 
       <div className="view-scroll">
@@ -376,18 +373,16 @@ export function HomeView() {
                 <div style={{ fontSize: 14, color: 'var(--muted)' }}>
                   Nenhum evento ou lembrete agendado para hoje.
                 </div>
-                {!isDemoMode && (
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
-                      <CalendarPlus size={14} aria-hidden="true" />
-                      <span>Evento</span>
-                    </button>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
-                      <Plus size={14} aria-hidden="true" />
-                      <span>Tarefa</span>
-                    </button>
-                  </div>
-                )}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
+                    <CalendarPlus size={14} aria-hidden="true" />
+                    <span>Evento</span>
+                  </button>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
+                    <Plus size={14} aria-hidden="true" />
+                    <span>Tarefa</span>
+                  </button>
+                </div>
               </div>
             )}
           </section>

@@ -687,61 +687,96 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const source = snapshot.events.find((x) => x.id === sourceId);
       if (!source) return;
 
-      if (scope === 'all' || (scope === 'following' && occurrenceDate <= source.date)) {
-        const deltaDays = diffDaysBetween(occurrenceDate, draft.date);
-        const shiftedStart = deltaDays !== 0 ? addDaysToDateStr(source.date, deltaDays) : source.date;
-        const draftSpanOffset =
-          draft.endDate && draft.endDate > draft.date ? diffDaysBetween(draft.date, draft.endDate) : 0;
-        const shiftedEnd = draftSpanOffset > 0 ? addDaysToDateStr(shiftedStart, draftSpanOffset) : '';
-        const shiftedExceptions =
-          deltaDays !== 0
-            ? (source.recurrenceExceptions || []).map((d) => addDaysToDateStr(d, deltaDays))
-            : source.recurrenceExceptions || [];
-        const updated: CalendarEvent = {
-          ...source,
-          title: draft.title,
-          description: draft.description,
-          date: shiftedStart,
-          endDate: shiftedEnd,
-          startTime: draft.startTime,
-          endTime: draft.endTime,
-          allDay: draft.allDay,
-          color: draft.color,
-          recurrence: draft.recurrence || 'none',
-          recurrenceEnd: draft.recurrenceEnd || '',
-          recurrenceExceptions: shiftedExceptions
+      const seriesId = source.recurrenceParentId || source.id;
+      const family = snapshot.events.filter((x) => x.id === seriesId || x.recurrenceParentId === seriesId);
+      const familyIds = new Set(family.map((x) => x.id));
+      const baseFreq =
+        (draft.recurrence && draft.recurrence !== 'none' ? draft.recurrence : undefined) ||
+        family.find((x) => x.recurrence && x.recurrence !== 'none')?.recurrence ||
+        'none';
+
+      const applyFamilyMutation = async (
+        nextFamily: CalendarEvent[],
+        historyLabel: string,
+        toastTitle: string,
+        toastSubtitle: string
+      ) => {
+        const nextIds = new Set(nextFamily.map((x) => x.id));
+        const toDelete = family.filter((x) => !nextIds.has(x.id));
+        const toCreate = nextFamily.filter((x) => !familyIds.has(x.id));
+        const toUpdate = nextFamily.filter((x) => familyIds.has(x.id));
+
+        const commitState = (targetFamily: CalendarEvent[]) => {
+          setSnapshot((prev) => ({
+            ...prev,
+            events: [...prev.events.filter((x) => !familyIds.has(x.id) && !nextIds.has(x.id)), ...targetFamily]
+          }));
         };
-        setSnapshot((prev) => ({
-          ...prev,
-          events: prev.events.map((x) => (x.id === source.id ? updated : x))
-        }));
+
+        commitState(nextFamily);
         try {
-          await api.updateEvent(updated);
+          await Promise.all([
+            ...toDelete.map((x) => api.deleteEvent(x.id)),
+            ...toUpdate.map((x) => api.updateEvent(x)),
+            ...toCreate.map((x) => api.createEvent(x))
+          ]);
         } catch {
           // ignore
         }
+
         pushHistory({
-          label: `Editar série "${updated.title}"`,
+          label: historyLabel,
           undo: async () => {
-            setSnapshot((prev) => ({
-              ...prev,
-              events: prev.events.map((x) => (x.id === source.id ? source : x))
-            }));
-            await api.updateEvent(source).catch(() => {});
+            commitState(family);
+            await Promise.all([
+              ...toCreate.map((x) => api.deleteEvent(x.id).catch(() => {})),
+              ...toUpdate.map((x) => {
+                const orig = family.find((f) => f.id === x.id);
+                return orig ? api.updateEvent(orig).catch(() => {}) : Promise.resolve();
+              }),
+              ...toDelete.map((x) => api.createEvent(x).catch(() => {}))
+            ]);
           },
           redo: async () => {
-            setSnapshot((prev) => ({
-              ...prev,
-              events: prev.events.map((x) => (x.id === updated.id ? updated : x))
-            }));
-            await api.updateEvent(updated).catch(() => {});
+            commitState(nextFamily);
+            await Promise.all([
+              ...toDelete.map((x) => api.deleteEvent(x.id).catch(() => {})),
+              ...toUpdate.map((x) => api.updateEvent(x).catch(() => {})),
+              ...toCreate.map((x) => api.createEvent(x).catch(() => {}))
+            ]);
           }
         });
-        notify('Série atualizada', updated.title, 'success');
-        return;
-      }
+
+        notify(toastTitle, toastSubtitle, 'success');
+      };
+
+      const draftSpanOffset =
+        draft.endDate && draft.endDate > draft.date ? diffDaysBetween(draft.date, draft.endDate) : 0;
 
       if (scope === 'single') {
+        const isSourceRecurring = Boolean(source.recurrence && source.recurrence !== 'none');
+        if (!isSourceRecurring) {
+          // Already a detached occurrence linked to the series: update in place
+          const updatedSingle: CalendarEvent = {
+            ...source,
+            title: draft.title,
+            description: draft.description,
+            date: draft.date,
+            endDate: draft.endDate || '',
+            startTime: draft.startTime,
+            endTime: draft.endTime,
+            allDay: draft.allDay,
+            color: draft.color,
+            recurrence: 'none',
+            recurrenceEnd: '',
+            recurrenceExceptions: [],
+            recurrenceParentId: seriesId
+          };
+          const nextFamily = family.map((x) => (x.id === source.id ? updatedSingle : x));
+          await applyFamilyMutation(nextFamily, `Editar ocorrência "${updatedSingle.title}"`, 'Ocorrência atualizada', updatedSingle.title);
+          return;
+        }
+
         const nextExceptions = Array.from(new Set([...(source.recurrenceExceptions || []), occurrenceDate]));
         const updatedSource: CalendarEvent = { ...source, recurrenceExceptions: nextExceptions };
         const detached: CalendarEvent = {
@@ -750,103 +785,94 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           recurrence: 'none',
           recurrenceEnd: '',
           recurrenceExceptions: [],
-          recurrenceParentId: source.id
+          recurrenceParentId: seriesId
         };
-        setSnapshot((prev) => ({
-          ...prev,
-          events: [...prev.events.map((x) => (x.id === source.id ? updatedSource : x)), detached]
-        }));
-        try {
-          await Promise.all([api.updateEvent(updatedSource), api.createEvent(detached)]);
-        } catch {
-          // ignore
-        }
-        pushHistory({
-          label: `Editar ocorrência "${detached.title}"`,
-          undo: async () => {
-            setSnapshot((prev) => ({
-              ...prev,
-              events: prev.events
-                .filter((x) => x.id !== detached.id)
-                .map((x) => (x.id === source.id ? source : x))
-            }));
-            await Promise.all([
-              api.updateEvent(source).catch(() => {}),
-              api.deleteEvent(detached.id).catch(() => {})
-            ]);
-          },
-          redo: async () => {
-            setSnapshot((prev) => ({
-              ...prev,
-              events: [
-                ...prev.events.map((x) => (x.id === source.id ? updatedSource : x)),
-                ...(prev.events.some((x) => x.id === detached.id) ? [] : [detached])
-              ]
-            }));
-            await Promise.all([
-              api.updateEvent(updatedSource).catch(() => {}),
-              api.createEvent(detached).catch(() => {})
-            ]);
-          }
-        });
-        notify('Ocorrência atualizada', detached.title, 'success');
+        const nextFamily = [...family.map((x) => (x.id === source.id ? updatedSource : x)), detached];
+        await applyFamilyMutation(nextFamily, `Editar ocorrência "${detached.title}"`, 'Ocorrência atualizada', detached.title);
         return;
       }
 
-      // scope === 'following' (splitting series from occurrenceDate onward)
+      if (scope === 'all') {
+        const root = family.find((x) => x.id === seriesId) || source;
+        const earliestDate = family.reduce((min, x) => (x.date < min ? x.date : min), root.date);
+        const deltaDays = diffDaysBetween(occurrenceDate, draft.date);
+        const shiftedStart = deltaDays !== 0 ? addDaysToDateStr(earliestDate, deltaDays) : earliestDate;
+        const shiftedEnd = draftSpanOffset > 0 ? addDaysToDateStr(shiftedStart, draftSpanOffset) : '';
+        const unified: CalendarEvent = {
+          ...root,
+          title: draft.title,
+          description: draft.description,
+          date: shiftedStart,
+          endDate: shiftedEnd,
+          startTime: draft.startTime,
+          endTime: draft.endTime,
+          allDay: draft.allDay,
+          color: draft.color,
+          recurrence: draft.recurrence || baseFreq,
+          recurrenceEnd: draft.recurrenceEnd || '',
+          recurrenceExceptions: [],
+          recurrenceParentId: ''
+        };
+        await applyFamilyMutation([unified], `Editar série "${unified.title}"`, 'Série atualizada', unified.title);
+        return;
+      }
+
+      // scope === 'following': keep earlier records before occurrenceDate, reabsorb everything >= occurrenceDate
       const prevEnd = addDaysToDateStr(occurrenceDate, -1);
-      const updatedSource: CalendarEvent = {
-        ...source,
-        recurrenceEnd: prevEnd,
-        recurrenceExceptions: (source.recurrenceExceptions || []).filter((d) => d < occurrenceDate)
-      };
+      const preservedBefore: CalendarEvent[] = [];
+      for (const member of family) {
+        if (member.date >= occurrenceDate) continue; // reabsorbed into the new series
+        const isRec = Boolean(member.recurrence && member.recurrence !== 'none');
+        if (isRec && (!member.recurrenceEnd || member.recurrenceEnd >= occurrenceDate)) {
+          preservedBefore.push({
+            ...member,
+            recurrenceEnd: prevEnd,
+            recurrenceExceptions: (member.recurrenceExceptions || []).filter((d) => d < occurrenceDate)
+          });
+        } else {
+          preservedBefore.push(member);
+        }
+      }
+
+      const newEnd = draftSpanOffset > 0 ? addDaysToDateStr(draft.date, draftSpanOffset) : '';
+      if (preservedBefore.length === 0) {
+        // Nothing before occurrenceDate: reuse root record cleanly without creating extra fragments
+        const root = family.find((x) => x.id === seriesId) || source;
+        const unified: CalendarEvent = {
+          ...root,
+          title: draft.title,
+          description: draft.description,
+          date: draft.date,
+          endDate: newEnd,
+          startTime: draft.startTime,
+          endTime: draft.endTime,
+          allDay: draft.allDay,
+          color: draft.color,
+          recurrence: draft.recurrence || baseFreq,
+          recurrenceEnd: draft.recurrenceEnd || '',
+          recurrenceExceptions: [],
+          recurrenceParentId: ''
+        };
+        await applyFamilyMutation([unified], `Editar série "${unified.title}"`, 'Série atualizada', unified.title);
+        return;
+      }
+
       const newSeries: CalendarEvent = {
         ...draft,
         id: uid('ev'),
         date: draft.date,
-        recurrence: draft.recurrence || 'none',
+        endDate: newEnd,
+        recurrence: draft.recurrence || baseFreq,
         recurrenceEnd: draft.recurrenceEnd || '',
-        recurrenceExceptions: (source.recurrenceExceptions || []).filter((d) => d >= draft.date),
-        recurrenceParentId: ''
+        recurrenceExceptions: [],
+        recurrenceParentId: seriesId
       };
-      setSnapshot((prev) => ({
-        ...prev,
-        events: [...prev.events.map((x) => (x.id === source.id ? updatedSource : x)), newSeries]
-      }));
-      try {
-        await Promise.all([api.updateEvent(updatedSource), api.createEvent(newSeries)]);
-      } catch {
-        // ignore
-      }
-      pushHistory({
-        label: `Editar próximos "${newSeries.title}"`,
-        undo: async () => {
-          setSnapshot((prev) => ({
-            ...prev,
-            events: prev.events
-              .filter((x) => x.id !== newSeries.id)
-              .map((x) => (x.id === source.id ? source : x))
-          }));
-          await Promise.all([
-            api.updateEvent(source).catch(() => {}),
-            api.deleteEvent(newSeries.id).catch(() => {})
-          ]);
-        },
-        redo: async () => {
-          setSnapshot((prev) => ({
-            ...prev,
-            events: [
-              ...prev.events.map((x) => (x.id === source.id ? updatedSource : x)),
-              ...(prev.events.some((x) => x.id === newSeries.id) ? [] : [newSeries])
-            ]
-          }));
-          await Promise.all([
-            api.updateEvent(updatedSource).catch(() => {}),
-            api.createEvent(newSeries).catch(() => {})
-          ]);
-        }
-      });
-      notify('Este e os próximos eventos atualizados', newSeries.title, 'success');
+      await applyFamilyMutation(
+        [...preservedBefore, newSeries],
+        `Editar próximos "${newSeries.title}"`,
+        'Este e os próximos eventos atualizados',
+        newSeries.title
+      );
     },
     [snapshot.events, notify, pushHistory]
   );
@@ -856,98 +882,96 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const source = snapshot.events.find((x) => x.id === sourceId);
       if (!source) return;
 
-      if (scope === 'all' || (scope === 'following' && occurrenceDate <= source.date)) {
-        setSnapshot((prev) => ({ ...prev, events: prev.events.filter((x) => x.id !== source.id) }));
+      const seriesId = source.recurrenceParentId || source.id;
+      const family = snapshot.events.filter((x) => x.id === seriesId || x.recurrenceParentId === seriesId);
+      const familyIds = new Set(family.map((x) => x.id));
+
+      const applyDeleteMutation = async (
+        nextFamily: CalendarEvent[],
+        historyLabel: string,
+        toastTitle: string
+      ) => {
+        const nextIds = new Set(nextFamily.map((x) => x.id));
+        const toDelete = family.filter((x) => !nextIds.has(x.id));
+        const toUpdate = nextFamily.filter((x) => familyIds.has(x.id));
+
+        const commitState = (targetFamily: CalendarEvent[]) => {
+          setSnapshot((prev) => ({
+            ...prev,
+            events: [...prev.events.filter((x) => !familyIds.has(x.id)), ...targetFamily]
+          }));
+        };
+
+        commitState(nextFamily);
         try {
-          await api.deleteEvent(source.id);
+          await Promise.all([
+            ...toDelete.map((x) => api.deleteEvent(x.id)),
+            ...toUpdate.map((x) => api.updateEvent(x))
+          ]);
         } catch {
           // ignore
         }
+
         pushHistory({
-          label: `Excluir série "${source.title}"`,
+          label: historyLabel,
           undo: async () => {
-            setSnapshot((prev) => ({
-              ...prev,
-              events: prev.events.some((x) => x.id === source.id) ? prev.events : [...prev.events, source]
-            }));
-            await api.createEvent(source).catch(() => {});
+            commitState(family);
+            await Promise.all([
+              ...toUpdate.map((x) => {
+                const orig = family.find((f) => f.id === x.id);
+                return orig ? api.updateEvent(orig).catch(() => {}) : Promise.resolve();
+              }),
+              ...toDelete.map((x) => api.createEvent(x).catch(() => {}))
+            ]);
           },
           redo: async () => {
-            setSnapshot((prev) => ({ ...prev, events: prev.events.filter((x) => x.id !== source.id) }));
-            await api.deleteEvent(source.id).catch(() => {});
+            commitState(nextFamily);
+            await Promise.all([
+              ...toDelete.map((x) => api.deleteEvent(x.id).catch(() => {})),
+              ...toUpdate.map((x) => api.updateEvent(x).catch(() => {}))
+            ]);
           }
         });
-        notify('Série de eventos removida', source.title);
+
+        notify(toastTitle, source.title);
+      };
+
+      if (scope === 'all') {
+        await applyDeleteMutation([], `Excluir série "${source.title}"`, 'Série de eventos removida');
         return;
       }
 
       if (scope === 'single') {
+        const isSourceRecurring = Boolean(source.recurrence && source.recurrence !== 'none');
+        if (!isSourceRecurring) {
+          const nextFamily = family.filter((x) => x.id !== source.id);
+          await applyDeleteMutation(nextFamily, `Excluir ocorrência "${source.title}"`, 'Ocorrência removida');
+          return;
+        }
         const nextExceptions = Array.from(new Set([...(source.recurrenceExceptions || []), occurrenceDate]));
         const updatedSource: CalendarEvent = { ...source, recurrenceExceptions: nextExceptions };
-        setSnapshot((prev) => ({
-          ...prev,
-          events: prev.events.map((x) => (x.id === source.id ? updatedSource : x))
-        }));
-        try {
-          await api.updateEvent(updatedSource);
-        } catch {
-          // ignore
-        }
-        pushHistory({
-          label: `Excluir ocorrência "${source.title}"`,
-          undo: async () => {
-            setSnapshot((prev) => ({
-              ...prev,
-              events: prev.events.map((x) => (x.id === source.id ? source : x))
-            }));
-            await api.updateEvent(source).catch(() => {});
-          },
-          redo: async () => {
-            setSnapshot((prev) => ({
-              ...prev,
-              events: prev.events.map((x) => (x.id === source.id ? updatedSource : x))
-            }));
-            await api.updateEvent(updatedSource).catch(() => {});
-          }
-        });
-        notify('Ocorrência removida', source.title);
+        const nextFamily = family.map((x) => (x.id === source.id ? updatedSource : x));
+        await applyDeleteMutation(nextFamily, `Excluir ocorrência "${source.title}"`, 'Ocorrência removida');
         return;
       }
 
       // scope === 'following'
       const prevEnd = addDaysToDateStr(occurrenceDate, -1);
-      const updatedSource: CalendarEvent = {
-        ...source,
-        recurrenceEnd: prevEnd,
-        recurrenceExceptions: (source.recurrenceExceptions || []).filter((d) => d < occurrenceDate)
-      };
-      setSnapshot((prev) => ({
-        ...prev,
-        events: prev.events.map((x) => (x.id === source.id ? updatedSource : x))
-      }));
-      try {
-        await api.updateEvent(updatedSource);
-      } catch {
-        // ignore
-      }
-      pushHistory({
-        label: `Excluir próximos "${source.title}"`,
-        undo: async () => {
-          setSnapshot((prev) => ({
-            ...prev,
-            events: prev.events.map((x) => (x.id === source.id ? source : x))
-          }));
-          await api.updateEvent(source).catch(() => {});
-        },
-        redo: async () => {
-          setSnapshot((prev) => ({
-            ...prev,
-            events: prev.events.map((x) => (x.id === source.id ? updatedSource : x))
-          }));
-          await api.updateEvent(updatedSource).catch(() => {});
+      const nextFamily: CalendarEvent[] = [];
+      for (const member of family) {
+        if (member.date >= occurrenceDate) continue;
+        const isRec = Boolean(member.recurrence && member.recurrence !== 'none');
+        if (isRec && (!member.recurrenceEnd || member.recurrenceEnd >= occurrenceDate)) {
+          nextFamily.push({
+            ...member,
+            recurrenceEnd: prevEnd,
+            recurrenceExceptions: (member.recurrenceExceptions || []).filter((d) => d < occurrenceDate)
+          });
+        } else {
+          nextFamily.push(member);
         }
-      });
-      notify('Este e os próximos eventos removidos', source.title);
+      }
+      await applyDeleteMutation(nextFamily, `Excluir próximos "${source.title}"`, 'Este e os próximos eventos removidos');
     },
     [snapshot.events, notify, pushHistory]
   );

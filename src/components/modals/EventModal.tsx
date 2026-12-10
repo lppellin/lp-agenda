@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Calendar, Check, Trash2, X } from 'lucide-react';
-import { COLOR_PALETTE, type CalendarEvent } from '../../../shared/types';
+import { Calendar, Check, Repeat, Trash2, X } from 'lucide-react';
+import { COLOR_PALETTE, type CalendarEvent, type RecurrenceEditScope, type RecurrenceFreq } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { addHoursToTime, getTimeSuggestionChips, uid } from '../../utils/dates';
+import { addDaysToDateStr, diffDaysBetween, getEventSpanDays, isRecurringEvent, RECURRENCE_OPTIONS } from '../../utils/recurrence';
 
 function parseTimeToMinutes(timeStr: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(timeStr.trim());
@@ -27,16 +28,23 @@ export function EventModal() {
   const {
     events,
     editingEventId,
+    editingEventOccurrenceDate,
     newEventDate,
     closeEventModal,
     saveEvent,
-    deleteEvent
+    saveRecurringEvent,
+    deleteEvent,
+    deleteRecurringEvent
   } = useWorkspace();
 
   const isOpen = editingEventId !== null || newEventDate !== null;
   const isNew = editingEventId === null && newEventDate !== null;
 
   const [draft, setDraft] = useState<CalendarEvent | null>(null);
+  const [isExistingRecurring, setIsExistingRecurring] = useState(false);
+  const [occurrenceDate, setOccurrenceDate] = useState<string>('');
+  const [pendingScopeAction, setPendingScopeAction] = useState<'save' | 'delete' | null>(null);
+  const [selectedScope, setSelectedScope] = useState<RecurrenceEditScope>('single');
   const [titleError, setTitleError] = useState<string | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
 
@@ -46,34 +54,66 @@ export function EventModal() {
   useEffect(() => {
     if (!isOpen) {
       setDraft(null);
+      setIsExistingRecurring(false);
+      setOccurrenceDate('');
+      setPendingScopeAction(null);
       setTitleError(null);
       setTimeError(null);
       return;
     }
     if (editingEventId) {
       const existing = events.find((e) => e.id === editingEventId);
-      if (existing) setDraft({ ...existing });
+      if (existing) {
+        const occ = editingEventOccurrenceDate || existing.date;
+        const spanOffset =
+          existing.endDate && existing.endDate > existing.date
+            ? diffDaysBetween(existing.date, existing.endDate)
+            : 0;
+        setDraft({
+          ...existing,
+          date: occ,
+          endDate: spanOffset > 0 ? addDaysToDateStr(occ, spanOffset) : '',
+          recurrence: existing.recurrence || 'none',
+          recurrenceEnd: existing.recurrenceEnd || ''
+        });
+        setIsExistingRecurring(isRecurringEvent(existing));
+        setOccurrenceDate(occ);
+      }
     } else if (newEventDate) {
       setDraft({
         id: uid('ev'),
         title: '',
         description: '',
         date: newEventDate,
+        endDate: '',
         startTime: '10:00',
         endTime: '11:00',
         allDay: false,
-        color: '#2563eb'
+        color: '#2563eb',
+        recurrence: 'none',
+        recurrenceEnd: '',
+        recurrenceExceptions: []
       });
+      setIsExistingRecurring(false);
+      setOccurrenceDate(newEventDate);
       setTimeout(() => titleRef.current?.focus(), 30);
     }
+    setPendingScopeAction(null);
+    setSelectedScope('single');
     setTitleError(null);
     setTimeError(null);
-  }, [isOpen, editingEventId, newEventDate, events]);
+  }, [isOpen, editingEventId, editingEventOccurrenceDate, newEventDate, events]);
 
   if (!isOpen || !draft) return null;
 
   const timeChips = getTimeSuggestionChips();
-  const durationLabel = !draft.allDay ? formatDuration(draft.startTime, draft.endTime) : null;
+  const spanDays = getEventSpanDays(draft);
+  const isMultiDay = spanDays > 1;
+  const durationLabel = isMultiDay
+    ? `${spanDays} dias`
+    : !draft.allDay
+      ? formatDuration(draft.startTime, draft.endTime)
+      : null;
   const selectedColor = COLOR_PALETTE.find((c) => c.hex === draft.color);
 
   const handleStartTimeChange = (nextStart: string) => {
@@ -88,13 +128,15 @@ export function EventModal() {
 
   const handleEndTimeChange = (nextEnd: string) => {
     setDraft({ ...draft, endTime: nextEnd });
-    const startMins = parseTimeToMinutes(draft.startTime);
-    const endMins = parseTimeToMinutes(nextEnd);
-    if (startMins !== null && endMins !== null && endMins <= startMins) {
-      setTimeError('O horário final precisa ser posterior ao início.');
-    } else {
-      setTimeError(null);
+    if (!isMultiDay) {
+      const startMins = parseTimeToMinutes(draft.startTime);
+      const endMins = parseTimeToMinutes(nextEnd);
+      if (startMins !== null && endMins !== null && endMins <= startMins) {
+        setTimeError('O horário final precisa ser posterior ao início.');
+        return;
+      }
     }
+    setTimeError(null);
   };
 
   const handleSave = async () => {
@@ -103,7 +145,11 @@ export function EventModal() {
       titleRef.current?.focus();
       return;
     }
-    if (!draft.allDay) {
+    if (draft.endDate && draft.endDate < draft.date) {
+      setTimeError('A data final precisa ser igual ou posterior à data inicial.');
+      return;
+    }
+    if (!draft.allDay && !isMultiDay) {
       const startMins = parseTimeToMinutes(draft.startTime);
       const endMins = parseTimeToMinutes(draft.endTime);
       if (startMins !== null && endMins !== null && endMins <= startMins) {
@@ -112,14 +158,45 @@ export function EventModal() {
         return;
       }
     }
-    await saveEvent({ ...draft, title: draft.title.trim() }, isNew);
+    const normalizedEndDate = draft.endDate && draft.endDate > draft.date ? draft.endDate : '';
+    const cleanedDraft: CalendarEvent = { ...draft, title: draft.title.trim(), endDate: normalizedEndDate };
+    if (!isNew && isExistingRecurring) {
+      setDraft(cleanedDraft);
+      setSelectedScope('single');
+      setPendingScopeAction('save');
+      return;
+    }
+    await saveEvent(cleanedDraft, isNew);
     closeEventModal();
   };
 
   const handleDelete = async () => {
+    if (!isNew && isExistingRecurring) {
+      setSelectedScope('single');
+      setPendingScopeAction('delete');
+      return;
+    }
     await deleteEvent(draft.id);
     closeEventModal();
   };
+
+  const handleConfirmScope = async () => {
+    if (!pendingScopeAction || !editingEventId) return;
+    if (pendingScopeAction === 'save') {
+      await saveRecurringEvent(
+        editingEventId,
+        occurrenceDate || draft.date,
+        { ...draft, title: draft.title.trim() },
+        selectedScope
+      );
+    } else {
+      await deleteRecurringEvent(editingEventId, occurrenceDate || draft.date, selectedScope);
+    }
+    setPendingScopeAction(null);
+    closeEventModal();
+  };
+
+  const formattedOccDate = (occurrenceDate || draft.date).split('-').reverse().join('/');
 
   return (
     <ModalDialog
@@ -218,46 +295,66 @@ export function EventModal() {
             </label>
           </div>
 
-          <div className={draft.allDay ? undefined : 'event-time-grid'}>
+          <div className="form-grid-2">
             <div>
-              <label htmlFor="event-date-input" className="item-field-label">Data</label>
+              <label htmlFor="event-date-input" className="item-field-label">Data início</label>
               <input
                 id="event-date-input"
                 type="date"
                 className="input mono"
                 value={draft.date}
-                onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+                onChange={(e) => {
+                  const nextStart = e.target.value;
+                  const nextEnd = draft.endDate && draft.endDate < nextStart ? nextStart : draft.endDate;
+                  setDraft({ ...draft, date: nextStart, endDate: nextEnd });
+                  setTimeError(null);
+                }}
               />
             </div>
-
-            {!draft.allDay && (
-              <>
-                <div>
-                  <label htmlFor="event-start-input" className="item-field-label">Início</label>
-                  <input
-                    id="event-start-input"
-                    type="time"
-                    className="input mono"
-                    value={draft.startTime}
-                    onChange={(e) => handleStartTimeChange(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="event-end-input" className="item-field-label">Fim</label>
-                  <input
-                    id="event-end-input"
-                    ref={endTimeRef}
-                    type="time"
-                    className="input mono"
-                    aria-invalid={Boolean(timeError)}
-                    aria-describedby={timeError ? 'event-time-error' : undefined}
-                    value={draft.endTime}
-                    onChange={(e) => handleEndTimeChange(e.target.value)}
-                  />
-                </div>
-              </>
-            )}
+            <div>
+              <label htmlFor="event-end-date-input" className="item-field-label">Data fim</label>
+              <input
+                id="event-end-date-input"
+                type="date"
+                className="input mono"
+                min={draft.date}
+                value={draft.endDate || draft.date}
+                onChange={(e) => {
+                  const nextEnd = e.target.value;
+                  setDraft({ ...draft, endDate: nextEnd && nextEnd > draft.date ? nextEnd : '' });
+                  setTimeError(null);
+                }}
+              />
+            </div>
           </div>
+
+          {!draft.allDay && (
+            <div className="form-grid-2">
+              <div>
+                <label htmlFor="event-start-input" className="item-field-label">Início</label>
+                <input
+                  id="event-start-input"
+                  type="time"
+                  className="input mono"
+                  value={draft.startTime}
+                  onChange={(e) => handleStartTimeChange(e.target.value)}
+                />
+              </div>
+              <div>
+                <label htmlFor="event-end-input" className="item-field-label">Fim</label>
+                <input
+                  id="event-end-input"
+                  ref={endTimeRef}
+                  type="time"
+                  className="input mono"
+                  aria-invalid={Boolean(timeError)}
+                  aria-describedby={timeError ? 'event-time-error' : undefined}
+                  value={draft.endTime}
+                  onChange={(e) => handleEndTimeChange(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
 
           {timeError && (
             <p id="event-time-error" style={{ margin: 0, fontSize: '0.75rem', color: 'var(--error-text)' }} role="alert">
@@ -290,6 +387,73 @@ export function EventModal() {
                 </button>
               );
             })}
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: draft.recurrence && draft.recurrence !== 'none' ? '1fr 1fr' : '1fr',
+              gap: 8,
+              paddingTop: 8,
+              borderTop: '1px solid var(--border)'
+            }}
+          >
+            <div>
+              <label
+                htmlFor="event-recurrence-select"
+                className="item-field-label"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              >
+                <Repeat size={12} aria-hidden="true" /> Repetição
+              </label>
+              <select
+                id="event-recurrence-select"
+                className="select"
+                value={draft.recurrence || 'none'}
+                onChange={(e) => {
+                  const freq = e.target.value as RecurrenceFreq;
+                  setDraft({
+                    ...draft,
+                    recurrence: freq,
+                    recurrenceEnd: freq === 'none' ? '' : draft.recurrenceEnd || ''
+                  });
+                }}
+              >
+                {RECURRENCE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {draft.recurrence && draft.recurrence !== 'none' && (
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <label htmlFor="event-recurrence-end" className="item-field-label">
+                    Termina em (opcional)
+                  </label>
+                  {draft.recurrenceEnd && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ minHeight: 18, padding: '0 4px', fontSize: 11, color: 'var(--muted)' }}
+                      onClick={() => setDraft({ ...draft, recurrenceEnd: '' })}
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="event-recurrence-end"
+                  type="date"
+                  className="input mono"
+                  min={draft.date}
+                  value={draft.recurrenceEnd || ''}
+                  onChange={(e) => setDraft({ ...draft, recurrenceEnd: e.target.value })}
+                />
+              </div>
+            )}
           </div>
         </div>
 
@@ -340,24 +504,101 @@ export function EventModal() {
       </div>
 
       {/* FOOTER */}
-      <div className="modal-footer">
-        <div>
-          {!isNew && (
-            <button type="button" className="btn btn-danger btn-sm" onClick={handleDelete}>
-              <Trash2 size={14} aria-hidden="true" />
-              <span>Excluir</span>
+      {pendingScopeAction ? (
+        <div
+          style={{
+            padding: '14px 18px',
+            borderTop: '1px solid var(--border)',
+            background: 'var(--sidebar)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 600 }}>
+            {pendingScopeAction === 'save' ? 'Editar evento recorrente' : 'Excluir evento recorrente'}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} role="radiogroup" aria-label="Escopo da alteração">
+            {(
+              [
+                {
+                  value: 'single',
+                  title: 'Apenas este evento',
+                  desc: `Aplica somente na data ${formattedOccDate}`
+                },
+                {
+                  value: 'following',
+                  title: 'Este e os próximos eventos',
+                  desc: `Aplica a partir de ${formattedOccDate} em diante`
+                },
+                {
+                  value: 'all',
+                  title: 'Todos os eventos',
+                  desc: 'Aplica em toda a série, incluindo os anteriores'
+                }
+              ] as const
+            ).map((opt) => (
+              <label
+                key={opt.value}
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 9,
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  border: `1px solid ${selectedScope === opt.value ? 'var(--primary)' : 'var(--border)'}`,
+                  background: selectedScope === opt.value ? 'var(--accent)' : 'var(--card)',
+                  cursor: 'pointer'
+                }}
+              >
+                <input
+                  type="radio"
+                  name="recurrence-scope"
+                  value={opt.value}
+                  checked={selectedScope === opt.value}
+                  onChange={() => setSelectedScope(opt.value)}
+                  style={{ marginTop: 2, accentColor: 'var(--primary)' }}
+                />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 500 }}>{opt.title}</div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>{opt.desc}</div>
+                </div>
+              </label>
+            ))}
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" className="btn btn-sm" onClick={() => setPendingScopeAction(null)}>
+              Voltar
             </button>
-          )}
+            <button
+              type="button"
+              className={`btn btn-sm ${pendingScopeAction === 'delete' ? 'btn-danger' : 'btn-primary'}`}
+              onClick={handleConfirmScope}
+            >
+              {pendingScopeAction === 'delete' ? 'Confirmar exclusão' : 'Confirmar'}
+            </button>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn btn-sm" onClick={closeEventModal}>
-            Cancelar
-          </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>
-            {isNew ? 'Criar evento' : 'Salvar alterações'}
-          </button>
+      ) : (
+        <div className="modal-footer">
+          <div>
+            {!isNew && (
+              <button type="button" className="btn btn-danger btn-sm" onClick={handleDelete}>
+                <Trash2 size={14} aria-hidden="true" />
+                <span>Excluir</span>
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="btn btn-sm" onClick={closeEventModal}>
+              Cancelar
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>
+              {isNew ? 'Criar evento' : 'Salvar alterações'}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </ModalDialog>
   );
 }

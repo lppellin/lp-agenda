@@ -4,6 +4,7 @@ import { Search } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { formatReminderShort, isOverdue, pad, toDateStr } from '../../utils/dates';
+import { getEffectiveEndDate, getRecurrenceLabel, isRecurringEvent } from '../../utils/recurrence';
 import { stripMarkdown } from '../../utils/markdown';
 
 interface PaletteRow {
@@ -116,15 +117,21 @@ export function CommandSearch() {
     for (const ev of events) {
       const hay = `${ev.title} ${ev.description} ${ev.date}`.toLowerCase();
       if (hay.includes(q)) {
-        const isPast =
-          ev.date < todayStr ||
-          (ev.date === todayStr && !ev.allDay && (ev.endTime || ev.startTime || '23:59') < nowTime);
+        const recurring = isRecurringEvent(ev);
+        const effEnd = getEffectiveEndDate(ev);
+        const isPast = recurring
+          ? Boolean(ev.recurrenceEnd && ev.recurrenceEnd < todayStr)
+          : effEnd < todayStr ||
+            (effEnd === todayStr && !ev.allDay && (ev.endTime || ev.startTime || '23:59') < nowTime);
         const sortTs = new Date(`${ev.date}T${ev.allDay ? '23:59' : ev.startTime || '00:00'}`).getTime() || 0;
+        const dateRangeText = effEnd > ev.date ? `${ev.date} até ${effEnd}` : ev.date;
         const row: PaletteRow = {
           key: `ev_${ev.id}`,
           title: ev.title,
-          subtitle: `Evento em ${ev.date}${ev.allDay ? ' (Dia inteiro)' : ` às ${ev.startTime}`}`,
-          badge: isPast ? 'Passado' : 'Calendário',
+          subtitle: recurring
+            ? `${getRecurrenceLabel(ev.recurrence)} · desde ${dateRangeText}${ev.allDay ? ' (Dia inteiro)' : ` às ${ev.startTime}`}`
+            : `Evento em ${dateRangeText}${ev.allDay ? ' (Dia inteiro)' : ` às ${ev.startTime}`}`,
+          badge: isPast ? 'Passado' : recurring ? 'Recorrente' : 'Calendário',
           color: ev.color,
           dimmed: isPast,
           sortTs,

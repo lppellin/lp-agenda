@@ -48,15 +48,23 @@ export interface TaskItem {
   createdAt: string;
 }
 
+export type RecurrenceFreq = 'none' | 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'yearly' | 'weekdays';
+export type RecurrenceEditScope = 'single' | 'following' | 'all';
+
 export interface CalendarEvent {
   id: string;
   title: string;
   description: string;
-  date: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD (start date)
+  endDate?: string; // optional inclusive YYYY-MM-DD for multi-day events
   startTime: string; // HH:mm
   endTime: string; // HH:mm
   allDay: boolean;
   color: string;
+  recurrence?: RecurrenceFreq;
+  recurrenceEnd?: string; // optional inclusive YYYY-MM-DD
+  recurrenceExceptions?: string[]; // skipped YYYY-MM-DD dates
+  recurrenceParentId?: string;
 }
 
 export interface WorkspaceSnapshot {

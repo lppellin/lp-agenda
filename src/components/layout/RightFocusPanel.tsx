@@ -14,7 +14,6 @@ function PanelBody({ onClose }: { onClose: () => void }) {
   const { pathname } = useLocation();
   const {
     items,
-    lists,
     kanbanColumns,
     toggleItemCompleted,
     toggleItemStarred,
@@ -48,9 +47,10 @@ function PanelBody({ onClose }: { onClose: () => void }) {
 
   const renderCard = (item: TaskItem, overdue: boolean) => {
     const stats = getChecklistStats(item);
-    const list = lists.find((l) => l.id === item.listId);
     const col = kanbanColumns.find((c) => c.id === item.kanbanColumnId);
     const href = `${pathname}?item=${encodeURIComponent(item.id)}`;
+    const hasTimeMeta = Boolean(overdue || (item.reminderEnabled && item.reminderAt));
+    const hasMeta = Boolean(hasTimeMeta || col);
 
     return (
       <div key={item.id} className={`item-card ${overdue ? 'overdue' : ''}`}>
@@ -79,26 +79,21 @@ function PanelBody({ onClose }: { onClose: () => void }) {
           <div style={{ fontSize: 13, fontWeight: 500, lineHeight: 1.35, wordBreak: 'break-word' }}>
             {item.title}
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 }}>
-            {item.isProject && <span className="badge badge-primary">Projeto</span>}
-            {overdue ? (
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--error-text)' }}>
-                {formatRelativeOverdue(item.reminderAt)}
-              </span>
-            ) : item.reminderEnabled && item.reminderAt ? (
-              <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                <Bell size={11} aria-hidden="true" />
-                {formatReminderShort(item.reminderAt)}
-              </span>
-            ) : null}
-            {list && (
-              <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <span className="dot" style={{ background: list.color }} />
-                {list.name}
-              </span>
-            )}
-            {col && <span style={{ fontSize: 11, color: 'var(--muted)' }}>· {col.name}</span>}
-          </div>
+          {hasMeta && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 }}>
+              {overdue ? (
+                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--error-text)' }}>
+                  {formatRelativeOverdue(item.reminderAt)}
+                </span>
+              ) : item.reminderEnabled && item.reminderAt ? (
+                <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                  <Bell size={11} aria-hidden="true" />
+                  {formatReminderShort(item.reminderAt)}
+                </span>
+              ) : null}
+              {col && <span style={{ fontSize: 11, color: 'var(--muted)' }}>{hasTimeMeta ? `· ${col.name}` : col.name}</span>}
+            </div>
+          )}
 
           {item.isProject && stats.total > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>

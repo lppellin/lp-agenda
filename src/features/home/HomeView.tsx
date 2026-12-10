@@ -45,7 +45,6 @@ export function HomeView() {
   const {
     events,
     items,
-    lists,
     setRightPanelOpen,
     openEventModal,
     openItemModal,
@@ -126,7 +125,6 @@ export function HomeView() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 14, fontWeight: 500 }}>{ev.title}</span>
-              <span className="badge badge-primary">Evento</span>
             </div>
             {snippet && (
               <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -140,7 +138,6 @@ export function HomeView() {
 
     const task = entry.raw;
     const overdue = isOverdue(task);
-    const list = lists.find((l) => l.id === task.listId);
     const stats = getChecklistStats(task);
     const snippet = stripMarkdown(task.description);
 
@@ -195,13 +192,6 @@ export function HomeView() {
             >
               {task.title}
             </span>
-            {task.isProject && <span className="badge badge-primary">Projeto</span>}
-            {list && (
-              <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <span className="dot" style={{ background: list.color }} />
-                {list.name}
-              </span>
-            )}
             {task.isProject && stats.total > 0 && (
               <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                 <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}

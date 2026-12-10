@@ -195,11 +195,16 @@ export function TasksView() {
             <div className="item-list">
               {filtered.map((item) => {
                 const overdue = isOverdue(item);
-                const list = lists.find((l) => l.id === item.listId);
                 const col = kanbanColumns.find((c) => c.id === item.kanbanColumnId);
                 const stats = getChecklistStats(item);
                 const snippet = stripMarkdown(item.description);
                 const itemHref = `/tarefas${listId ? `/${encodeURIComponent(listId)}` : ''}?item=${encodeURIComponent(item.id)}`;
+                const hasMeta = Boolean(
+                  (item.reminderEnabled && item.reminderAt) ||
+                  col ||
+                  (item.isProject && stats.total > 0) ||
+                  (item.isProject && item.comments.length > 0)
+                );
 
                 return (
                   <div key={item.id} className="item-row">
@@ -235,7 +240,6 @@ export function TasksView() {
                         >
                           {item.title}
                         </span>
-                        {item.isProject && <span className="badge badge-primary">Projeto</span>}
                       </div>
 
                       {snippet && (
@@ -244,33 +248,30 @@ export function TasksView() {
                         </div>
                       )}
 
-                      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 6, fontSize: 11 }}>
-                        {item.reminderEnabled && item.reminderAt && (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: overdue ? 'var(--error-text)' : 'var(--muted)', fontWeight: overdue ? 600 : 400 }} className="mono">
-                            <Bell size={11} aria-hidden="true" /> {formatReminderShort(item.reminderAt)}
-                          </span>
-                        )}
-                        {list && (
-                          <span style={{ color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            <span className="dot" aria-hidden="true" style={{ background: list.color }} /> {list.name}
-                          </span>
-                        )}
-                        {col && (
-                          <span style={{ color: 'var(--muted)' }}>
-                            {col.name}
-                          </span>
-                        )}
-                        {item.isProject && stats.total > 0 && (
-                          <span className="mono" style={{ color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                            <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}
-                          </span>
-                        )}
-                        {item.isProject && item.comments.length > 0 && (
-                          <span style={{ color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                            <MessageSquare size={11} aria-hidden="true" /> {item.comments.length}
-                          </span>
-                        )}
-                      </div>
+                      {hasMeta && (
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 6, fontSize: 11 }}>
+                          {item.reminderEnabled && item.reminderAt && (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: overdue ? 'var(--error-text)' : 'var(--muted)', fontWeight: overdue ? 600 : 400 }} className="mono">
+                              <Bell size={11} aria-hidden="true" /> {formatReminderShort(item.reminderAt)}
+                            </span>
+                          )}
+                          {col && (
+                            <span style={{ color: 'var(--muted)' }}>
+                              {col.name}
+                            </span>
+                          )}
+                          {item.isProject && stats.total > 0 && (
+                            <span className="mono" style={{ color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                              <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}
+                            </span>
+                          )}
+                          {item.isProject && item.comments.length > 0 && (
+                            <span style={{ color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                              <MessageSquare size={11} aria-hidden="true" /> {item.comments.length}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </Link>
 
                     <button

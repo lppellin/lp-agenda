@@ -154,7 +154,6 @@ export function KanbanView() {
                 ) : (
                   cards.map((card) => {
                     const overdue = isOverdue(card);
-                    const list = lists.find((l) => l.id === card.listId);
                     const stats = getChecklistStats(card);
 
                     return (
@@ -172,12 +171,6 @@ export function KanbanView() {
                         }}
                         className={`kanban-card ${draggingId === card.id ? 'dragging' : ''}`}
                       >
-                        {card.isProject && (
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                            <span className="badge badge-primary">Projeto</span>
-                          </div>
-                        )}
-
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                           <button
                             type="button"
@@ -244,11 +237,6 @@ export function KanbanView() {
                             {card.isProject && card.comments.length > 0 && (
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                                 <MessageSquare size={11} aria-hidden="true" /> {card.comments.length}
-                              </span>
-                            )}
-                            {list && (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                <span className="dot" aria-hidden="true" style={{ background: list.color }} /> {list.name}
                               </span>
                             )}
                           </div>

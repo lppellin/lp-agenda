@@ -16,7 +16,6 @@ export function CalendarView() {
   const {
     events,
     items,
-    lists,
     openEventModal,
     openItemModal,
     openNewEventModal,
@@ -348,7 +347,6 @@ export function CalendarView() {
                             <span className="mono" style={{ fontSize: 11, color: overdue ? 'var(--error-text)' : 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                               <Bell size={11} aria-hidden="true" /> {entry.time}
                             </span>
-                            {task.isProject && <span className="badge badge-primary" style={{ fontSize: 10, padding: '1px 6px' }}>Proj</span>}
                           </div>
                           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
                             <button
@@ -436,7 +434,6 @@ export function CalendarView() {
 
       const task = entry.raw;
       const overdue = isOverdue(task);
-      const list = lists.find((l) => l.id === task.listId);
       const stats = getChecklistStats(task);
       return (
         <div key={`it_${task.id}`} className={`item-card ${overdue ? 'overdue' : ''}`} style={{ padding: '12px 14px' }}>
@@ -466,12 +463,6 @@ export function CalendarView() {
               <span style={{ fontSize: 14, fontWeight: 500, textDecoration: task.completed ? 'line-through' : 'none', opacity: task.completed ? 0.6 : 1, color: overdue ? 'var(--error-text)' : 'var(--fg)' }}>
                 {task.title}
               </span>
-              {task.isProject && <span className="badge badge-primary">Projeto</span>}
-              {list && (
-                <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <span className="dot" style={{ background: list.color }} /> {list.name}
-                </span>
-              )}
               {task.isProject && stats.total > 0 && (
                 <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                   <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}

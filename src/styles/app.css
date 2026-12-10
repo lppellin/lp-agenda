@@ -518,6 +518,130 @@ button, a {
   gap: 20px;
 }
 
+.tracking-chevron {
+  transition: transform 150ms ease;
+  transform: rotate(-90deg);
+}
+
+.tracking-chevron.open {
+  transform: rotate(0deg);
+}
+
+.tracking-header-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  padding: 4px 6px 4px 2px;
+  margin-left: -2px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  min-width: 0;
+  text-align: left;
+  transition: background-color 130ms ease-out;
+}
+
+.tracking-group-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 3px 4px 3px 2px;
+  margin-left: -2px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 130ms ease-out;
+}
+
+.tracking-more-btn {
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 130ms ease-out, color 130ms ease-out, border-color 130ms ease-out;
+}
+
+.tracking-more-chevron {
+  transition: transform 150ms ease;
+}
+
+.tracking-more-chevron.expanded {
+  transform: rotate(180deg);
+}
+
+.tracking-collapsed-summary {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  border: 1px dashed var(--border);
+  background: var(--card);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 130ms ease-out, border-color 130ms ease-out;
+}
+
+.mobile-home-tracking {
+  display: none;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--sidebar);
+  overflow: hidden;
+}
+
+.mobile-home-tracking-header {
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 130ms ease-out;
+}
+
+.mobile-home-tracking-header.expanded {
+  border-bottom: 1px solid var(--border);
+}
+
+.mobile-home-tracking-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mobile-home-tracking-summary {
+  padding: 0 14px 11px;
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .right-rail-collapsed {
   width: 40px;
   flex-shrink: 0;
@@ -1830,6 +1954,11 @@ button, a {
   .nav-item:hover { background: var(--hover); color: var(--fg); }
   .nav-item.active:hover { background: var(--active-bg); color: var(--fg); }
   .right-rail-collapsed:hover { background: var(--hover); }
+  .tracking-header-toggle:hover,
+  .tracking-group-toggle:hover,
+  .mobile-home-tracking-header:hover { background: var(--hover); }
+  .tracking-more-btn:hover { background: var(--hover); color: var(--fg); border-color: var(--border-control); }
+  .tracking-collapsed-summary:hover { background: var(--hover); border-color: var(--border-control); }
   .btn:hover { background: var(--hover); color: var(--fg); }
   .btn-primary:hover { opacity: 0.9; background: var(--primary); color: var(--primary-fg); }
   .btn-danger:hover { background: color-mix(in srgb, var(--error) 14%, transparent); color: var(--error-text); }
@@ -1885,6 +2014,7 @@ button, a {
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
   .right-panel, .right-rail-collapsed { display: none !important; }
+  .mobile-home-tracking { display: block; }
 }
 
 @media (max-width: 767px) {

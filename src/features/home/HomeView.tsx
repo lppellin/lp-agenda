@@ -7,6 +7,7 @@ import { getChecklistStats, isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } fr
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
 import { expandEventsForDate, type ExpandedCalendarEvent } from '../../utils/recurrence';
 import { stripMarkdown } from '../../utils/markdown';
+import { MobileHomeTrackingBlock } from '../../components/layout/RightFocusPanel';
 
 type AgendaEntry =
   | { kind: 'holiday'; time: '00:00'; allDay: true; raw: BrazilHoliday }
@@ -302,6 +303,8 @@ export function HomeView() {
 
       <div className="view-scroll">
         <div style={{ maxWidth: 740, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 28 }}>
+          <MobileHomeTrackingBlock />
+
           <section style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div
               style={{

@@ -75,10 +75,23 @@ export function uid(prefix = 'id'): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function isOverdue(item: TaskItem): boolean {
-  if (!item || item.completed || !item.reminderEnabled || !item.reminderAt) return false;
+export type ReminderStatus = 'none' | 'past-time' | 'overdue';
+
+export function getReminderStatus(item: TaskItem, now = new Date()): ReminderStatus {
+  if (!item || item.completed || !item.reminderEnabled || !item.reminderAt) return 'none';
   const dt = new Date(item.reminderAt);
-  return !Number.isNaN(dt.getTime()) && dt.getTime() < Date.now();
+  if (Number.isNaN(dt.getTime())) return 'none';
+  if (toDateStr(dt) < toDateStr(now)) return 'overdue';
+  if (dt.getTime() < now.getTime()) return 'past-time';
+  return 'none';
+}
+
+export function isOverdue(item: TaskItem): boolean {
+  return getReminderStatus(item) === 'overdue';
+}
+
+export function isPastReminderTime(item: TaskItem): boolean {
+  return getReminderStatus(item) === 'past-time';
 }
 
 export function formatReminderShort(isoStr: string): string {

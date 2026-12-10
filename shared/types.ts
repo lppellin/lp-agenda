@@ -10,6 +10,7 @@ export interface KanbanColumn {
   name: string;
   color: string;
   position: number;
+  showInTracking: boolean;
 }
 
 export interface ChecklistItem {

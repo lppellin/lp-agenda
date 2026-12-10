@@ -56,6 +56,8 @@ export function ItemModal() {
 
   const descRef = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   const defaultTodoColumnId =
     kanbanColumns.find((c) => /a fazer|todo/i.test(c.name))?.id || kanbanColumns[0]?.id || '';
@@ -68,7 +70,7 @@ export function ItemModal() {
     }
 
     if (editingItemId) {
-      const existing = items.find((i) => i.id === editingItemId);
+      const existing = itemsRef.current.find((i) => i.id === editingItemId);
       if (existing) {
         setDraft(JSON.parse(JSON.stringify(existing)));
         setMdTab(existing.description.trim() ? 'preview' : 'edit');
@@ -111,7 +113,7 @@ export function ItemModal() {
     setEditingCommentId(null);
     setEditingCommentText('');
     setHideCompletedByChecklist({});
-  }, [isOpen, editingItemId, newItemDefaults, items, lists, defaultTodoColumnId]);
+  }, [isOpen, editingItemId, newItemDefaults, lists, defaultTodoColumnId]);
 
   if (!isOpen || !draft) return null;
 
@@ -589,21 +591,25 @@ export function ItemModal() {
                                     <input
                                       type="checkbox"
                                       checked={ci.done}
-                                      onChange={(e) =>
-                                        setDraft({
-                                          ...draft,
-                                          checklists: draft.checklists.map((x) =>
-                                            x.id === cl.id
-                                              ? {
-                                                  ...x,
-                                                  items: x.items.map((it) =>
-                                                    it.id === ci.id ? { ...it, done: e.target.checked } : it
-                                                  )
-                                                }
-                                              : x
-                                          )
-                                        })
-                                      }
+                                      onChange={(e) => {
+                                        const nextChecklists = draft.checklists.map((x) =>
+                                          x.id === cl.id
+                                            ? {
+                                                ...x,
+                                                items: x.items.map((it) =>
+                                                  it.id === ci.id ? { ...it, done: e.target.checked } : it
+                                                )
+                                              }
+                                            : x
+                                        );
+                                        setDraft({ ...draft, checklists: nextChecklists });
+                                        if (!isNew && editingItemId) {
+                                          const existing = itemsRef.current.find((i) => i.id === editingItemId);
+                                          if (existing) {
+                                            void saveItem({ ...existing, checklists: nextChecklists }, false, { silent: true });
+                                          }
+                                        }
+                                      }}
                                     />
                                     <span
                                       style={{

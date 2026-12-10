@@ -22,5 +22,17 @@
   ],
   "triggers": {
     "crons": ["* * * * *"]
+  },
+  "env": {
+    "demo": {
+      "name": "lp-agenda-demo",
+      "vars": {
+        "DEMO_MODE": "true"
+      },
+      "d1_databases": [],
+      "triggers": {
+        "crons": []
+      }
+    }
   }
 }

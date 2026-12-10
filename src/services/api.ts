@@ -1,11 +1,24 @@
 import type { CalendarEvent, KanbanColumn, TaskItem, TaskList, WorkspaceSnapshot } from '../../shared/types';
+import { createDemoSnapshot } from '../../shared/demoData';
 import { offsetDateStr, offsetDateTimeISO } from '../utils/dates';
+import { normalizeKanbanColumnTracking } from '../utils/tracking';
 
 const LOCAL_STORAGE_KEY = 'lp_agenda_local_v1';
 
-let backendMode: 'd1' | 'local' = 'd1';
+let backendMode: 'd1' | 'local' | 'demo' = 'd1';
+let runtimeDemoMode = false;
 
-export function getBackendMode(): 'd1' | 'local' {
+export function isDemoModeClient(): boolean {
+  if (runtimeDemoMode) return true;
+  if (import.meta.env.VITE_DEMO_MODE === 'true') return true;
+  if (typeof window !== 'undefined') {
+    const param = new URLSearchParams(window.location.search).get('demo');
+    if (param === '1' || param === 'true') return true;
+  }
+  return false;
+}
+
+export function getBackendMode(): 'd1' | 'local' | 'demo' {
   return backendMode;
 }
 
@@ -18,10 +31,10 @@ export function createSeedSnapshot(): WorkspaceSnapshot {
       { id: 'list_estudos', name: 'Estudos', color: '#d97706', position: 2 }
     ],
     kanbanColumns: [
-      { id: 'col_todo', name: 'A Fazer', color: '#475569', position: 0 },
-      { id: 'col_doing', name: 'Em Andamento', color: '#2563eb', position: 1 },
-      { id: 'col_review', name: 'Em Revisão', color: '#d97706', position: 2 },
-      { id: 'col_done', name: 'Concluído', color: '#059669', position: 3 }
+      { id: 'col_todo', name: 'A Fazer', color: '#475569', position: 0, showInTracking: true },
+      { id: 'col_doing', name: 'Em Andamento', color: '#2563eb', position: 1, showInTracking: true },
+      { id: 'col_review', name: 'Em Revisão', color: '#d97706', position: 2, showInTracking: false },
+      { id: 'col_done', name: 'Concluído', color: '#059669', position: 3, showInTracking: false }
     ],
     items: [
       {
@@ -98,6 +111,9 @@ function readLocal(): WorkspaceSnapshot {
       if (parsed && Array.isArray(parsed.items)) {
         return {
           ...parsed,
+          kanbanColumns: (parsed.kanbanColumns || []).map((rawCol) =>
+            normalizeKanbanColumnTracking(rawCol as KanbanColumn & { showInTracking?: boolean })
+          ),
           items: parsed.items.map((rawItem) => {
             const legacy = rawItem as TaskItem & { priority?: string };
             return {
@@ -117,6 +133,7 @@ function readLocal(): WorkspaceSnapshot {
 }
 
 export function writeLocal(snapshot: WorkspaceSnapshot): void {
+  if (isDemoModeClient() || backendMode === 'demo') return;
   try {
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(snapshot));
   } catch {
@@ -138,11 +155,29 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   async bootstrap(): Promise<WorkspaceSnapshot> {
+    if (typeof window !== 'undefined') {
+      const param = new URLSearchParams(window.location.search).get('demo');
+      if (param === '1' || param === 'true') {
+        runtimeDemoMode = true;
+        backendMode = 'demo';
+        return createDemoSnapshot();
+      }
+    }
     try {
-      const data = await apiRequest<WorkspaceSnapshot>('/api/bootstrap');
-      backendMode = 'd1';
+      const data = await apiRequest<WorkspaceSnapshot & { demoMode?: boolean }>('/api/bootstrap');
+      if (data.demoMode || import.meta.env.VITE_DEMO_MODE === 'true') {
+        runtimeDemoMode = true;
+        backendMode = 'demo';
+      } else {
+        backendMode = 'd1';
+      }
       return data;
     } catch {
+      if (isDemoModeClient()) {
+        runtimeDemoMode = true;
+        backendMode = 'demo';
+        return createDemoSnapshot();
+      }
       backendMode = 'local';
       return readLocal();
     }

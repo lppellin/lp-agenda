@@ -8,6 +8,7 @@ import type {
   TaskList,
   WorkspaceSnapshot
 } from '../shared/types';
+import { createDemoSnapshot } from '../shared/demoData';
 import {
   broadcastPush,
   formatLocalIsoForOffset,
@@ -18,6 +19,7 @@ import {
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  DEMO_MODE?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
@@ -26,6 +28,21 @@ export interface Env {
 
 const app = new Hono<{ Bindings: Env }>();
 
+function isDemoEnv(env: Env): boolean {
+  return env.DEMO_MODE === 'true';
+}
+
+app.use('/api/*', async (c, next) => {
+  if (!isDemoEnv(c.env)) {
+    return next();
+  }
+  const method = c.req.method.toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    return c.json({ error: 'Modo demonstração: somente visualização.' }, 403);
+  }
+  return next();
+});
+
 // ============================================================================
 // HELPERS: Default seed on empty DB + FTS5 index sync
 // ============================================================================
@@ -33,14 +50,16 @@ async function ensureDefaults(db: D1Database): Promise<void> {
   const existingCols = await db.prepare('SELECT COUNT(*) as cnt FROM kanban_columns').first<{ cnt: number }>();
   if (!existingCols || existingCols.cnt === 0) {
     const defaultCols = [
-      { id: 'col_todo', name: 'A Fazer', color: '#475569', pos: 0 },
-      { id: 'col_doing', name: 'Em Andamento', color: '#2563eb', pos: 1 },
-      { id: 'col_review', name: 'Em Revisão', color: '#d97706', pos: 2 },
-      { id: 'col_done', name: 'Concluído', color: '#059669', pos: 3 }
+      { id: 'col_todo', name: 'A Fazer', color: '#475569', pos: 0, showInTracking: 1 },
+      { id: 'col_doing', name: 'Em Andamento', color: '#2563eb', pos: 1, showInTracking: 1 },
+      { id: 'col_review', name: 'Em Revisão', color: '#d97706', pos: 2, showInTracking: 0 },
+      { id: 'col_done', name: 'Concluído', color: '#059669', pos: 3, showInTracking: 0 }
     ];
     await db.batch(
       defaultCols.map((c) =>
-        db.prepare('INSERT OR IGNORE INTO kanban_columns (id, name, color, position) VALUES (?, ?, ?, ?)').bind(c.id, c.name, c.color, c.pos)
+        db
+          .prepare('INSERT OR IGNORE INTO kanban_columns (id, name, color, position, show_in_tracking) VALUES (?, ?, ?, ?, ?)')
+          .bind(c.id, c.name, c.color, c.pos, c.showInTracking)
       )
     );
   }
@@ -85,7 +104,7 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
 
   const [listsRes, colsRes, itemsRes, checklistsRes, clItemsRes, commentsRes, eventsRes] = await Promise.all([
     db.prepare('SELECT id, name, color, position FROM task_lists ORDER BY position ASC, created_at ASC').all<TaskList>(),
-    db.prepare('SELECT id, name, color, position FROM kanban_columns ORDER BY position ASC, created_at ASC').all<KanbanColumn>(),
+    db.prepare('SELECT id, name, color, position, show_in_tracking FROM kanban_columns ORDER BY position ASC, created_at ASC').all<Record<string, unknown>>(),
     db.prepare('SELECT * FROM items ORDER BY created_at DESC').all<Record<string, unknown>>(),
     db.prepare('SELECT * FROM checklists ORDER BY position ASC').all<Record<string, unknown>>(),
     db.prepare('SELECT * FROM checklist_items ORDER BY position ASC').all<Record<string, unknown>>(),
@@ -174,9 +193,17 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
     };
   });
 
+  const kanbanColumns: KanbanColumn[] = (colsRes.results || []).map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+    color: String(row.color || '#475569'),
+    position: Number(row.position || 0),
+    showInTracking: Boolean(row.show_in_tracking)
+  }));
+
   return {
     lists: listsRes.results || [],
-    kanbanColumns: colsRes.results || [],
+    kanbanColumns,
     items,
     events
   };
@@ -185,9 +212,12 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
 // ============================================================================
 // ROUTES
 // ============================================================================
-app.get('/api/health', (c) => c.json({ ok: true, service: 'lp-agenda' }));
+app.get('/api/health', (c) => c.json({ ok: true, service: 'lp-agenda', demoMode: isDemoEnv(c.env) }));
 
 app.get('/api/bootstrap', async (c) => {
+  if (isDemoEnv(c.env)) {
+    return c.json({ ...createDemoSnapshot(), demoMode: true });
+  }
   const snapshot = await loadSnapshot(c.env.DB);
   return c.json(snapshot);
 });
@@ -537,18 +567,22 @@ app.delete('/api/lists/:id', async (c) => {
 // --- KANBAN COLUMNS ---
 app.post('/api/columns', async (c) => {
   const col = await c.req.json<KanbanColumn>();
-  await c.env.DB.prepare('INSERT INTO kanban_columns (id, name, color, position) VALUES (?, ?, ?, ?)')
-    .bind(col.id, col.name, col.color || '#475569', col.position || 0)
+  const showInTracking = Boolean(col.showInTracking);
+  await c.env.DB.prepare('INSERT INTO kanban_columns (id, name, color, position, show_in_tracking) VALUES (?, ?, ?, ?, ?)')
+    .bind(col.id, col.name, col.color || '#475569', col.position || 0, showInTracking ? 1 : 0)
     .run();
   await upsertSearchIndex(c.env.DB, 'column', col.id, col.name, 'coluna kanban');
-  return c.json(col, 201);
+  return c.json({ ...col, showInTracking }, 201);
 });
 
 app.put('/api/columns/:id', async (c) => {
   const id = c.req.param('id');
   const col = await c.req.json<Partial<KanbanColumn>>();
-  await c.env.DB.prepare('UPDATE kanban_columns SET name = ?, color = ? WHERE id = ?')
-    .bind(col.name || 'Sem nome', col.color || '#475569', id)
+  const showInTrackingParam = col.showInTracking === undefined ? null : col.showInTracking ? 1 : 0;
+  await c.env.DB.prepare(
+    'UPDATE kanban_columns SET name = ?, color = ?, show_in_tracking = COALESCE(?, show_in_tracking) WHERE id = ?'
+  )
+    .bind(col.name || 'Sem nome', col.color || '#475569', showInTrackingParam, id)
     .run();
   await upsertSearchIndex(c.env.DB, 'column', id, col.name || '', 'coluna kanban');
   return c.json({ id, ...col });
@@ -672,6 +706,7 @@ app.get('/api/holidays/br', async (c) => {
 
 // --- GLOBAL SEARCH (FTS5) ---
 app.get('/api/search', async (c) => {
+  if (isDemoEnv(c.env)) return c.json({ results: [] });
   const q = (c.req.query('q') || '').trim();
   if (!q) return c.json({ results: [] });
 
@@ -694,6 +729,9 @@ app.get('/api/search', async (c) => {
 
 // --- WEB PUSH SUBSCRIPTION ---
 app.get('/api/push/public-key', async (c) => {
+  if (isDemoEnv(c.env)) {
+    return c.json({ configured: false, publicKey: '', subscriptionCount: 0, demoMode: true });
+  }
   const vapid = getVapidKeys(c.env);
   const countRow = await c.env.DB.prepare('SELECT COUNT(*) as cnt FROM push_subscriptions').first<{ cnt: number }>();
   return c.json({
@@ -794,6 +832,7 @@ app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
 export default {
   fetch: app.fetch,
   async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext) {
+    if (isDemoEnv(env) || !env.DB) return;
     // Runs every minute via Cloudflare Cron Triggers to dispatch due reminders via Web Push
     const tzOffsetMinutes = await getEffectiveTzOffsetMinutes(env.DB, env);
     const nowLocalIso = formatLocalIsoForOffset(new Date(), tzOffsetMinutes);

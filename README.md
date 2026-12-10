@@ -53,4 +53,15 @@ npm run dev
    npm run deploy
    ```
 
+## Modo Demonstração (Portfólio — Somente Leitura)
+
+O projeto possui um ambiente **Demo** isolado e somente leitura com dados de teste variados (projetos com checklists e comentários, tarefas atrasadas/hoje/agendadas/concluídas e eventos recorrentes/multi-dias):
+
+- **Rodar localmente:** `npm run dev:demo` (ou acesse `/?demo=1` no ambiente local).
+- **Deploy separado na Cloudflare (conta gratuita):**
+  ```bash
+  npm run deploy:demo
+  ```
+  Isso publica um Worker independente chamado `lp-agenda-demo` (sem conexão com o banco D1 de produção e com todas as rotas de escrita bloqueadas na API e na interface).
+
 > **Nota para iPhone / iPad (iOS 16.4+):** o Safari só permite notificações Web Push depois que o usuário adiciona o LP Agenda à Tela de Início (*Compartilhar → Adicionar à Tela de Início*) e abre o app pelo ícone instalado.

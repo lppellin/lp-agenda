@@ -1,30 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Bell,
-  Bold,
   Check,
   CheckSquare,
-  Code,
   Eye,
   EyeOff,
-  Heading3,
-  Italic,
-  List,
-  ListChecks,
   MessageSquare,
   Pencil,
   Plus,
   Star,
-  Strikethrough,
   Trash2,
   X
 } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
+import { MarkdownEditor } from '../MarkdownEditor';
 import { formatRelativeTime, getTimeSuggestionChips, offsetDateTimeISO, toDateStr, uid } from '../../utils/dates';
-import { renderMarkdownToHtml, toggleNthMarkdownCheckbox } from '../../utils/markdown';
-import { applyTextFieldChange } from '../../utils/textHistory';
+import { renderMarkdownToHtml } from '../../utils/markdown';
 
 export function ItemModal() {
   const {
@@ -45,7 +38,7 @@ export function ItemModal() {
   const [draft, setDraft] = useState<TaskItem | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [kanbanTouched, setKanbanTouched] = useState(false);
-  const [mdTab, setMdTab] = useState<'edit' | 'preview'>('edit');
+  const [mdDefaultMode, setMdDefaultMode] = useState<'edit' | 'preview'>('edit');
   const [projectTab, setProjectTab] = useState<'checklists' | 'comments'>('checklists');
   const [newChecklistTitle, setNewChecklistTitle] = useState('');
   const [checklistInputs, setChecklistInputs] = useState<Record<string, string>>({});
@@ -54,7 +47,6 @@ export function ItemModal() {
   const [editingCommentText, setEditingCommentText] = useState('');
   const [hideCompletedByChecklist, setHideCompletedByChecklist] = useState<Record<string, boolean>>({});
 
-  const descRef = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -73,7 +65,7 @@ export function ItemModal() {
       const existing = itemsRef.current.find((i) => i.id === editingItemId);
       if (existing) {
         setDraft(JSON.parse(JSON.stringify(existing)));
-        setMdTab(existing.description.trim() ? 'preview' : 'edit');
+        setMdDefaultMode(existing.description.trim() ? 'preview' : 'edit');
         setKanbanTouched(Boolean(existing.kanbanColumnId));
       }
     } else if (newItemDefaults) {
@@ -100,7 +92,7 @@ export function ItemModal() {
         comments: [],
         createdAt: new Date().toISOString()
       });
-      setMdTab('edit');
+      setMdDefaultMode('edit');
       setKanbanTouched(explicitKanban);
       setTimeout(() => titleRef.current?.focus(), 30);
     }
@@ -120,28 +112,6 @@ export function ItemModal() {
   const remDate = draft.reminderAt ? draft.reminderAt.slice(0, 10) : toDateStr(new Date());
   const remTime = draft.reminderAt && draft.reminderAt.length >= 16 ? draft.reminderAt.slice(11, 16) : '12:00';
   const timeChips = getTimeSuggestionChips();
-
-  const applyFormat = (kind: 'bold' | 'italic' | 'strike' | 'bullet' | 'checkbox' | 'heading' | 'code') => {
-    const ta = descRef.current;
-    if (!ta) return;
-    const start = ta.selectionStart;
-    const end = ta.selectionEnd;
-    const sel = draft.description.slice(start, end) || 'texto';
-    const map: Record<typeof kind, string> = {
-      bold: `**${sel}**`,
-      italic: `*${sel}*`,
-      strike: `~~${sel}~~`,
-      code: `\`${sel}\``,
-      bullet: `\n- ${sel}`,
-      checkbox: `\n- [ ] ${sel}`,
-      heading: `\n### ${sel}`
-    };
-    const inserted = map[kind];
-    const next = draft.description.slice(0, start) + inserted + draft.description.slice(end);
-    const nextCursor = start + inserted.length;
-    applyTextFieldChange(ta, next, nextCursor, nextCursor);
-    setTimeout(() => ta.focus(), 0);
-  };
 
   const handleToggleProject = (isProject: boolean) => {
     setDraft((prev) => (prev ? { ...prev, isProject } : prev));
@@ -372,90 +342,17 @@ export function ItemModal() {
           </div>
 
           {/* Unified Markdown Description */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <label htmlFor="item-desc-input" className="item-field-label" style={{ marginBottom: 0 }}>
-                Descrição
-              </label>
-              <div className="segmented" role="tablist" aria-label="Modo de edição da descrição">
-                {(['edit', 'preview'] as const).map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    role="tab"
-                    aria-selected={mdTab === tab}
-                    className={`segmented-btn ${mdTab === tab ? 'active' : ''}`}
-                    onClick={() => setMdTab(tab)}
-                  >
-                    {tab === 'edit' ? 'Editar' : 'Visualizar'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="md-editor-shell">
-              {mdTab !== 'preview' && (
-                <div className="md-toolbar" role="toolbar" aria-label="Formatação Markdown">
-                  <button type="button" className="md-tool-btn" aria-label="Negrito" title="Negrito" onClick={() => applyFormat('bold')}>
-                    <Bold size={14} aria-hidden="true" />
-                  </button>
-                  <button type="button" className="md-tool-btn" aria-label="Itálico" title="Itálico" onClick={() => applyFormat('italic')}>
-                    <Italic size={14} aria-hidden="true" />
-                  </button>
-                  <button type="button" className="md-tool-btn" aria-label="Tachado" title="Tachado" onClick={() => applyFormat('strike')}>
-                    <Strikethrough size={14} aria-hidden="true" />
-                  </button>
-                  <span className="md-toolbar-sep" aria-hidden="true" />
-                  <button type="button" className="md-tool-btn" aria-label="Lista com marcadores" title="Lista" onClick={() => applyFormat('bullet')}>
-                    <List size={14} aria-hidden="true" />
-                  </button>
-                  <button type="button" className="md-tool-btn" aria-label="Lista de checkboxes" title="Checkbox" onClick={() => applyFormat('checkbox')}>
-                    <ListChecks size={14} aria-hidden="true" />
-                  </button>
-                  <button type="button" className="md-tool-btn" aria-label="Título nível 3" title="Título" onClick={() => applyFormat('heading')}>
-                    <Heading3 size={14} aria-hidden="true" />
-                  </button>
-                  <button type="button" className="md-tool-btn" aria-label="Código inline" title="Código" onClick={() => applyFormat('code')}>
-                    <Code size={14} aria-hidden="true" />
-                  </button>
-                  <span className="hide-mobile" style={{ marginLeft: 'auto', fontSize: '0.75rem', color: 'var(--muted)', paddingRight: 4 }}>
-                    Markdown
-                  </span>
-                </div>
-              )}
-
-              <div className="md-split-grid">
-                {mdTab === 'edit' && (
-                  <textarea
-                    id="item-desc-input"
-                    ref={descRef}
-                    rows={5}
-                    className="md-editor-textarea"
-                    value={draft.description}
-                    onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                    placeholder="Adicione notas, contexto ou links…"
-                  />
-                )}
-                {mdTab === 'preview' && (
-                  <div
-                    className="md-preview md-preview-pane"
-                    onClick={(e) => {
-                      const target = e.target as HTMLElement;
-                      if (target.matches('input[data-md-cb]')) {
-                        const idx = Number(target.getAttribute('data-md-cb'));
-                        setDraft({ ...draft, description: toggleNthMarkdownCheckbox(draft.description, idx) });
-                      }
-                    }}
-                    dangerouslySetInnerHTML={{
-                      __html: draft.description.trim()
-                        ? renderMarkdownToHtml(draft.description, true)
-                        : '<p style="color:var(--muted)">Sem descrição ainda.</p>'
-                    }}
-                  />
-                )}
-              </div>
-            </div>
-          </div>
+          <MarkdownEditor
+            key={`item-desc-${draft.id}`}
+            id="item-desc-input"
+            label="Descrição"
+            value={draft.description}
+            onChange={(next) => setDraft({ ...draft, description: next })}
+            rows={5}
+            defaultMode={mdDefaultMode}
+            placeholder="Adicione notas, contexto ou links…"
+            emptyPreviewText="Sem descrição ainda."
+          />
 
           {/* PROJECT TABS: Checklists & Comentários */}
           {draft.isProject && (
@@ -672,21 +569,18 @@ export function ItemModal() {
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <textarea
+                  <MarkdownEditor
+                    key={`new-comment-${draft.id}-${draft.comments.length}`}
                     id="item-comment-input"
-                    rows={2}
-                    className="textarea"
-                    style={{ fontFamily: 'var(--font-sans)' }}
-                    aria-label="Escrever comentário"
-                    placeholder="Registre uma atualização ou decisão…"
+                    ariaLabel="Escrever comentário"
                     value={newComment}
-                    onChange={(e) => setNewComment(e.target.value)}
-                    onKeyDown={(e) => {
-                      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddComment();
-                      }
-                    }}
+                    onChange={setNewComment}
+                    rows={3}
+                    compact
+                    interactiveCheckboxes={false}
+                    placeholder="Registre uma atualização ou decisão…"
+                    emptyPreviewText="Nada para visualizar ainda."
+                    onSubmitShortcut={handleAddComment}
                   />
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                     <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
@@ -746,23 +640,18 @@ export function ItemModal() {
 
                             {isEditing ? (
                               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                <textarea
-                                  rows={2}
-                                  className="textarea"
-                                  style={{ fontFamily: 'var(--font-sans)' }}
-                                  aria-label="Editar texto do comentário"
+                                <MarkdownEditor
+                                  key={`edit-comment-${cm.id}`}
+                                  ariaLabel="Editar texto do comentário"
                                   value={editingCommentText}
-                                  onChange={(e) => setEditingCommentText(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                                      e.preventDefault();
-                                      handleSaveEditComment();
-                                    } else if (e.key === 'Escape') {
-                                      e.stopPropagation();
-                                      handleCancelEditComment();
-                                    }
-                                  }}
+                                  onChange={setEditingCommentText}
+                                  rows={3}
+                                  compact
                                   autoFocus
+                                  interactiveCheckboxes={false}
+                                  emptyPreviewText="Comentário vazio."
+                                  onSubmitShortcut={handleSaveEditComment}
+                                  onEscape={handleCancelEditComment}
                                 />
                                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
                                   <button type="button" className="btn btn-sm" onClick={handleCancelEditComment}>

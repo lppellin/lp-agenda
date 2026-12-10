@@ -11,6 +11,7 @@ export function stripMarkdown(md: string): string {
   return String(md || '')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/- \[[ xX]\]\s+/g, '☐ ')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1')
     .replace(/[*_~`>]/g, '')
     .replace(/\n+/g, ' ')
     .trim();
@@ -31,6 +32,7 @@ export function renderMarkdownToHtml(md: string, interactiveCheckboxes = false):
     let s = escapeHtml(text);
     s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
     s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    s = s.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
     s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
     s = s.replace(

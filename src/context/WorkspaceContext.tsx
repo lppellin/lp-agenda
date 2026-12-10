@@ -369,6 +369,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   // Global Ctrl+K / Cmd+K and Ctrl+Z / Ctrl+Y shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && key === 'k') {
         e.preventDefault();

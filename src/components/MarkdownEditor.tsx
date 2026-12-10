@@ -1,0 +1,298 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Bold,
+  Code,
+  Eye,
+  Heading3,
+  Italic,
+  Link2,
+  List,
+  ListChecks,
+  ListOrdered,
+  Pencil,
+  Quote,
+  Strikethrough
+} from 'lucide-react';
+import { renderMarkdownToHtml, toggleNthMarkdownCheckbox } from '../utils/markdown';
+import {
+  applyMarkdownFormat,
+  formatShortcutHint,
+  handleMarkdownEnter,
+  handleMarkdownUrlPaste,
+  resolveMarkdownShortcut,
+  type MarkdownFormatKind
+} from '../utils/markdownEditor';
+import { applyTextFieldChange } from '../utils/textHistory';
+
+export interface MarkdownEditorProps {
+  id?: string;
+  label?: string;
+  ariaLabel?: string;
+  value: string;
+  onChange: (nextValue: string) => void;
+  placeholder?: string;
+  rows?: number;
+  compact?: boolean;
+  autoFocus?: boolean;
+  defaultMode?: 'edit' | 'preview';
+  interactiveCheckboxes?: boolean;
+  emptyPreviewText?: string;
+  showPreviewToggle?: boolean;
+  onSubmitShortcut?: () => void;
+  onEscape?: () => void;
+}
+
+interface ToolbarAction {
+  kind: MarkdownFormatKind;
+  label: string;
+  shortcut: string;
+  icon: typeof Bold;
+}
+
+const INLINE_ACTIONS: ToolbarAction[] = [
+  { kind: 'bold', label: 'Negrito', shortcut: 'Ctrl+B', icon: Bold },
+  { kind: 'italic', label: 'Itálico', shortcut: 'Ctrl+I', icon: Italic },
+  { kind: 'strike', label: 'Tachado', shortcut: 'Ctrl+Shift+X', icon: Strikethrough }
+];
+
+const BLOCK_ACTIONS: ToolbarAction[] = [
+  { kind: 'heading3', label: 'Título', shortcut: 'Ctrl+Alt+3', icon: Heading3 },
+  { kind: 'bullet', label: 'Lista com marcadores', shortcut: 'Ctrl+Shift+8', icon: List },
+  { kind: 'numbered', label: 'Lista numerada', shortcut: 'Ctrl+Shift+7', icon: ListOrdered },
+  { kind: 'checkbox', label: 'Lista de tarefas', shortcut: 'Ctrl+Shift+9', icon: ListChecks },
+  { kind: 'quote', label: 'Citação', shortcut: 'Ctrl+Shift+.', icon: Quote }
+];
+
+const EXTRA_ACTIONS: ToolbarAction[] = [
+  { kind: 'code', label: 'Código inline', shortcut: 'Ctrl+E', icon: Code },
+  { kind: 'link', label: 'Inserir link', shortcut: 'Ctrl+K', icon: Link2 }
+];
+
+export function MarkdownEditor({
+  id,
+  label,
+  ariaLabel,
+  value,
+  onChange,
+  placeholder,
+  rows = 5,
+  compact = false,
+  autoFocus = false,
+  defaultMode = 'edit',
+  interactiveCheckboxes = true,
+  emptyPreviewText = 'Sem descrição ainda.',
+  showPreviewToggle = true,
+  onSubmitShortcut,
+  onEscape
+}: MarkdownEditorProps) {
+  const [mode, setMode] = useState<'edit' | 'preview'>(defaultMode);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    setMode(defaultMode);
+  }, [defaultMode]);
+
+  useEffect(() => {
+    if (autoFocus && mode === 'edit') {
+      const ta = textareaRef.current;
+      if (ta) {
+        ta.focus();
+        const len = ta.value.length;
+        ta.setSelectionRange(len, len);
+      }
+    }
+  }, [autoFocus, mode]);
+
+  const runFormat = (kind: MarkdownFormatKind) => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.focus();
+    const start = ta.selectionStart ?? value.length;
+    const end = ta.selectionEnd ?? value.length;
+    const result = applyMarkdownFormat(ta.value, start, end, kind);
+    applyTextFieldChange(ta, result.value, result.selectionStart, result.selectionEnd);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Escape' && onEscape) {
+      e.stopPropagation();
+      onEscape();
+      return;
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && onSubmitShortcut) {
+      e.preventDefault();
+      onSubmitShortcut();
+      return;
+    }
+
+    const shortcutKind = resolveMarkdownShortcut(e);
+    if (shortcutKind) {
+      e.preventDefault();
+      e.stopPropagation();
+      runFormat(shortcutKind);
+      return;
+    }
+
+    if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const ta = e.currentTarget;
+      const result = handleMarkdownEnter(ta.value, ta.selectionStart ?? 0, ta.selectionEnd ?? 0);
+      if (result) {
+        e.preventDefault();
+        applyTextFieldChange(ta, result.value, result.selectionStart, result.selectionEnd);
+      }
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = e.clipboardData?.getData('text/plain');
+    if (!pasted) return;
+    const ta = e.currentTarget;
+    const result = handleMarkdownUrlPaste(ta.value, ta.selectionStart ?? 0, ta.selectionEnd ?? 0, pasted);
+    if (result) {
+      e.preventDefault();
+      applyTextFieldChange(ta, result.value, result.selectionStart, result.selectionEnd);
+    }
+  };
+
+  const renderToolButton = (action: ToolbarAction) => {
+    const Icon = action.icon;
+    const hint = formatShortcutHint(action.shortcut);
+    const title = `${action.label} (${hint})`;
+    return (
+      <button
+        key={action.kind}
+        type="button"
+        className="md-tool-btn"
+        aria-label={title}
+        title={title}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => runFormat(action.kind)}
+      >
+        <Icon size={compact ? 13 : 14} aria-hidden="true" />
+      </button>
+    );
+  };
+
+  const hasHeaderBar = Boolean(label);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: hasHeaderBar ? 8 : 0 }}>
+      {hasHeaderBar && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <label htmlFor={id} className="item-field-label" style={{ marginBottom: 0 }}>
+            {label}
+          </label>
+          {showPreviewToggle && (
+            <div className="segmented" role="tablist" aria-label={`Modo de edição de ${label}`}>
+              {(['edit', 'preview'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === tab}
+                  className={`segmented-btn ${mode === tab ? 'active' : ''}`}
+                  onClick={() => {
+                    setMode(tab);
+                    if (tab === 'edit') {
+                      setTimeout(() => textareaRef.current?.focus(), 0);
+                    }
+                  }}
+                >
+                  {tab === 'edit' ? 'Editar' : 'Visualizar'}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className={`md-editor-shell ${compact ? 'compact' : ''}`}>
+        {(mode === 'edit' || (!hasHeaderBar && showPreviewToggle)) && (
+          <div className="md-toolbar" role="toolbar" aria-label="Formatação de texto">
+            {mode === 'edit' ? (
+              <>
+                {INLINE_ACTIONS.map(renderToolButton)}
+                <span className="md-toolbar-sep" aria-hidden="true" />
+                {BLOCK_ACTIONS.map(renderToolButton)}
+                <span className="md-toolbar-sep" aria-hidden="true" />
+                {EXTRA_ACTIONS.map(renderToolButton)}
+              </>
+            ) : (
+              <span style={{ fontSize: '0.75rem', color: 'var(--muted)', paddingLeft: 4 }}>
+                Pré-visualização
+              </span>
+            )}
+
+            {!hasHeaderBar && showPreviewToggle ? (
+              <button
+                type="button"
+                className="md-toolbar-mode-btn"
+                aria-pressed={mode === 'preview'}
+                title={mode === 'edit' ? 'Visualizar formatação' : 'Voltar para edição'}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  const next = mode === 'edit' ? 'preview' : 'edit';
+                  setMode(next);
+                  if (next === 'edit') {
+                    setTimeout(() => textareaRef.current?.focus(), 0);
+                  }
+                }}
+              >
+                {mode === 'edit' ? (
+                  <>
+                    <Eye size={12} aria-hidden="true" />
+                    <span>Visualizar</span>
+                  </>
+                ) : (
+                  <>
+                    <Pencil size={12} aria-hidden="true" />
+                    <span>Editar</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <span className="hide-mobile" style={{ marginLeft: 'auto', fontSize: '0.75rem', color: 'var(--muted)', paddingRight: 4 }}>
+                Markdown
+              </span>
+            )}
+          </div>
+        )}
+
+        <div className="md-split-grid">
+          {mode === 'edit' ? (
+            <textarea
+              id={id}
+              ref={textareaRef}
+              rows={rows}
+              className="md-editor-textarea"
+              aria-label={!label ? ariaLabel : undefined}
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+              onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
+              placeholder={placeholder}
+            />
+          ) : (
+            <div
+              className="md-preview md-preview-pane"
+              onClick={(e) => {
+                if (!interactiveCheckboxes) return;
+                const target = e.target as HTMLElement;
+                if (target.matches('input[data-md-cb]')) {
+                  const idx = Number(target.getAttribute('data-md-cb'));
+                  onChange(toggleNthMarkdownCheckbox(value, idx));
+                }
+              }}
+              dangerouslySetInnerHTML={{
+                __html: value.trim()
+                  ? renderMarkdownToHtml(value, interactiveCheckboxes)
+                  : `<p style="color:var(--muted)">${emptyPreviewText}</p>`
+              }}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

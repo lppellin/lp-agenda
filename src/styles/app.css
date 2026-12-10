@@ -1429,6 +1429,39 @@ button, a {
   margin: 0 4px;
 }
 
+.md-toolbar-mode-btn {
+  margin-left: auto;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+
+.md-editor-shell.compact .md-toolbar {
+  padding: 4px 6px;
+}
+.md-editor-shell.compact .md-tool-btn {
+  width: 26px;
+  height: 26px;
+}
+.md-editor-shell.compact .md-editor-textarea {
+  min-height: 76px;
+  padding: 9px 11px;
+}
+.md-editor-shell.compact .md-preview-pane {
+  min-height: 76px;
+  padding: 9px 11px;
+}
+
 .md-split-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1808,6 +1841,7 @@ button, a {
   .time-chip.active:hover { background: var(--accent); color: var(--primary-text); }
   .section-toggle:hover { color: var(--fg); }
   .md-tool-btn:hover { background: var(--hover); color: var(--fg); }
+  .md-toolbar-mode-btn:hover { background: var(--hover); color: var(--fg); }
   .item-tab-btn:hover { color: var(--fg); }
   .item-modal-type-btn:hover { color: var(--fg); }
   .event-swatch:hover { transform: scale(1.06); }

@@ -3,6 +3,7 @@ import { Calendar, Check, Repeat, Trash2, X } from 'lucide-react';
 import { COLOR_PALETTE, type CalendarEvent, type RecurrenceEditScope, type RecurrenceFreq } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
+import { MarkdownEditor } from '../MarkdownEditor';
 import { addHoursToTime, getTimeSuggestionChips, uid } from '../../utils/dates';
 import { addDaysToDateStr, diffDaysBetween, getEventSpanDays, isRecurringEvent, RECURRENCE_OPTIONS } from '../../utils/recurrence';
 
@@ -47,6 +48,7 @@ export function EventModal() {
   const [selectedScope, setSelectedScope] = useState<RecurrenceEditScope>('single');
   const [titleError, setTitleError] = useState<string | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
+  const [descDefaultMode, setDescDefaultMode] = useState<'edit' | 'preview'>('edit');
 
   const titleRef = useRef<HTMLInputElement>(null);
   const endTimeRef = useRef<HTMLInputElement>(null);
@@ -88,6 +90,7 @@ export function EventModal() {
         });
         setIsExistingRecurring(isRecurringEvent(existing) || hasLinkedSiblings);
         setOccurrenceDate(occ);
+        setDescDefaultMode(existing.description.trim() ? 'preview' : 'edit');
       }
     } else if (newEventDate) {
       setDraft({
@@ -106,6 +109,7 @@ export function EventModal() {
       });
       setIsExistingRecurring(false);
       setOccurrenceDate(newEventDate);
+      setDescDefaultMode('edit');
       setTimeout(() => titleRef.current?.focus(), 30);
     }
     setPendingScopeAction(null);
@@ -498,20 +502,17 @@ export function EventModal() {
         </div>
 
         {/* Description */}
-        <div>
-          <label htmlFor="event-desc-input" className="item-field-label">
-            Descrição
-          </label>
-          <textarea
-            id="event-desc-input"
-            rows={3}
-            className="textarea"
-            style={{ fontFamily: 'var(--font-sans)' }}
-            value={draft.description}
-            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-            placeholder="Detalhes, pauta ou link…"
-          />
-        </div>
+        <MarkdownEditor
+          key={`event-desc-${draft.id}-${occurrenceDate}`}
+          id="event-desc-input"
+          label="Descrição"
+          value={draft.description}
+          onChange={(next) => setDraft({ ...draft, description: next })}
+          rows={4}
+          defaultMode={descDefaultMode}
+          placeholder="Detalhes, pauta ou link…"
+          emptyPreviewText="Sem descrição ainda."
+        />
       </div>
 
       {/* FOOTER */}

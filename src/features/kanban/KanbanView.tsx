@@ -169,6 +169,14 @@ export function KanbanView() {
                           setDraggingId(null);
                           setDropColId(null);
                         }}
+                        onClick={(e) => {
+                          if ((e.target as HTMLElement).closest('button, select, a, input')) return;
+                          if (e.ctrlKey || e.metaKey) {
+                            window.open(`/kanban?item=${encodeURIComponent(card.id)}`, '_blank', 'noopener');
+                            return;
+                          }
+                          openItemModal(card.id);
+                        }}
                         className={`kanban-card ${draggingId === card.id ? 'dragging' : ''}`}
                       >
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
@@ -178,13 +186,17 @@ export function KanbanView() {
                             style={{ marginTop: 1, width: 16, height: 16 }}
                             aria-label={card.completed ? `Reabrir ${card.title}` : `Concluir ${card.title}`}
                             aria-pressed={card.completed}
-                            onClick={() => toggleItemCompleted(card.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void toggleItemCompleted(card.id);
+                            }}
                           >
                             {card.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
                           </button>
                           <Link
                             to={`/kanban?item=${encodeURIComponent(card.id)}`}
                             onClick={(e) => {
+                              e.stopPropagation();
                               if (!e.ctrlKey && !e.metaKey && e.button === 0) {
                                 e.preventDefault();
                                 openItemModal(card.id);
@@ -210,7 +222,10 @@ export function KanbanView() {
                             aria-label={card.starred ? `Remover ${card.title} dos favoritos` : `Marcar ${card.title} como favorito`}
                             aria-pressed={card.starred}
                             title={card.starred ? 'Remover dos favoritos' : 'Favoritar'}
-                            onClick={() => toggleItemStarred(card.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void toggleItemStarred(card.id);
+                            }}
                           >
                             <Star size={13} fill={card.starred ? 'currentColor' : 'none'} aria-hidden="true" />
                           </button>
@@ -244,6 +259,7 @@ export function KanbanView() {
                           <select
                             className="select kanban-move-select"
                             value={card.kanbanColumnId}
+                            onClick={(e) => e.stopPropagation()}
                             onChange={(e) => moveItemToColumn(card.id, e.target.value)}
                             aria-label={`Mover "${card.title}" para outra coluna`}
                             title="Mover para outra coluna"

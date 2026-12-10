@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Bell, Check, CheckSquare, MessageSquare, Pencil, Plus, Star } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -9,6 +9,7 @@ import { stripMarkdown } from '../../utils/markdown';
 
 export function TasksView() {
   const { listId } = useParams<{ listId?: string }>();
+  const navigate = useNavigate();
   const {
     items,
     lists,
@@ -298,7 +299,28 @@ export function TasksView() {
                             </span>
                           )}
                           {col && (
-                            <span style={{ color: 'var(--muted)' }}>
+                            <span
+                              role="link"
+                              tabIndex={0}
+                              className="kanban-col-link"
+                              title={`Abrir "${col.name}" no Quadro Kanban`}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (e.ctrlKey || e.metaKey) {
+                                  window.open('/kanban', '_blank', 'noopener');
+                                } else {
+                                  navigate('/kanban');
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  navigate('/kanban');
+                                }
+                              }}
+                            >
                               {col.name}
                             </span>
                           )}

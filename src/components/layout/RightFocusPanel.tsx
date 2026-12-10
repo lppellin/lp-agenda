@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, Check, ChevronRight, Plus, Star } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -12,6 +12,7 @@ import {
 
 function PanelBody({ onClose }: { onClose: () => void }) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const {
     items,
     kanbanColumns,
@@ -91,7 +92,35 @@ function PanelBody({ onClose }: { onClose: () => void }) {
                   {formatReminderShort(item.reminderAt)}
                 </span>
               ) : null}
-              {col && <span style={{ fontSize: 11, color: 'var(--muted)' }}>{hasTimeMeta ? `· ${col.name}` : col.name}</span>}
+              {col && (
+                <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  {hasTimeMeta && <span aria-hidden="true">·</span>}
+                  <span
+                    role="link"
+                    tabIndex={0}
+                    className="kanban-col-link"
+                    title={`Abrir "${col.name}" no Quadro Kanban`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (e.ctrlKey || e.metaKey) {
+                        window.open('/kanban', '_blank', 'noopener');
+                      } else {
+                        navigate('/kanban');
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        navigate('/kanban');
+                      }
+                    }}
+                  >
+                    {col.name}
+                  </span>
+                </span>
+              )}
             </div>
           )}
 

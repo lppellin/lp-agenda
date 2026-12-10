@@ -69,14 +69,24 @@ export function EventModal() {
           existing.endDate && existing.endDate > existing.date
             ? diffDaysBetween(existing.date, existing.endDate)
             : 0;
+        const seriesId = existing.recurrenceParentId || existing.id;
+        const hasLinkedSiblings = events.some(
+          (e) => e.id !== existing.id && (e.id === seriesId || e.recurrenceParentId === seriesId)
+        );
+        const seriesFreq =
+          (existing.recurrence && existing.recurrence !== 'none' ? existing.recurrence : undefined) ||
+          (hasLinkedSiblings
+            ? events.find((e) => (e.id === seriesId || e.recurrenceParentId === seriesId) && isRecurringEvent(e))?.recurrence
+            : undefined) ||
+          'none';
         setDraft({
           ...existing,
           date: occ,
           endDate: spanOffset > 0 ? addDaysToDateStr(occ, spanOffset) : '',
-          recurrence: existing.recurrence || 'none',
+          recurrence: isRecurringEvent(existing) ? existing.recurrence : seriesFreq,
           recurrenceEnd: existing.recurrenceEnd || ''
         });
-        setIsExistingRecurring(isRecurringEvent(existing));
+        setIsExistingRecurring(isRecurringEvent(existing) || hasLinkedSiblings);
         setOccurrenceDate(occ);
       }
     } else if (newEventDate) {
@@ -199,12 +209,13 @@ export function EventModal() {
   const formattedOccDate = (occurrenceDate || draft.date).split('-').reverse().join('/');
 
   return (
-    <ModalDialog
-      open={isOpen}
-      onClose={closeEventModal}
-      ariaLabelledBy="event-modal-title"
-      boxClassName="modal-box event-modal-box"
-    >
+    <>
+      <ModalDialog
+        open={isOpen}
+        onClose={closeEventModal}
+        ariaLabelledBy="event-modal-title"
+        boxClassName="modal-box event-modal-box"
+      >
       {/* HEADER */}
       <div className="modal-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
@@ -504,101 +515,114 @@ export function EventModal() {
       </div>
 
       {/* FOOTER */}
-      {pendingScopeAction ? (
-        <div
-          style={{
-            padding: '14px 18px',
-            borderTop: '1px solid var(--border)',
-            background: 'var(--sidebar)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12
-          }}
-        >
-          <div style={{ fontSize: 13, fontWeight: 600 }}>
-            {pendingScopeAction === 'save' ? 'Editar evento recorrente' : 'Excluir evento recorrente'}
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} role="radiogroup" aria-label="Escopo da alteração">
-            {(
-              [
-                {
-                  value: 'single',
-                  title: 'Apenas este evento',
-                  desc: `Aplica somente na data ${formattedOccDate}`
-                },
-                {
-                  value: 'following',
-                  title: 'Este e os próximos eventos',
-                  desc: `Aplica a partir de ${formattedOccDate} em diante`
-                },
-                {
-                  value: 'all',
-                  title: 'Todos os eventos',
-                  desc: 'Aplica em toda a série, incluindo os anteriores'
-                }
-              ] as const
-            ).map((opt) => (
-              <label
-                key={opt.value}
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 9,
-                  padding: '8px 10px',
-                  borderRadius: 8,
-                  border: `1px solid ${selectedScope === opt.value ? 'var(--primary)' : 'var(--border)'}`,
-                  background: selectedScope === opt.value ? 'var(--accent)' : 'var(--card)',
-                  cursor: 'pointer'
-                }}
-              >
-                <input
-                  type="radio"
-                  name="recurrence-scope"
-                  value={opt.value}
-                  checked={selectedScope === opt.value}
-                  onChange={() => setSelectedScope(opt.value)}
-                  style={{ marginTop: 2, accentColor: 'var(--primary)' }}
-                />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 500 }}>{opt.title}</div>
-                  <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>{opt.desc}</div>
-                </div>
-              </label>
-            ))}
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button type="button" className="btn btn-sm" onClick={() => setPendingScopeAction(null)}>
-              Voltar
+      <div className="modal-footer">
+        <div>
+          {!isNew && (
+            <button type="button" className="btn btn-danger btn-sm" onClick={handleDelete}>
+              <Trash2 size={14} aria-hidden="true" />
+              <span>Excluir</span>
             </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${pendingScopeAction === 'delete' ? 'btn-danger' : 'btn-primary'}`}
-              onClick={handleConfirmScope}
-            >
-              {pendingScopeAction === 'delete' ? 'Confirmar exclusão' : 'Confirmar'}
-            </button>
-          </div>
+          )}
         </div>
-      ) : (
-        <div className="modal-footer">
-          <div>
-            {!isNew && (
-              <button type="button" className="btn btn-danger btn-sm" onClick={handleDelete}>
-                <Trash2 size={14} aria-hidden="true" />
-                <span>Excluir</span>
-              </button>
-            )}
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-sm" onClick={closeEventModal}>
-              Cancelar
-            </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>
-              {isNew ? 'Criar evento' : 'Salvar alterações'}
-            </button>
-          </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="btn btn-sm" onClick={closeEventModal}>
+            Cancelar
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>
+            {isNew ? 'Criar evento' : 'Salvar alterações'}
+          </button>
         </div>
-      )}
+      </div>
     </ModalDialog>
+
+      <ModalDialog
+        open={pendingScopeAction !== null}
+        onClose={() => setPendingScopeAction(null)}
+        ariaLabelledBy="recurrence-scope-modal-title"
+        boxClassName="modal-box sm"
+        boxStyle={{ maxWidth: 410 }}
+      >
+        {pendingScopeAction && (
+          <>
+            <div className="modal-header">
+              <span id="recurrence-scope-modal-title" style={{ fontWeight: 600, fontSize: 14 }}>
+                {pendingScopeAction === 'save' ? 'Editar evento recorrente' : 'Excluir evento recorrente'}
+              </span>
+              <button
+                type="button"
+                className="btn btn-icon btn-sm"
+                style={{ border: 0 }}
+                aria-label="Fechar popup"
+                onClick={() => setPendingScopeAction(null)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} role="radiogroup" aria-label="Escopo da alteração">
+              {(
+                [
+                  {
+                    value: 'single',
+                    title: 'Apenas este evento',
+                    desc: `Aplica somente na data ${formattedOccDate}`
+                  },
+                  {
+                    value: 'following',
+                    title: 'Este e os próximos eventos',
+                    desc: `Aplica a partir de ${formattedOccDate} em diante`
+                  },
+                  {
+                    value: 'all',
+                    title: 'Todos os eventos',
+                    desc: 'Aplica em toda a série, incluindo os anteriores'
+                  }
+                ] as const
+              ).map((opt) => (
+                <label
+                  key={opt.value}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 9,
+                    padding: '9px 11px',
+                    borderRadius: 8,
+                    border: `1px solid ${selectedScope === opt.value ? 'var(--primary)' : 'var(--border)'}`,
+                    background: selectedScope === opt.value ? 'var(--accent)' : 'var(--card)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="recurrence-scope"
+                    value={opt.value}
+                    checked={selectedScope === opt.value}
+                    onChange={() => setSelectedScope(opt.value)}
+                    style={{ marginTop: 2, accentColor: 'var(--primary)' }}
+                  />
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 500 }}>{opt.title}</div>
+                    <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>{opt.desc}</div>
+                  </div>
+                </label>
+              ))}
+            </div>
+
+            <div className="modal-footer" style={{ justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="btn btn-sm" onClick={() => setPendingScopeAction(null)}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${pendingScopeAction === 'delete' ? 'btn-danger' : 'btn-primary'}`}
+                onClick={handleConfirmScope}
+              >
+                {pendingScopeAction === 'delete' ? 'Confirmar exclusão' : 'Confirmar'}
+              </button>
+            </div>
+          </>
+        )}
+      </ModalDialog>
+    </>
   );
 }

@@ -4,7 +4,7 @@ import { Bell, Check, CheckSquare, ChevronLeft, ChevronRight, Plus, Repeat, X } 
 import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from '../../components/modals/ModalDialog';
-import { getChecklistStats, isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
+import { getChecklistStats, getReminderStatus, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
 import { expandEventsForDate, formatExpandedEventTime, type ExpandedCalendarEvent } from '../../utils/recurrence';
 import { stripMarkdown } from '../../utils/markdown';
@@ -17,6 +17,7 @@ type CalEntry =
 
 export function CalendarView() {
   const {
+    isDemoMode,
     events,
     items,
     weekStartsOn,
@@ -52,7 +53,7 @@ export function CalendarView() {
   const handleDayClick = (dateStr: string) => {
     if (getEntriesForDate(dateStr).length > 0) {
       setDayDetailDate(dateStr);
-    } else {
+    } else if (!isDemoMode) {
       setQuickDate(dateStr);
     }
   };
@@ -185,6 +186,9 @@ export function CalendarView() {
       } else if (key === 'd') {
         e.preventDefault();
         setView('day');
+      } else if (key === 't') {
+        e.preventDefault();
+        navigatePeriod('today');
       } else if (e.key === ',') {
         e.preventDefault();
         navigatePeriod('prev');
@@ -330,7 +334,20 @@ export function CalendarView() {
                       }
 
                       const task = entry.raw;
-                      const overdue = isOverdue(task);
+                      const reminderStatus = getReminderStatus(task);
+                      const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
+                      const statusBorder =
+                        reminderStatus === 'overdue'
+                          ? 'var(--error)'
+                          : reminderStatus === 'past-time'
+                            ? 'var(--warning-solid)'
+                            : 'var(--border)';
+                      const statusText =
+                        reminderStatus === 'overdue'
+                          ? 'var(--error-text)'
+                          : reminderStatus === 'past-time'
+                            ? 'var(--warning-text)'
+                            : 'var(--fg)';
                       return (
                         <div
                           key={`it_${task.id}`}
@@ -342,13 +359,13 @@ export function CalendarView() {
                             display: 'flex',
                             alignItems: 'center',
                             gap: 4,
-                            border: `1px solid ${overdue ? 'var(--error)' : 'var(--border)'}`,
+                            border: `1px solid ${statusBorder}`,
                             background: 'var(--bg)'
                           }}
                         >
                           <button
                             type="button"
-                            className={`check-circle ${overdue ? 'overdue' : ''} ${task.completed ? 'done' : ''}`}
+                            className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
                             style={{ width: 14, height: 14 }}
                             aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
                             aria-pressed={task.completed}
@@ -374,7 +391,7 @@ export function CalendarView() {
                               whiteSpace: 'nowrap',
                               textDecoration: task.completed ? 'line-through' : 'none',
                               opacity: task.completed ? 0.6 : 1,
-                              color: overdue ? 'var(--error-text)' : 'var(--fg)'
+                              color: statusText
                             }}
                           >
                             <span className="mono" style={{ opacity: 0.75 }}>{entry.time}</span>
@@ -547,7 +564,20 @@ export function CalendarView() {
                       }
 
                       const task = entry.raw;
-                      const overdue = isOverdue(task);
+                      const reminderStatus = getReminderStatus(task);
+                      const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
+                      const statusBorder =
+                        reminderStatus === 'overdue'
+                          ? 'var(--error)'
+                          : reminderStatus === 'past-time'
+                            ? 'var(--warning-solid)'
+                            : 'var(--border)';
+                      const statusAccentText =
+                        reminderStatus === 'overdue'
+                          ? 'var(--error-text)'
+                          : reminderStatus === 'past-time'
+                            ? 'var(--warning-text)'
+                            : null;
                       return (
                         <div
                           key={`it_${task.id}`}
@@ -555,7 +585,7 @@ export function CalendarView() {
                           style={{
                             borderRadius: 10,
                             padding: 8,
-                            border: `1px solid ${overdue ? 'var(--error)' : 'var(--border)'}`,
+                            border: `1px solid ${statusBorder}`,
                             background: 'var(--bg)',
                             display: 'flex',
                             flexDirection: 'column',
@@ -563,14 +593,14 @@ export function CalendarView() {
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-                            <span className="mono" style={{ fontSize: 11, color: overdue ? 'var(--error-text)' : 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                            <span className="mono" style={{ fontSize: 11, color: statusAccentText || 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                               <Bell size={11} aria-hidden="true" /> {entry.time}
                             </span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
                             <button
                               type="button"
-                              className={`check-circle ${overdue ? 'overdue' : ''} ${task.completed ? 'done' : ''}`}
+                              className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
                               style={{ width: 15, height: 15, marginTop: 1 }}
                               aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
                               aria-pressed={task.completed}
@@ -595,7 +625,7 @@ export function CalendarView() {
                                 wordBreak: 'break-word',
                                 textDecoration: task.completed ? 'line-through' : 'none',
                                 opacity: task.completed ? 0.6 : 1,
-                                color: overdue ? 'var(--error-text)' : 'var(--fg)'
+                                color: statusAccentText || 'var(--fg)'
                               }}
                             >
                               {task.title}
@@ -693,16 +723,23 @@ export function CalendarView() {
       }
 
       const task = entry.raw;
-      const overdue = isOverdue(task);
+      const reminderStatus = getReminderStatus(task);
+      const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
+      const statusAccentText =
+        reminderStatus === 'overdue'
+          ? 'var(--error-text)'
+          : reminderStatus === 'past-time'
+            ? 'var(--warning-text)'
+            : null;
       const stats = getChecklistStats(task);
       return (
-        <div key={`it_${task.id}`} className={`item-card ${overdue ? 'overdue' : ''}`} style={{ padding: '12px 14px' }}>
-          <div className="mono" style={{ width: 64, flexShrink: 0, fontSize: 12, color: overdue ? 'var(--error-text)' : 'var(--fg)', display: 'flex', alignItems: 'center', gap: 4 }}>
+        <div key={`it_${task.id}`} className={`item-card ${statusClass}`} style={{ padding: '12px 14px' }}>
+          <div className="mono" style={{ width: 64, flexShrink: 0, fontSize: 12, color: statusAccentText || 'var(--fg)', display: 'flex', alignItems: 'center', gap: 4 }}>
             <Bell size={12} aria-hidden="true" /> {entry.time}
           </div>
           <button
             type="button"
-            className={`check-circle ${overdue ? 'overdue' : ''} ${task.completed ? 'done' : ''}`}
+            className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
             aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
             aria-pressed={task.completed}
             onClick={() => toggleItemCompleted(task.id)}
@@ -720,7 +757,7 @@ export function CalendarView() {
             style={{ flex: 1, minWidth: 0 }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 14, fontWeight: 500, textDecoration: task.completed ? 'line-through' : 'none', opacity: task.completed ? 0.6 : 1, color: overdue ? 'var(--error-text)' : 'var(--fg)' }}>
+              <span style={{ fontSize: 14, fontWeight: 500, textDecoration: task.completed ? 'line-through' : 'none', opacity: task.completed ? 0.6 : 1, color: statusAccentText || 'var(--fg)' }}>
                 {task.title}
               </span>
               {task.isProject && stats.total > 0 && (
@@ -762,7 +799,7 @@ export function CalendarView() {
               </div>
             </div>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setQuickDate(dayStr)}>
-              <Plus size={14} /> Adicionar
+              <Plus size={14} aria-hidden="true" /> Adicionar item
             </button>
           </div>
 
@@ -799,7 +836,7 @@ export function CalendarView() {
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="view-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button type="button" className="btn btn-sm" onClick={() => navigatePeriod('today')}>Hoje</button>
+          <button type="button" className="btn btn-sm" title="Ir para hoje (T)" onClick={() => navigatePeriod('today')}>Hoje</button>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
             <button
               type="button"
@@ -824,12 +861,13 @@ export function CalendarView() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <div className="segmented">
+          <div className="segmented" role="group" aria-label="Modo de visualização do calendário">
             {(['month', 'week', 'day'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 className={`segmented-btn ${view === m ? 'active' : ''}`}
+                aria-pressed={view === m}
                 title={m === 'month' ? 'Visão mensal (M)' : m === 'week' ? 'Visão semanal (W)' : 'Visão diária (D)'}
                 onClick={() => setView(m)}
               >
@@ -838,24 +876,27 @@ export function CalendarView() {
             ))}
           </div>
 
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            aria-label="Criar novo evento"
-            onClick={() => openNewEventModal(toDateStr(cursor))}
-          >
-            <Plus size={14} aria-hidden="true" /> <span className="hide-mobile">Evento</span>
-          </button>
+          {!isDemoMode && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              aria-label="Criar novo evento"
+              onClick={() => openNewEventModal(toDateStr(cursor))}
+            >
+              <Plus size={14} aria-hidden="true" /> <span className="hide-mobile">Evento</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* Mobile-only calendar layers strip (desktop uses LeftNavRail) */}
       <div className="mobile-only-strip" style={{ padding: '8px 14px', borderBottom: '1px solid var(--border)', gap: 6, flexShrink: 0 }}>
-        <div className="smart-strip">
+        <div className="smart-strip" role="group" aria-label="Camadas do calendário">
           <button
             type="button"
             className={`smart-tab ${showCalendarEvents ? 'active' : ''}`}
-            style={{ cursor: 'pointer' }}
+            aria-pressed={showCalendarEvents}
+            style={{ cursor: 'pointer', border: 0 }}
             onClick={() => setShowCalendarEvents(!showCalendarEvents)}
           >
             <span className="dot" aria-hidden="true" style={{ background: calendarLayers.events.color }} />
@@ -864,7 +905,8 @@ export function CalendarView() {
           <button
             type="button"
             className={`smart-tab ${showCalendarReminders ? 'active' : ''}`}
-            style={{ cursor: 'pointer' }}
+            aria-pressed={showCalendarReminders}
+            style={{ cursor: 'pointer', border: 0 }}
             onClick={() => setShowCalendarReminders(!showCalendarReminders)}
           >
             <span className="dot" aria-hidden="true" style={{ background: calendarLayers.reminders.color }} />
@@ -873,7 +915,8 @@ export function CalendarView() {
           <button
             type="button"
             className={`smart-tab ${showBrazilHolidays ? 'active' : ''}`}
-            style={{ cursor: 'pointer' }}
+            aria-pressed={showBrazilHolidays}
+            style={{ cursor: 'pointer', border: 0 }}
             onClick={() => setShowBrazilHolidays(!showBrazilHolidays)}
           >
             <span className="dot" aria-hidden="true" style={{ background: holidayColor }} />
@@ -904,15 +947,14 @@ export function CalendarView() {
             <>
               <div className="modal-header">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                  <span id="cal-day-detail-title" style={{ fontWeight: 600, fontSize: 14 }}>
+                  <h2 id="cal-day-detail-title" className="modal-title">
                     {heading}
-                  </span>
+                  </h2>
                   <span className="badge">{dayEntries.length}</span>
                 </div>
                 <button
                   type="button"
-                  className="btn btn-icon btn-sm"
-                  style={{ border: 0 }}
+                  className="btn btn-ghost btn-icon btn-sm"
                   aria-label="Fechar modal"
                   onClick={() => setDayDetailDate(null)}
                 >
@@ -1014,17 +1056,24 @@ export function CalendarView() {
                     }
 
                     const task = entry.raw;
-                    const overdue = isOverdue(task);
+                    const reminderStatus = getReminderStatus(task);
+                    const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
+                    const statusAccentText =
+                      reminderStatus === 'overdue'
+                        ? 'var(--error-text)'
+                        : reminderStatus === 'past-time'
+                          ? 'var(--warning-text)'
+                          : null;
                     const stats = getChecklistStats(task);
                     return (
-                      <div key={`it_${task.id}`} className={`item-card ${overdue ? 'overdue' : ''}`} style={{ padding: '10px 12px' }}>
+                      <div key={`it_${task.id}`} className={`item-card ${statusClass}`} style={{ padding: '10px 12px' }}>
                         <div
                           className="mono"
                           style={{
                             width: 58,
                             flexShrink: 0,
                             fontSize: 11,
-                            color: overdue ? 'var(--error-text)' : 'var(--muted)',
+                            color: statusAccentText || 'var(--muted)',
                             display: 'flex',
                             alignItems: 'center',
                             gap: 3
@@ -1034,7 +1083,7 @@ export function CalendarView() {
                         </div>
                         <button
                           type="button"
-                          className={`check-circle ${overdue ? 'overdue' : ''} ${task.completed ? 'done' : ''}`}
+                          className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
                           aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
                           aria-pressed={task.completed}
                           onClick={() => toggleItemCompleted(task.id)}
@@ -1059,7 +1108,7 @@ export function CalendarView() {
                                 fontWeight: 500,
                                 textDecoration: task.completed ? 'line-through' : 'none',
                                 opacity: task.completed ? 0.6 : 1,
-                                color: overdue ? 'var(--error-text)' : 'var(--fg)'
+                                color: statusAccentText || 'var(--fg)'
                               }}
                             >
                               {task.title}
@@ -1109,13 +1158,12 @@ export function CalendarView() {
         {quickDate && (
           <>
             <div className="modal-header">
-              <span id="cal-quick-create-title" style={{ fontWeight: 600, fontSize: 14 }}>
+              <h2 id="cal-quick-create-title" className="modal-title">
                 Criar em {quickDate.split('-').reverse().join('/')}
-              </span>
+              </h2>
               <button
                 type="button"
-                className="btn btn-icon btn-sm"
-                style={{ border: 0 }}
+                className="btn btn-ghost btn-icon btn-sm"
                 aria-label="Fechar modal"
                 onClick={() => setQuickDate(null)}
               >
@@ -1133,8 +1181,8 @@ export function CalendarView() {
                   openNewEventModal(d);
                 }}
               >
-                <strong style={{ fontSize: 13 }}>Novo Evento</strong>
-                <span style={{ fontSize: 12, color: 'var(--muted)' }}>Compromisso com horário na agenda</span>
+                <strong style={{ fontSize: '0.8125rem' }}>Novo evento</strong>
+                <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Compromisso com horário na agenda</span>
               </button>
               <button
                 type="button"
@@ -1146,8 +1194,8 @@ export function CalendarView() {
                   openNewItemModal({ isProject: false, reminderEnabled: true, reminderAt: `${d}T09:00` });
                 }}
               >
-                <strong style={{ fontSize: 13 }}>Nova Tarefa com Lembrete</strong>
-                <span style={{ fontSize: 12, color: 'var(--muted)' }}>Aparece nas listas e no calendário</span>
+                <strong style={{ fontSize: '0.8125rem' }}>Nova tarefa com lembrete</strong>
+                <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Aparece nas listas e no calendário</span>
               </button>
               <button
                 type="button"
@@ -1159,8 +1207,8 @@ export function CalendarView() {
                   openNewItemModal({ isProject: true, reminderEnabled: true, reminderAt: `${d}T09:00` });
                 }}
               >
-                <strong style={{ fontSize: 13 }}>Novo Projeto com Lembrete</strong>
-                <span style={{ fontSize: 12, color: 'var(--muted)' }}>Checklists, comentários e Kanban</span>
+                <strong style={{ fontSize: '0.8125rem' }}>Novo projeto com lembrete</strong>
+                <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Checklists, comentários e Kanban</span>
               </button>
             </div>
           </>

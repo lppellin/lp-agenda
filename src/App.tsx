@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { shouldIgnoreSingleKeyShortcut } from './utils/shortcuts';
@@ -189,9 +189,42 @@ function GlobalShortcuts() {
   return null;
 }
 
+function RouteTitleSync() {
+  const { pathname } = useLocation();
+  const { lists } = useWorkspace();
+
+  useEffect(() => {
+    let title = 'Home — LP Agenda';
+    if (pathname.startsWith('/calendario')) {
+      title = 'Calendário — LP Agenda';
+    } else if (pathname.startsWith('/kanban')) {
+      title = 'Quadro Kanban — LP Agenda';
+    } else if (pathname.startsWith('/tarefas')) {
+      const segment = pathname.split('/')[2];
+      const smartLabels: Record<string, string> = {
+        today: 'Hoje',
+        scheduled: 'Agendados',
+        favorites: 'Favoritos',
+        projects: 'Projetos',
+        completed: 'Concluídos'
+      };
+      const customName = segment ? lists.find((l) => l.id === decodeURIComponent(segment))?.name : undefined;
+      const label = customName || (segment ? smartLabels[segment] : undefined) || 'Tarefas';
+      title = `${label} — LP Agenda`;
+    }
+    document.title = title;
+  }, [pathname, lists]);
+
+  return null;
+}
+
 function AppShell() {
   return (
     <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Ir para o conteúdo principal
+      </a>
+      <RouteTitleSync />
       <DeepLinkSync />
       <GlobalShortcuts />
       <TopSearchBar />
@@ -199,7 +232,7 @@ function AppShell() {
       <div className="workspace-body">
         <LeftNavRail />
 
-        <main className="main-panel">
+        <main id="main-content" tabIndex={-1} className="main-panel">
           <Routes>
             <Route path="/" element={<HomeView />} />
             <Route path="/calendario" element={<CalendarView />} />

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ArrowDown,
+  ArrowUp,
   Bell,
   Calendar,
   Check,
@@ -17,7 +19,8 @@ import {
   Pencil,
   Plus,
   Star,
-  Sun
+  Sun,
+  X
 } from 'lucide-react';
 import type { TaskList } from '../../../shared/types';
 import { useWorkspace, type CalendarLayerConfig } from '../../context/WorkspaceContext';
@@ -42,6 +45,7 @@ export function LeftNavRail() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const {
+    isDemoMode,
     lists,
     items,
     leftSidebarOpen,
@@ -100,6 +104,15 @@ export function LeftNavRail() {
   };
 
   const todayStr = toDateStr(new Date());
+
+  const moveList = (listId: string, delta: -1 | 1) => {
+    const ids = lists.map((l) => l.id);
+    const idx = ids.indexOf(listId);
+    const nextIdx = idx + delta;
+    if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
+    [ids[idx], ids[nextIdx]] = [ids[nextIdx], ids[idx]];
+    void reorderLists(ids);
+  };
 
   const taskFilters = [
     {
@@ -176,7 +189,7 @@ export function LeftNavRail() {
                   }}
                   title={item.shortcut ? `${item.label} (${item.shortcut})` : item.label}
                 >
-                  <Icon size={17} strokeWidth={1.9} aria-hidden="true" />
+                  <Icon size={16} strokeWidth={active ? 2 : 1.75} aria-hidden="true" />
                 </Link>
               );
             })}
@@ -212,7 +225,7 @@ export function LeftNavRail() {
                   title={item.shortcut ? `${item.label} (${item.shortcut})` : `${item.label} (Ctrl+Click abre em nova aba)`}
                 >
                   <span className="nav-item-left">
-                    <Icon size={15} strokeWidth={1.9} aria-hidden="true" />
+                    <Icon size={16} strokeWidth={active ? 2 : 1.75} aria-hidden="true" />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
                   </span>
                 </Link>
@@ -247,7 +260,7 @@ export function LeftNavRail() {
                   <span className="nav-item-left">
                     <Icon
                       size={14}
-                      strokeWidth={1.9}
+                      strokeWidth={active ? 2 : 1.75}
                       aria-hidden="true"
                       style={{ color: filter.iconColor, flexShrink: 0 }}
                     />
@@ -271,22 +284,24 @@ export function LeftNavRail() {
                 {customListsOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
                 <span className="sidebar-label">Listas</span>
               </button>
-              <button
-                type="button"
-                className="sidebar-icon-btn"
-                aria-label="Nova lista"
-                title="Nova lista"
-                onClick={() => setNewListModalOpen(true)}
-              >
-                <Plus size={14} aria-hidden="true" />
-              </button>
+              {!isDemoMode && (
+                <button
+                  type="button"
+                  className="sidebar-icon-btn"
+                  aria-label="Nova lista"
+                  title="Nova lista"
+                  onClick={() => setNewListModalOpen(true)}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                </button>
+              )}
             </div>
             {customListsOpen && (lists.length === 0 ? (
               <div style={{ padding: '4px 10px', fontSize: 12, color: 'var(--muted)' }}>
                 Nenhuma lista criada
               </div>
             ) : (
-              lists.map((list) => {
+              lists.map((list, listIdx) => {
                 const target = `/tarefas/${encodeURIComponent(list.id)}`;
                 const active = pathname === target;
                 const cnt = items.filter((i) => i.listId === list.id && !i.completed).length;
@@ -301,8 +316,9 @@ export function LeftNavRail() {
                   <div
                     key={list.id}
                     className={`sidebar-list-row ${isDragging ? 'dragging' : ''} ${dropClass}`}
-                    draggable
+                    draggable={!isDemoMode}
                     onDragStart={(e) => {
+                      if (isDemoMode) return;
                       setDraggingListId(list.id);
                       e.dataTransfer.effectAllowed = 'move';
                       e.dataTransfer.setData('text/plain', list.id);
@@ -339,9 +355,11 @@ export function LeftNavRail() {
                       setDropTarget(null);
                     }}
                   >
-                    <span className="sidebar-list-grip" aria-hidden="true">
-                      <GripVertical size={12} />
-                    </span>
+                    {!isDemoMode && (
+                      <span className="sidebar-list-grip" aria-hidden="true">
+                        <GripVertical size={12} />
+                      </span>
+                    )}
                     <Link
                       to={target}
                       className={`nav-item ${active ? 'active' : ''}`}
@@ -354,35 +372,69 @@ export function LeftNavRail() {
                       </span>
                       <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>{cnt}</span>
                     </Link>
-                    <div className="sidebar-list-actions">
-                      <button
-                        type="button"
-                        className="sidebar-list-action"
-                        aria-label={`Editar lista ${list.name}`}
-                        title={`Renomear / editar ${list.name}`}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setEditingList(list);
-                        }}
-                      >
-                        <Pencil size={11} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="sidebar-list-delete"
-                        aria-label={`Excluir lista ${list.name}`}
-                        title={`Excluir lista ${list.name}`}
-                        onClick={async (e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          await deleteList(list.id);
-                          if (active) navigate('/tarefas');
-                        }}
-                      >
-                        ×
-                      </button>
-                    </div>
+                    {!isDemoMode && (
+                      <div className="sidebar-list-actions">
+                        {lists.length > 1 && (
+                          <>
+                            <button
+                              type="button"
+                              className="sidebar-list-action"
+                              disabled={listIdx === 0}
+                              aria-label={`Mover lista ${list.name} para cima`}
+                              title="Mover para cima"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                moveList(list.id, -1);
+                              }}
+                            >
+                              <ArrowUp size={12} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              className="sidebar-list-action"
+                              disabled={listIdx === lists.length - 1}
+                              aria-label={`Mover lista ${list.name} para baixo`}
+                              title="Mover para baixo"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                moveList(list.id, 1);
+                              }}
+                            >
+                              <ArrowDown size={12} aria-hidden="true" />
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          className="sidebar-list-action"
+                          aria-label={`Editar lista ${list.name}`}
+                          title={`Renomear / editar ${list.name}`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setEditingList(list);
+                          }}
+                        >
+                          <Pencil size={12} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="sidebar-list-delete"
+                          aria-label={`Excluir lista ${list.name}`}
+                          title={`Excluir lista ${list.name}`}
+                          onClick={async (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            await deleteList(list.id);
+                            if (active) navigate('/tarefas');
+                          }}
+                        >
+                          <X size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -451,21 +503,23 @@ export function LeftNavRail() {
                     </span>
                   </span>
                 </button>
-                <div className="sidebar-list-actions">
-                  <button
-                    type="button"
-                    className="sidebar-list-action"
-                    aria-label={`Editar calendário ${layer.name}`}
-                    title={`Renomear / editar cor de ${layer.name}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setEditingCalLayer(layer);
-                    }}
-                  >
-                    <Pencil size={11} aria-hidden="true" />
-                  </button>
-                </div>
+                {!isDemoMode && (
+                  <div className="sidebar-list-actions">
+                    <button
+                      type="button"
+                      className="sidebar-list-action"
+                      aria-label={`Editar calendário ${layer.name}`}
+                      title={`Renomear / editar cor de ${layer.name}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setEditingCalLayer(layer);
+                      }}
+                    >
+                      <Pencil size={11} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -538,7 +592,7 @@ export function MobileBottomNav() {
               color: active ? 'var(--fg)' : 'var(--muted)'
             }}
           >
-            <Icon size={19} strokeWidth={active ? 2.2 : 1.7} aria-hidden="true" />
+            <Icon size={18} strokeWidth={active ? 2 : 1.75} aria-hidden="true" />
             <span>{item.mobileLabel}</span>
           </Link>
         );

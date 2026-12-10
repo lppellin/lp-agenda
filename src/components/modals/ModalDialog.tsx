@@ -5,6 +5,7 @@ interface ModalDialogProps {
   onClose: () => void;
   ariaLabelledBy?: string;
   ariaLabel?: string;
+  dialogClassName?: string;
   boxClassName?: string;
   boxStyle?: React.CSSProperties;
   children: React.ReactNode;
@@ -15,6 +16,7 @@ export function ModalDialog({
   onClose,
   ariaLabelledBy,
   ariaLabel,
+  dialogClassName = 'modal-dialog',
   boxClassName = 'modal-box',
   boxStyle,
   children
@@ -56,7 +58,7 @@ export function ModalDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="modal-dialog"
+      className={dialogClassName}
       aria-labelledby={ariaLabelledBy}
       aria-label={ariaLabel}
       onCancel={(e) => {

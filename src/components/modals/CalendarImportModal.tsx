@@ -97,14 +97,13 @@ export function CalendarImportModal() {
       boxStyle={{ maxWidth: 540 }}
     >
       <div className="modal-header">
-        <span id="import-modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 14 }}>
+        <h2 id="import-modal-title" className="modal-title">
           <Upload size={16} color="var(--primary-text)" aria-hidden="true" />
-          Importar Calendário (Google Agenda)
-        </span>
+          <span>Importar calendário (Google Agenda)</span>
+        </h2>
         <button
           type="button"
-          className="btn btn-icon btn-sm"
-          style={{ border: 0 }}
+          className="btn btn-ghost btn-icon btn-sm"
           aria-label="Fechar modal"
           onClick={() => setImportModalOpen(false)}
         >
@@ -122,17 +121,10 @@ export function CalendarImportModal() {
         />
 
         {!fileName ? (
-          <div
-            role="button"
-            tabIndex={0}
+          <button
+            type="button"
             className={`import-dropzone ${dragActive ? 'active' : ''}`}
             onClick={() => fileInputRef.current?.click()}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                fileInputRef.current?.click();
-              }
-            }}
             onDragOver={(e) => {
               e.preventDefault();
               setDragActive(true);
@@ -145,11 +137,11 @@ export function CalendarImportModal() {
             }}
           >
             <Upload size={22} color="var(--primary-text)" aria-hidden="true" />
-            <div style={{ fontWeight: 600 }}>Clique ou arraste um arquivo .ics ou .csv</div>
-            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+            <div style={{ fontWeight: 600, fontSize: '0.8125rem' }}>Clique ou arraste um arquivo .ics ou .csv</div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
               Compatível com exportação do Google Agenda (.ics) e planilhas CSV do Google
             </div>
-          </div>
+          </button>
         ) : (
           <div
             style={{
@@ -231,31 +223,21 @@ export function CalendarImportModal() {
                 <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginBottom: 6 }}>
                   Cor dos eventos importados
                 </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <div className="event-swatches-row" role="group" aria-label="Cor dos eventos importados">
                   {COLOR_PALETTE.map((c) => {
                     const selected = color === c.hex;
                     return (
                       <button
                         key={c.id}
                         type="button"
+                        className="event-swatch"
                         aria-label={`Cor ${c.name}`}
                         aria-pressed={selected}
                         onClick={() => setColor(c.hex)}
-                        style={{
-                          width: 26,
-                          height: 26,
-                          borderRadius: 999,
-                          border: selected ? '2px solid var(--fg)' : '2px solid transparent',
-                          background: c.hex,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          cursor: 'pointer',
-                          padding: 0
-                        }}
+                        style={{ background: c.hex }}
                         title={c.name}
                       >
-                        {selected && <Check size={13} color="#fff" strokeWidth={3} aria-hidden="true" />}
+                        {selected && <Check size={14} strokeWidth={2.75} aria-hidden="true" />}
                       </button>
                     );
                   })}
@@ -267,16 +249,15 @@ export function CalendarImportModal() {
                   display: 'flex',
                   alignItems: 'center',
                   gap: 8,
-                  fontSize: 12,
-                  cursor: 'pointer',
-                  userSelect: 'none'
+                  fontSize: '0.75rem',
+                  cursor: 'pointer'
                 }}
               >
                 <input
                   type="checkbox"
+                  className="checkbox"
                   checked={skipDuplicates}
                   onChange={(e) => setSkipDuplicates(e.target.checked)}
-                  style={{ accentColor: 'var(--primary)' }}
                 />
                 <span>
                   Ignorar eventos duplicados

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Bell, CalendarPlus, Check, CheckSquare, Plus, Repeat, Star } from 'lucide-react';
 import type { CalendarEvent, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { getChecklistStats, isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
+import { getChecklistStats, getReminderStatus, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
 import { expandEventsForDate, type ExpandedCalendarEvent } from '../../utils/recurrence';
 import { stripMarkdown } from '../../utils/markdown';
@@ -61,6 +61,7 @@ function formatUpcomingDayLabel(date: Date, offset: number): string {
 
 export function HomeView() {
   const {
+    isDemoMode,
     events,
     items,
     showBrazilHolidays,
@@ -130,16 +131,16 @@ export function HomeView() {
       const h = entry.raw;
       return (
         <div key={h.id} className="item-row">
-          <div className="mono" style={{ width: 58, flexShrink: 0, fontSize: 12, paddingTop: 2 }}>
+          <div className="mono" style={{ width: 58, flexShrink: 0, fontSize: '0.75rem', paddingTop: 2 }}>
             <div style={{ fontWeight: 500 }}>Feriado</div>
             <div style={{ color: 'var(--muted)' }}>Brasil</div>
           </div>
           <div aria-hidden="true" style={{ width: 2, alignSelf: 'stretch', borderRadius: 999, background: calendarLayers.holidays.color, flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 14, fontWeight: 500 }}>{h.name}</span>
+              <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>{h.name}</span>
             </div>
-            <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--muted)' }}>
+            <p style={{ margin: '3px 0 0', fontSize: '0.75rem', color: 'var(--muted)' }}>
               {h.description}
             </p>
           </div>
@@ -201,7 +202,8 @@ export function HomeView() {
     }
 
     const task = entry.raw;
-    const overdue = isOverdue(task);
+    const reminderStatus = getReminderStatus(task);
+    const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
     const stats = getChecklistStats(task);
     const snippet = stripMarkdown(task.description);
 
@@ -217,8 +219,13 @@ export function HomeView() {
             display: 'flex',
             alignItems: 'center',
             gap: 4,
-            color: overdue ? 'var(--error-text)' : 'var(--muted)',
-            fontWeight: overdue ? 600 : 400
+            color:
+              reminderStatus === 'overdue'
+                ? 'var(--error-text)'
+                : reminderStatus === 'past-time'
+                  ? 'var(--warning-text)'
+                  : 'var(--muted)',
+            fontWeight: reminderStatus !== 'none' ? 600 : 400
           }}
         >
           <Bell size={11} aria-hidden="true" />
@@ -226,7 +233,7 @@ export function HomeView() {
         </div>
         <button
           type="button"
-          className={`check-circle ${overdue ? 'overdue' : ''} ${task.completed ? 'done' : ''}`}
+          className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
           style={{ marginTop: 2 }}
           aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
           aria-pressed={task.completed}
@@ -251,7 +258,12 @@ export function HomeView() {
                 fontWeight: 500,
                 textDecoration: task.completed ? 'line-through' : 'none',
                 opacity: task.completed ? 0.6 : 1,
-                color: overdue ? 'var(--error-text)' : 'var(--fg)'
+                color:
+                  reminderStatus === 'overdue'
+                    ? 'var(--error-text)'
+                    : reminderStatus === 'past-time'
+                      ? 'var(--warning-text)'
+                      : 'var(--fg)'
               }}
             >
               {task.title}
@@ -289,16 +301,18 @@ export function HomeView() {
           <h1 className="view-title-lg">{greeting}</h1>
           <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{fullDateLabel}</div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
-            <CalendarPlus size={14} aria-hidden="true" />
-            <span>Evento</span>
-          </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
-            <Plus size={14} aria-hidden="true" />
-            <span>Tarefa</span>
-          </button>
-        </div>
+        {!isDemoMode && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
+              <CalendarPlus size={14} aria-hidden="true" />
+              <span>Evento</span>
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
+              <Plus size={14} aria-hidden="true" />
+              <span>Tarefa</span>
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="view-scroll">
@@ -314,17 +328,17 @@ export function HomeView() {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h2 style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>Agenda de hoje</h2>
+                <h2 style={{ margin: 0, fontSize: '0.8125rem', fontWeight: 600 }}>Agenda de hoje</h2>
                 <span className="badge">{entries.length}</span>
               </div>
-              <Link to="/calendario" style={{ fontSize: 12, fontWeight: 500, color: 'var(--primary-text)' }}>
+              <Link to="/calendario" style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--primary-text)' }}>
                 Ver calendário →
               </Link>
             </div>
 
             {allDayEntries.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
+                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--muted)' }}>
                   Dia inteiro
                 </div>
                 <div className="item-list">
@@ -336,7 +350,7 @@ export function HomeView() {
             {timedEntries.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {allDayEntries.length > 0 && (
-                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
+                  <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--muted)' }}>
                     Horários
                   </div>
                 )}
@@ -362,16 +376,18 @@ export function HomeView() {
                 <div style={{ fontSize: 14, color: 'var(--muted)' }}>
                   Nenhum evento ou lembrete agendado para hoje.
                 </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
-                    <CalendarPlus size={14} aria-hidden="true" />
-                    <span>Evento</span>
-                  </button>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
-                    <Plus size={14} aria-hidden="true" />
-                    <span>Tarefa</span>
-                  </button>
-                </div>
+                {!isDemoMode && (
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
+                      <CalendarPlus size={14} aria-hidden="true" />
+                      <span>Evento</span>
+                    </button>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
+                      <Plus size={14} aria-hidden="true" />
+                      <span>Tarefa</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </section>
@@ -387,7 +403,7 @@ export function HomeView() {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h2 style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>Próximos dias</h2>
+                <h2 style={{ margin: 0, fontSize: '0.8125rem', fontWeight: 600 }}>Próximos dias</h2>
                 <span className="badge">{upcomingTotal}</span>
               </div>
               <div className="segmented" role="group" aria-label="Período dos próximos dias">
@@ -410,10 +426,10 @@ export function HomeView() {
                 {upcomingGroups.map((group) => (
                   <div key={group.dateStr} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <h3 style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>
+                      <h3 style={{ margin: 0, fontSize: '0.75rem', fontWeight: 600, color: 'var(--muted)' }}>
                         {group.label}
                       </h3>
-                      <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                      <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
                         {group.entries.length}
                       </span>
                     </div>

@@ -4,8 +4,12 @@ import { COLOR_PALETTE, type CalendarEvent, type RecurrenceEditScope, type Recur
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { MarkdownEditor } from '../MarkdownEditor';
+import { CustomSelect } from '../ui/CustomSelect';
+import { DatePicker } from '../ui/DatePicker';
+import { TimePicker } from '../ui/TimePicker';
 import { addHoursToTime, getTimeSuggestionChips, uid } from '../../utils/dates';
 import { addDaysToDateStr, diffDaysBetween, getEventSpanDays, isRecurringEvent, RECURRENCE_OPTIONS } from '../../utils/recurrence';
+import { renderMarkdownToHtml } from '../../utils/markdown';
 
 function parseTimeToMinutes(timeStr: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(timeStr.trim());
@@ -27,6 +31,7 @@ function formatDuration(startTime: string, endTime: string): string | null {
 
 export function EventModal() {
   const {
+    isDemoMode,
     events,
     editingEventId,
     editingEventOccurrenceDate,
@@ -51,7 +56,7 @@ export function EventModal() {
   const [descDefaultMode, setDescDefaultMode] = useState<'edit' | 'preview'>('edit');
 
   const titleRef = useRef<HTMLInputElement>(null);
-  const endTimeRef = useRef<HTMLInputElement>(null);
+  const endTimeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!isOpen) {
@@ -225,8 +230,9 @@ export function EventModal() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
           <Calendar size={15} color="var(--muted)" aria-hidden="true" />
           <h2 id="event-modal-title" className="item-modal-subtitle" style={{ color: 'var(--fg)', fontWeight: 600 }}>
-            {isNew ? 'Novo evento' : 'Editando evento'}
+            {isDemoMode ? 'Visualizando evento' : isNew ? 'Novo evento' : 'Editando evento'}
           </h2>
+          {isDemoMode && <span className="badge" style={{ fontSize: 11 }}>Somente leitura</span>}
         </div>
         <button
           type="button"
@@ -248,6 +254,7 @@ export function EventModal() {
               id="event-title-input"
               ref={titleRef}
               type="text"
+              readOnly={isDemoMode}
               className="item-hero-input"
               aria-label="Nome do evento"
               aria-invalid={Boolean(titleError)}
@@ -297,10 +304,12 @@ export function EventModal() {
               <button
                 type="button"
                 role="switch"
+                disabled={isDemoMode}
                 className="item-switch"
                 aria-checked={draft.allDay}
                 aria-label="Evento de dia inteiro"
                 onClick={() => {
+                  if (isDemoMode) return;
                   setDraft({ ...draft, allDay: !draft.allDay });
                   setTimeError(null);
                 }}
@@ -313,13 +322,11 @@ export function EventModal() {
           <div className="form-grid-2">
             <div>
               <label htmlFor="event-date-input" className="item-field-label">Data início</label>
-              <input
+              <DatePicker
                 id="event-date-input"
-                type="date"
-                className="input mono"
+                disabled={isDemoMode}
                 value={draft.date}
-                onChange={(e) => {
-                  const nextStart = e.target.value;
+                onChange={(nextStart) => {
                   const nextEnd = draft.endDate && draft.endDate < nextStart ? nextStart : draft.endDate;
                   setDraft({ ...draft, date: nextStart, endDate: nextEnd });
                   setTimeError(null);
@@ -328,14 +335,12 @@ export function EventModal() {
             </div>
             <div>
               <label htmlFor="event-end-date-input" className="item-field-label">Data fim</label>
-              <input
+              <DatePicker
                 id="event-end-date-input"
-                type="date"
-                className="input mono"
+                disabled={isDemoMode}
                 min={draft.date}
                 value={draft.endDate || draft.date}
-                onChange={(e) => {
-                  const nextEnd = e.target.value;
+                onChange={(nextEnd) => {
                   setDraft({ ...draft, endDate: nextEnd && nextEnd > draft.date ? nextEnd : '' });
                   setTimeError(null);
                 }}
@@ -347,25 +352,23 @@ export function EventModal() {
             <div className="form-grid-2">
               <div>
                 <label htmlFor="event-start-input" className="item-field-label">Início</label>
-                <input
+                <TimePicker
                   id="event-start-input"
-                  type="time"
-                  className="input mono"
+                  disabled={isDemoMode}
                   value={draft.startTime}
-                  onChange={(e) => handleStartTimeChange(e.target.value)}
+                  onChange={(nextStart) => handleStartTimeChange(nextStart)}
                 />
               </div>
               <div>
                 <label htmlFor="event-end-input" className="item-field-label">Fim</label>
-                <input
+                <TimePicker
                   id="event-end-input"
                   ref={endTimeRef}
-                  type="time"
-                  className="input mono"
-                  aria-invalid={Boolean(timeError)}
-                  aria-describedby={timeError ? 'event-time-error' : undefined}
+                  disabled={isDemoMode}
+                  ariaInvalid={Boolean(timeError)}
+                  ariaDescribedBy={timeError ? 'event-time-error' : undefined}
                   value={draft.endTime}
-                  onChange={(e) => handleEndTimeChange(e.target.value)}
+                  onChange={(nextEnd) => handleEndTimeChange(nextEnd)}
                 />
               </div>
             </div>
@@ -377,32 +380,34 @@ export function EventModal() {
             </p>
           )}
 
-          <div className="item-chips-wrap" role="group" aria-label="Sugestões rápidas de horário">
-            {timeChips.map((chip) => {
-              const active = !draft.allDay && draft.date === chip.date && draft.startTime === chip.time;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  className={`time-chip ${active ? 'active' : ''}`}
-                  aria-pressed={active}
-                  title={chip.title}
-                  onClick={() => {
-                    setDraft({
-                      ...draft,
-                      date: chip.date,
-                      startTime: chip.time,
-                      endTime: chip.endTime,
-                      allDay: false
-                    });
-                    setTimeError(null);
-                  }}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
-          </div>
+          {!isDemoMode && (
+            <div className="item-chips-wrap" role="group" aria-label="Sugestões rápidas de horário">
+              {timeChips.map((chip) => {
+                const active = !draft.allDay && draft.date === chip.date && draft.startTime === chip.time;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    className={`time-chip ${active ? 'active' : ''}`}
+                    aria-pressed={active}
+                    title={chip.title}
+                    onClick={() => {
+                      setDraft({
+                        ...draft,
+                        date: chip.date,
+                        startTime: chip.time,
+                        endTime: chip.endTime,
+                        allDay: false
+                      });
+                      setTimeError(null);
+                    }}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div
             style={{
@@ -421,25 +426,21 @@ export function EventModal() {
               >
                 <Repeat size={12} aria-hidden="true" /> Repetição
               </label>
-              <select
+              <CustomSelect
                 id="event-recurrence-select"
-                className="select"
+                disabled={isDemoMode}
+                ariaLabel="Repetição"
                 value={draft.recurrence || 'none'}
-                onChange={(e) => {
-                  const freq = e.target.value as RecurrenceFreq;
+                onChange={(val) => {
+                  const freq = val as RecurrenceFreq;
                   setDraft({
                     ...draft,
                     recurrence: freq,
                     recurrenceEnd: freq === 'none' ? '' : draft.recurrenceEnd || ''
                   });
                 }}
-              >
-                {RECURRENCE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                options={RECURRENCE_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
+              />
             </div>
 
             {draft.recurrence && draft.recurrence !== 'none' && (
@@ -448,24 +449,24 @@ export function EventModal() {
                   <label htmlFor="event-recurrence-end" className="item-field-label">
                     Termina em (opcional)
                   </label>
-                  {draft.recurrenceEnd && (
+                  {draft.recurrenceEnd && !isDemoMode && (
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
-                      style={{ minHeight: 18, padding: '0 4px', fontSize: 11, color: 'var(--muted)' }}
+                      style={{ minHeight: 26, padding: '0 6px', fontSize: '0.75rem', color: 'var(--muted)' }}
                       onClick={() => setDraft({ ...draft, recurrenceEnd: '' })}
                     >
                       Limpar
                     </button>
                   )}
                 </div>
-                <input
+                <DatePicker
                   id="event-recurrence-end"
-                  type="date"
-                  className="input mono"
+                  disabled={isDemoMode}
+                  clearable
                   min={draft.date}
                   value={draft.recurrenceEnd || ''}
-                  onChange={(e) => setDraft({ ...draft, recurrenceEnd: e.target.value })}
+                  onChange={(nextEnd) => setDraft({ ...draft, recurrenceEnd: nextEnd })}
                 />
               </div>
             )}
@@ -487,8 +488,9 @@ export function EventModal() {
                 <button
                   key={c.hex}
                   type="button"
+                  disabled={isDemoMode}
                   className="event-swatch"
-                  onClick={() => setDraft({ ...draft, color: c.hex })}
+                  onClick={() => !isDemoMode && setDraft({ ...draft, color: c.hex })}
                   aria-label={`Cor ${c.name}`}
                   aria-pressed={selected}
                   title={c.name}
@@ -502,23 +504,38 @@ export function EventModal() {
         </div>
 
         {/* Description */}
-        <MarkdownEditor
-          key={`event-desc-${draft.id}-${occurrenceDate}`}
-          id="event-desc-input"
-          label="Descrição"
-          value={draft.description}
-          onChange={(next) => setDraft({ ...draft, description: next })}
-          rows={4}
-          defaultMode={descDefaultMode}
-          placeholder="Detalhes, pauta ou link…"
-          emptyPreviewText="Sem descrição ainda."
-        />
+        {isDemoMode ? (
+          <div>
+            <div className="item-field-label" style={{ marginBottom: 6 }}>Descrição</div>
+            {draft.description.trim() ? (
+              <div
+                className="md-preview"
+                style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg)' }}
+                dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(draft.description, false) }}
+              />
+            ) : (
+              <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--muted)' }}>Sem descrição.</p>
+            )}
+          </div>
+        ) : (
+          <MarkdownEditor
+            key={`event-desc-${draft.id}-${occurrenceDate}`}
+            id="event-desc-input"
+            label="Descrição"
+            value={draft.description}
+            onChange={(next) => setDraft({ ...draft, description: next })}
+            rows={4}
+            defaultMode={descDefaultMode}
+            placeholder="Detalhes, pauta ou link…"
+            emptyPreviewText="Sem descrição ainda."
+          />
+        )}
       </div>
 
       {/* FOOTER */}
       <div className="modal-footer">
         <div>
-          {!isNew && (
+          {!isNew && !isDemoMode && (
             <button type="button" className="btn btn-danger btn-sm" onClick={handleDelete}>
               <Trash2 size={14} aria-hidden="true" />
               <span>Excluir</span>
@@ -527,11 +544,13 @@ export function EventModal() {
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" className="btn btn-sm" onClick={closeEventModal}>
-            Cancelar
+            {isDemoMode ? 'Fechar' : 'Cancelar'}
           </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>
-            {isNew ? 'Criar evento' : 'Salvar alterações'}
-          </button>
+          {!isDemoMode && (
+            <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>
+              {isNew ? 'Criar evento' : 'Salvar alterações'}
+            </button>
+          )}
         </div>
       </div>
     </ModalDialog>
@@ -546,14 +565,13 @@ export function EventModal() {
         {pendingScopeAction && (
           <>
             <div className="modal-header">
-              <span id="recurrence-scope-modal-title" style={{ fontWeight: 600, fontSize: 14 }}>
+              <h2 id="recurrence-scope-modal-title" className="modal-title">
                 {pendingScopeAction === 'save' ? 'Editar evento recorrente' : 'Excluir evento recorrente'}
-              </span>
+              </h2>
               <button
                 type="button"
-                className="btn btn-icon btn-sm"
-                style={{ border: 0 }}
-                aria-label="Fechar popup"
+                className="btn btn-ghost btn-icon btn-sm"
+                aria-label="Fechar modal"
                 onClick={() => setPendingScopeAction(null)}
               >
                 <X size={16} aria-hidden="true" />

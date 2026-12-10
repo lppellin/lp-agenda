@@ -1,65 +1,49 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Check, ChevronDown, ChevronRight, Plus, Star } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Bell, Check, ChevronDown, ChevronRight, Plus, SlidersHorizontal, Star } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { ModalDialog } from '../modals/ModalDialog';
 import {
   formatRelativeOverdue,
   formatReminderShort,
   getChecklistStats,
-  isOverdue
+  isPastReminderTime
 } from '../../utils/dates';
+import { buildTrackingData } from '../../utils/tracking';
 
 const TRACKING_PREVIEW_LIMIT = 3;
 
 function useTrackingData() {
   const { items, kanbanColumns } = useWorkspace();
-
-  return useMemo(() => {
-    const overdueItems = items
-      .filter((i) => isOverdue(i))
-      .sort((a, b) => new Date(a.reminderAt).getTime() - new Date(b.reminderAt).getTime());
-
-    const overdueIds = new Set(overdueItems.map((i) => i.id));
-    const inProgressItems = items
-      .filter((i) => !i.completed && !overdueIds.has(i.id))
-      .filter((i) => {
-        const col = kanbanColumns.find((c) => c.id === i.kanbanColumnId);
-        const colDoing =
-          col &&
-          (col.id === 'col_doing' ||
-            col.id === 'col_review' ||
-            col.name.toLowerCase().includes('andamento') ||
-            col.name.toLowerCase().includes('revis'));
-        return Boolean(colDoing || i.isProject || (i.reminderEnabled && i.reminderAt));
-      })
-      .sort((a, b) => {
-        if (a.reminderAt && b.reminderAt) return new Date(a.reminderAt).getTime() - new Date(b.reminderAt).getTime();
-        if (a.reminderAt) return -1;
-        if (b.reminderAt) return 1;
-        return (b.isProject ? 1 : 0) - (a.isProject ? 1 : 0);
-      });
-
-    return { overdueItems, inProgressItems };
-  }, [items, kanbanColumns]);
+  return useMemo(() => buildTrackingData(items, kanbanColumns), [items, kanbanColumns]);
 }
 
-function TrackingCard({ item, overdue }: { item: TaskItem; overdue: boolean }) {
+function TrackingCard({
+  item,
+  overdue,
+  showColumnTag = false
+}: {
+  item: TaskItem;
+  overdue: boolean;
+  showColumnTag?: boolean;
+}) {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const { kanbanColumns, toggleItemCompleted, toggleItemStarred, openItemModal } = useWorkspace();
 
   const stats = getChecklistStats(item);
-  const col = kanbanColumns.find((c) => c.id === item.kanbanColumnId);
+  const col = showColumnTag ? kanbanColumns.find((c) => c.id === item.kanbanColumnId) : undefined;
   const href = `${pathname}?item=${encodeURIComponent(item.id)}`;
+  const pastTime = !overdue && isPastReminderTime(item);
+  const statusClass = overdue ? 'overdue' : pastTime ? 'past-time' : '';
   const hasTimeMeta = Boolean(overdue || (item.reminderEnabled && item.reminderAt));
   const hasMeta = Boolean(hasTimeMeta || col);
 
   return (
-    <div className={`item-card ${overdue ? 'overdue' : ''}`}>
+    <div className={`item-card ${statusClass}`}>
       <button
         type="button"
-        className={`check-circle ${overdue ? 'overdue' : ''} ${item.completed ? 'done' : ''}`}
+        className={`check-circle ${statusClass} ${item.completed ? 'done' : ''}`}
         style={{ marginTop: 2 }}
         onClick={() => toggleItemCompleted(item.id)}
         aria-label={item.completed ? `Reabrir ${item.title}` : `Concluir ${item.title}`}
@@ -69,58 +53,52 @@ function TrackingCard({ item, overdue }: { item: TaskItem; overdue: boolean }) {
         {item.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
       </button>
 
-      <Link
-        to={href}
-        onClick={(e) => {
-          if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-            e.preventDefault();
-            openItemModal(item.id);
-          }
-        }}
-        style={{ flex: 1, minWidth: 0 }}
-      >
-        <div style={{ fontSize: 13, fontWeight: 500, lineHeight: 1.35, wordBreak: 'break-word' }}>
-          {item.title}
-        </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <Link
+          to={href}
+          onClick={(e) => {
+            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+              e.preventDefault();
+              openItemModal(item.id);
+            }
+          }}
+          style={{ display: 'block' }}
+        >
+          <div style={{ fontSize: '0.8125rem', fontWeight: 500, lineHeight: 1.35, wordBreak: 'break-word' }}>
+            {item.title}
+          </div>
+        </Link>
         {hasMeta && (
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 }}>
             {overdue ? (
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--error-text)' }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--error-text)' }}>
                 {formatRelativeOverdue(item.reminderAt)}
               </span>
             ) : item.reminderEnabled && item.reminderAt ? (
-              <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                <Bell size={11} aria-hidden="true" />
+              <span
+                style={{
+                  fontSize: '0.75rem',
+                  color: pastTime ? 'var(--warning-text)' : 'var(--muted)',
+                  fontWeight: pastTime ? 600 : 400,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3
+                }}
+              >
+                <Bell size={12} aria-hidden="true" />
                 {formatReminderShort(item.reminderAt)}
               </span>
             ) : null}
             {col && (
-              <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ fontSize: '0.75rem', color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 {hasTimeMeta && <span aria-hidden="true">·</span>}
-                <span
-                  role="link"
-                  tabIndex={0}
+                <Link
+                  to="/kanban"
                   className="kanban-col-link"
                   title={`Abrir "${col.name}" no Quadro Kanban`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (e.ctrlKey || e.metaKey) {
-                      window.open('/kanban', '_blank', 'noopener');
-                    } else {
-                      navigate('/kanban');
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      navigate('/kanban');
-                    }
-                  }}
                 >
                   {col.name}
-                </span>
+                </Link>
               </span>
             )}
           </div>
@@ -131,12 +109,12 @@ function TrackingCard({ item, overdue }: { item: TaskItem; overdue: boolean }) {
             <div className="progress-track">
               <div className={`progress-fill ${stats.pct === 100 ? 'complete' : ''}`} style={{ width: `${stats.pct}%` }} />
             </div>
-            <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+            <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
               {stats.done}/{stats.total}
             </span>
           </div>
         )}
-      </Link>
+      </div>
 
       <button
         type="button"
@@ -153,12 +131,103 @@ function TrackingCard({ item, overdue }: { item: TaskItem; overdue: boolean }) {
   );
 }
 
+interface TrackingConfigButtonProps {
+  open: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+}
+
+function TrackingConfigButton({ open, onToggle, onClose }: TrackingConfigButtonProps) {
+  const { kanbanColumns, updateColumn, isDemoMode } = useWorkspace();
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, onClose]);
+
+  if (isDemoMode) return null;
+
+  return (
+    <div className="tracking-config-wrap" ref={wrapRef}>
+      <button
+        type="button"
+        className={`btn btn-ghost btn-icon btn-sm ${open ? 'active' : ''}`}
+        style={{ width: 28, minHeight: 28, color: open ? 'var(--fg)' : 'var(--muted)' }}
+        aria-label="Configurar colunas acompanhadas"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        title="Escolher colunas do Kanban para acompanhar"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+      >
+        <SlidersHorizontal size={13} aria-hidden="true" />
+      </button>
+
+      {open && (
+        <div
+          className="tracking-config-popover"
+          role="dialog"
+          aria-label="Colunas acompanhadas do Kanban"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="tracking-config-title">Colunas no Acompanhamento</div>
+          {kanbanColumns.length === 0 ? (
+            <div style={{ fontSize: 12, color: 'var(--muted)', padding: '6px 4px' }}>
+              Nenhuma coluna no Kanban.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {kanbanColumns.map((col) => (
+                <label key={col.id} className="tracking-config-option">
+                  <input
+                    type="checkbox"
+                    className="checkbox"
+                    checked={Boolean(col.showInTracking)}
+                    onChange={() => {
+                      void updateColumn({ ...col, showInTracking: !col.showInTracking });
+                    }}
+                  />
+                  <span className="dot" aria-hidden="true" style={{ background: col.color, flexShrink: 0 }} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
+                    {col.name}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface TrackingGroupSectionProps {
   title: string;
   dotColor: string;
   titleColor: string;
   items: TaskItem[];
   overdue: boolean;
+  showColumnTag?: boolean;
+  badgeClass?: string;
   open: boolean;
   onToggleOpen: () => void;
   showAll: boolean;
@@ -172,6 +241,8 @@ function TrackingGroupSection({
   titleColor,
   items,
   overdue,
+  showColumnTag = false,
+  badgeClass = '',
   open,
   onToggleOpen,
   showAll,
@@ -198,19 +269,20 @@ function TrackingGroupSection({
             color: titleColor,
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 6
+            gap: 6,
+            minWidth: 0
           }}
         >
           <ChevronDown
             size={13}
             aria-hidden="true"
             className={`tracking-chevron ${open ? 'open' : ''}`}
-            style={{ color: 'var(--muted)' }}
+            style={{ color: 'var(--muted)', flexShrink: 0 }}
           />
-          <span className="dot" aria-hidden="true" style={{ background: dotColor }} />
-          <span>{title}</span>
+          <span className="dot" aria-hidden="true" style={{ background: dotColor, flexShrink: 0 }} />
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
         </span>
-        <span className={`badge ${overdue && items.length ? 'badge-error' : ''}`}>{items.length}</span>
+        <span className={`badge ${overdue && items.length ? 'badge-error' : badgeClass}`}>{items.length}</span>
       </button>
 
       {open && (
@@ -219,7 +291,7 @@ function TrackingGroupSection({
             <>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {visibleItems.map((i) => (
-                  <TrackingCard key={i.id} item={i} overdue={overdue} />
+                  <TrackingCard key={i.id} item={i} overdue={overdue} showColumnTag={showColumnTag} />
                 ))}
               </div>
               {hiddenCount > 0 && (
@@ -249,12 +321,13 @@ function TrackingGroupSection({
   );
 }
 
-function TrackingSectionsList() {
-  const { overdueItems, inProgressItems } = useTrackingData();
+function TrackingSectionsList({ onOpenConfig }: { onOpenConfig?: () => void }) {
+  const { isDemoMode } = useWorkspace();
+  const { overdueItems, columnGroups } = useTrackingData();
   const [overdueOpen, setOverdueOpen] = useState(true);
-  const [inProgressOpen, setInProgressOpen] = useState(true);
   const [showAllOverdue, setShowAllOverdue] = useState(false);
-  const [showAllInProgress, setShowAllInProgress] = useState(false);
+  const [openByCol, setOpenByCol] = useState<Record<string, boolean>>({});
+  const [showAllByCol, setShowAllByCol] = useState<Record<string, boolean>>({});
 
   return (
     <>
@@ -264,6 +337,7 @@ function TrackingSectionsList() {
         titleColor="var(--error-text)"
         items={overdueItems}
         overdue={true}
+        showColumnTag={true}
         open={overdueOpen}
         onToggleOpen={() => setOverdueOpen((v) => !v)}
         showAll={showAllOverdue}
@@ -271,35 +345,77 @@ function TrackingSectionsList() {
         emptyText="Nenhuma tarefa atrasada"
       />
 
-      <TrackingGroupSection
-        title="Em andamento"
-        dotColor="var(--primary)"
-        titleColor="var(--muted)"
-        items={inProgressItems}
-        overdue={false}
-        open={inProgressOpen}
-        onToggleOpen={() => setInProgressOpen((v) => !v)}
-        showAll={showAllInProgress}
-        onToggleShowAll={() => setShowAllInProgress((v) => !v)}
-        emptyText="Nenhum item em andamento"
-      />
+      {columnGroups.length > 0 ? (
+        columnGroups.map(({ column, items }) => {
+          const isOpen = openByCol[column.id] ?? true;
+          const isShowAll = showAllByCol[column.id] ?? false;
+          const hasPastTime = items.some((i) => isPastReminderTime(i));
+          return (
+            <TrackingGroupSection
+              key={column.id}
+              title={column.name}
+              dotColor={column.color}
+              titleColor="var(--muted)"
+              items={items}
+              overdue={false}
+              showColumnTag={false}
+              badgeClass={hasPastTime ? 'badge-warning' : ''}
+              open={isOpen}
+              onToggleOpen={() =>
+                setOpenByCol((prev) => ({ ...prev, [column.id]: !(prev[column.id] ?? true) }))
+              }
+              showAll={isShowAll}
+              onToggleShowAll={() =>
+                setShowAllByCol((prev) => ({ ...prev, [column.id]: !(prev[column.id] ?? false) }))
+              }
+              emptyText={`Nenhum item em ${column.name}`}
+            />
+          );
+        })
+      ) : (
+        <div
+          style={{
+            border: '1px dashed var(--border)',
+            borderRadius: 12,
+            padding: 14,
+            textAlign: 'center',
+            fontSize: 12,
+            color: 'var(--muted)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 8
+          }}
+        >
+          <span>Nenhuma coluna do Kanban selecionada para acompanhar.</span>
+          {!isDemoMode && onOpenConfig && (
+            <button type="button" className="btn btn-sm" onClick={onOpenConfig}>
+              <SlidersHorizontal size={12} aria-hidden="true" />
+              <span>Escolher colunas</span>
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }
 
 export function MobileHomeTrackingBlock() {
-  const { overdueItems, inProgressItems } = useTrackingData();
+  const { overdueItems, columnGroups, totalTrackedItems } = useTrackingData();
   const [expanded, setExpanded] = useState(true);
+  const [configOpen, setConfigOpen] = useState(false);
+  const hasPastTimeAny = columnGroups.some((g) => g.items.some((i) => isPastReminderTime(i)));
 
   return (
     <section className="mobile-home-tracking" aria-label="Acompanhamento de tarefas">
-      <button
-        type="button"
-        className={`mobile-home-tracking-header ${expanded ? 'expanded' : ''}`}
-        aria-expanded={expanded}
-        onClick={() => setExpanded((v) => !v)}
-      >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+      <div className={`mobile-home-tracking-header ${expanded ? 'expanded' : ''}`} style={{ padding: '6px 10px 6px 14px', position: 'relative' }}>
+        <button
+          type="button"
+          className="tracking-header-toggle"
+          style={{ flex: 1 }}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
           <ChevronDown
             size={14}
             aria-hidden="true"
@@ -307,24 +423,46 @@ export function MobileHomeTrackingBlock() {
             style={{ color: 'var(--muted)', flexShrink: 0 }}
           />
           <span style={{ fontWeight: 600, fontSize: 13 }}>Acompanhamento</span>
-        </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+        </button>
+
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           {overdueItems.length > 0 && <span className="badge badge-error">{overdueItems.length}</span>}
-          <span className="badge">{inProgressItems.length}</span>
-        </span>
-      </button>
+          {columnGroups.length > 0 && (
+            <span className={`badge ${hasPastTimeAny ? 'badge-warning' : ''}`}>{totalTrackedItems}</span>
+          )}
+          <TrackingConfigButton
+            open={configOpen}
+            onToggle={() => setConfigOpen((v) => !v)}
+            onClose={() => setConfigOpen(false)}
+          />
+        </div>
+      </div>
 
       {expanded ? (
         <div className="mobile-home-tracking-body">
-          <TrackingSectionsList />
+          <TrackingSectionsList onOpenConfig={() => setConfigOpen(true)} />
         </div>
       ) : (
         <div className="mobile-home-tracking-summary">
           <span style={{ color: overdueItems.length > 0 ? 'var(--error-text)' : 'var(--muted)', fontWeight: overdueItems.length > 0 ? 500 : 400 }}>
             {overdueItems.length} {overdueItems.length === 1 ? 'atrasada' : 'atrasadas'}
           </span>
-          <span aria-hidden="true">·</span>
-          <span>{inProgressItems.length} em andamento</span>
+          {columnGroups.map(({ column, items }) => {
+            const hasPast = items.some((i) => isPastReminderTime(i));
+            return (
+              <span key={column.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span aria-hidden="true">·</span>
+                <span
+                  style={{
+                    color: hasPast ? 'var(--warning-text)' : undefined,
+                    fontWeight: hasPast ? 500 : 400
+                  }}
+                >
+                  {items.length} {column.name.toLowerCase()}
+                </span>
+              </span>
+            );
+          })}
         </div>
       )}
     </section>
@@ -332,21 +470,23 @@ export function MobileHomeTrackingBlock() {
 }
 
 function PanelBody({ onClose }: { onClose: () => void }) {
-  const { openNewItemModal } = useWorkspace();
-  const { overdueItems, inProgressItems } = useTrackingData();
+  const { isDemoMode, openNewItemModal } = useWorkspace();
+  const { overdueItems, columnGroups } = useTrackingData();
   const [expanded, setExpanded] = useState(true);
+  const [configOpen, setConfigOpen] = useState(false);
 
   return (
     <>
       <div
         style={{
+          position: 'relative',
           height: 46,
-          padding: '0 14px',
+          padding: '0 10px 0 14px',
           borderBottom: '1px solid var(--border)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 8,
+          gap: 6,
           flexShrink: 0
         }}
       >
@@ -366,15 +506,27 @@ function PanelBody({ onClose }: { onClose: () => void }) {
           <span style={{ fontWeight: 600, fontSize: 13 }}>Acompanhamento</span>
         </button>
 
-        <button type="button" className="btn btn-ghost btn-sm" style={{ minHeight: 28, padding: '0 6px', flexShrink: 0 }} onClick={onClose}>
-          <span>Ocultar</span>
-          <ChevronRight size={14} aria-hidden="true" />
-        </button>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+          <TrackingConfigButton
+            open={configOpen}
+            onToggle={() => setConfigOpen((v) => !v)}
+            onClose={() => setConfigOpen(false)}
+          />
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            style={{ minHeight: 28, padding: '0 6px', flexShrink: 0 }}
+            onClick={onClose}
+          >
+            <span>Ocultar</span>
+            <ChevronRight size={14} aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       <div className="right-panel-scroll">
         {expanded ? (
-          <TrackingSectionsList />
+          <TrackingSectionsList onOpenConfig={() => setConfigOpen(true)} />
         ) : (
           <button
             type="button"
@@ -395,51 +547,54 @@ function PanelBody({ onClose }: { onClose: () => void }) {
                 <span className="dot" aria-hidden="true" style={{ background: 'var(--error-text)' }} />
                 {overdueItems.length} {overdueItems.length === 1 ? 'atrasada' : 'atrasadas'}
               </span>
-              <span aria-hidden="true" style={{ color: 'var(--muted)' }}>·</span>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontWeight: 500,
-                  color: 'var(--muted)'
-                }}
-              >
-                <span className="dot" aria-hidden="true" style={{ background: 'var(--primary)' }} />
-                {inProgressItems.length} em andamento
-              </span>
+              {columnGroups.map(({ column, items }) => {
+                const hasPast = items.some((i) => isPastReminderTime(i));
+                return (
+                  <span
+                    key={column.id}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontWeight: 500,
+                      color: hasPast ? 'var(--warning-text)' : 'var(--muted)'
+                    }}
+                  >
+                    <span aria-hidden="true" style={{ color: 'var(--muted)' }}>·</span>
+                    <span
+                      className="dot"
+                      aria-hidden="true"
+                      style={{ background: hasPast ? 'var(--warning-text)' : column.color }}
+                    />
+                    {items.length} {column.name.toLowerCase()}
+                  </span>
+                );
+              })}
             </div>
             <ChevronDown size={14} aria-hidden="true" className="tracking-chevron" style={{ color: 'var(--muted)', flexShrink: 0 }} />
           </button>
         )}
       </div>
 
-      <div style={{ padding: 10, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          style={{ width: '100%' }}
-          onClick={() => openNewItemModal()}
-        >
-          <Plus size={14} aria-hidden="true" />
-          <span>Nova tarefa / projeto</span>
-        </button>
-      </div>
+      {!isDemoMode && (
+        <div style={{ padding: 10, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            style={{ width: '100%' }}
+            onClick={() => openNewItemModal()}
+          >
+            <Plus size={14} aria-hidden="true" />
+            <span>Nova tarefa / projeto</span>
+          </button>
+        </div>
+      )}
     </>
   );
 }
 
 export function RightFocusPanel() {
   const { rightPanelOpen, setRightPanelOpen, mobileDrawerOpen, setMobileDrawerOpen } = useWorkspace();
-
-  useEffect(() => {
-    if (!mobileDrawerOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileDrawerOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileDrawerOpen, setMobileDrawerOpen]);
 
   return (
     <>
@@ -449,19 +604,15 @@ export function RightFocusPanel() {
         </aside>
       )}
 
-      {mobileDrawerOpen && (
-        <div className="mobile-drawer-backdrop" onClick={() => setMobileDrawerOpen(false)}>
-          <div
-            className="mobile-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Acompanhamento de tarefas"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <PanelBody onClose={() => setMobileDrawerOpen(false)} />
-          </div>
-        </div>
-      )}
+      <ModalDialog
+        open={mobileDrawerOpen}
+        onClose={() => setMobileDrawerOpen(false)}
+        ariaLabel="Acompanhamento de tarefas"
+        dialogClassName="modal-dialog drawer-right"
+        boxClassName="mobile-drawer"
+      >
+        <PanelBody onClose={() => setMobileDrawerOpen(false)} />
+      </ModalDialog>
     </>
   );
 }

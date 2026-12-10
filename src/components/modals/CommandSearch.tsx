@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
-import { formatReminderShort, isOverdue, pad, toDateStr } from '../../utils/dates';
+import { formatReminderShort, getReminderStatus, pad, toDateStr, type ReminderStatus } from '../../utils/dates';
 import { getEffectiveEndDate, getRecurrenceLabel, isRecurringEvent } from '../../utils/recurrence';
 import { stripMarkdown } from '../../utils/markdown';
 
@@ -14,7 +14,7 @@ interface PaletteRow {
   badge: string;
   href?: string;
   color?: string;
-  overdue?: boolean;
+  reminderStatus?: ReminderStatus;
   dimmed?: boolean;
   completed?: boolean;
   sortTs: number;
@@ -24,6 +24,7 @@ interface PaletteRow {
 export function CommandSearch() {
   const navigate = useNavigate();
   const {
+    isDemoMode,
     items,
     events,
     lists,
@@ -52,30 +53,34 @@ export function CommandSearch() {
     const q = query.trim().toLowerCase();
     if (!q) {
       const defaults: PaletteRow[] = [
-        {
-          key: 'act_task',
-          title: 'Criar nova tarefa',
-          subtitle: 'Abrir modal de tarefa simples',
-          badge: 'Ação',
-          sortTs: 0,
-          onSelect: () => openNewItemModal({ isProject: false })
-        },
-        {
-          key: 'act_project',
-          title: 'Criar novo projeto',
-          subtitle: 'Modal expandido com checklists e comentários',
-          badge: 'Ação',
-          sortTs: 0,
-          onSelect: () => openNewItemModal({ isProject: true })
-        },
-        {
-          key: 'act_event',
-          title: 'Criar novo evento no calendário',
-          subtitle: 'Agendar compromisso',
-          badge: 'Ação',
-          sortTs: 0,
-          onSelect: () => openNewEventModal()
-        },
+        ...(!isDemoMode
+          ? [
+              {
+                key: 'act_task',
+                title: 'Criar nova tarefa',
+                subtitle: 'Abrir modal de tarefa simples',
+                badge: 'Ação',
+                sortTs: 0,
+                onSelect: () => openNewItemModal({ isProject: false })
+              },
+              {
+                key: 'act_project',
+                title: 'Criar novo projeto',
+                subtitle: 'Modal expandido com checklists e comentários',
+                badge: 'Ação',
+                sortTs: 0,
+                onSelect: () => openNewItemModal({ isProject: true })
+              },
+              {
+                key: 'act_event',
+                title: 'Criar novo evento no calendário',
+                subtitle: 'Agendar compromisso',
+                badge: 'Ação',
+                sortTs: 0,
+                onSelect: () => openNewEventModal()
+              }
+            ]
+          : []),
         {
           key: 'nav_cal',
           title: 'Ir para Calendário',
@@ -164,7 +169,7 @@ export function CommandSearch() {
             hint ||
             (item.reminderEnabled && item.reminderAt ? `Lembrete: ${formatReminderShort(item.reminderAt)}` : 'Sem descrição'),
           badge: item.completed ? 'Concluída' : item.isProject ? 'Projeto' : 'Tarefa',
-          overdue: isOverdue(item),
+          reminderStatus: getReminderStatus(item),
           dimmed: item.completed,
           completed: item.completed,
           sortTs,
@@ -210,7 +215,7 @@ export function CommandSearch() {
     archived.sort((a, b) => b.sortTs - a.sortTs);
 
     return { activeRows: active, archivedRows: archived, rows: [...active, ...archived] };
-  }, [query, items, events, lists, kanbanColumns, navigate, openEventModal, openItemModal, openNewEventModal, openNewItemModal]);
+  }, [isDemoMode, query, items, events, lists, kanbanColumns, navigate, openEventModal, openItemModal, openNewEventModal, openNewItemModal]);
 
   if (!searchOpen) return null;
 
@@ -238,6 +243,11 @@ export function CommandSearch() {
         <input
           ref={inputRef}
           type="text"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="cmd-search-listbox"
+          aria-autocomplete="list"
+          aria-activedescendant={rows[safeIdx] ? `cmd-opt-${rows[safeIdx].key}` : undefined}
           className="cmd-search-input"
           aria-label="Pesquisar em toda a conta"
           value={query}
@@ -263,7 +273,7 @@ export function CommandSearch() {
         <kbd className="kbd">ESC</kbd>
       </div>
 
-      <div className="cmd-results">
+      <div id="cmd-search-listbox" role="listbox" aria-label="Resultados da pesquisa" className="cmd-results">
         {rows.length === 0 ? (
           <div style={{ padding: 32, textAlign: 'center', color: 'var(--muted)', fontSize: 13, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
             <div>
@@ -308,7 +318,13 @@ export function CommandSearch() {
                         style={{
                           fontSize: 13,
                           fontWeight: 500,
-                          color: row.dimmed ? 'var(--muted)' : row.overdue ? 'var(--error-text)' : 'var(--fg)',
+                          color: row.dimmed
+                            ? 'var(--muted)'
+                            : row.reminderStatus === 'overdue'
+                              ? 'var(--error-text)'
+                              : row.reminderStatus === 'past-time'
+                                ? 'var(--warning-text)'
+                                : 'var(--fg)',
                           textDecoration: row.completed ? 'line-through' : 'none',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -339,6 +355,9 @@ export function CommandSearch() {
                 return (
                   <Link
                     key={row.key}
+                    id={`cmd-opt-${row.key}`}
+                    role="option"
+                    aria-selected={active}
                     to={row.href}
                     style={style}
                     onMouseEnter={() => setSelectedIdx(idx)}
@@ -358,6 +377,9 @@ export function CommandSearch() {
               return (
                 <button
                   key={row.key}
+                  id={`cmd-opt-${row.key}`}
+                  role="option"
+                  aria-selected={active}
                   type="button"
                   style={style}
                   onMouseEnter={() => setSelectedIdx(idx)}

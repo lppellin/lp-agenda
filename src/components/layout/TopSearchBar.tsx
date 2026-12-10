@@ -6,6 +6,7 @@ import {
   CalendarPlus,
   CheckCircle2,
   ChevronDown,
+  Eye,
   Flag,
   FolderKanban,
   Home,
@@ -22,7 +23,7 @@ import {
   X
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { isOverdue } from '../../utils/dates';
+import { isOverdue, isPastReminderTime } from '../../utils/dates';
 import { ModalDialog } from '../modals/ModalDialog';
 import { ShortcutsModal } from '../modals/ShortcutsModal';
 
@@ -30,6 +31,7 @@ export function TopSearchBar() {
   const {
     items,
     events,
+    isDemoMode,
     backendMode,
     theme,
     toggleTheme,
@@ -62,6 +64,7 @@ export function TopSearchBar() {
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   const overdueCount = items.filter((i) => isOverdue(i)).length;
+  const pastTimeCount = items.filter((i) => isPastReminderTime(i)).length;
   const totalDataCount = items.length + events.length;
 
   useEffect(() => {
@@ -98,6 +101,27 @@ export function TopSearchBar() {
   const openPushSettings = () => {
     setUserMenuOpen(false);
     setPushModalOpen(true);
+  };
+
+  const handleMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const itemsEls = Array.from(
+      e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])')
+    );
+    if (!itemsEls.length) return;
+    const idx = itemsEls.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      itemsEls[(idx + 1) % itemsEls.length]?.focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      itemsEls[(idx - 1 + itemsEls.length) % itemsEls.length]?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      itemsEls[0]?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      itemsEls[itemsEls.length - 1]?.focus();
+    }
   };
 
   return (
@@ -140,11 +164,11 @@ export function TopSearchBar() {
         </button>
 
         {userMenuOpen && (
-          <div className="dropdown-menu" role="menu" style={{ left: 0, right: 'auto', width: 248 }}>
+          <div className="dropdown-menu" role="menu" onKeyDown={handleMenuKeyDown} style={{ left: 0, right: 'auto', width: 248 }}>
             <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--border)', marginBottom: 4 }}>
-              <div style={{ fontWeight: 600, fontSize: 13 }}>LP Agenda</div>
-              <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>
-                {backendMode === 'd1' ? 'Cloudflare D1' : 'Modo Local'} · PWA
+              <div style={{ fontWeight: 600, fontSize: '0.8125rem' }}>LP Agenda</div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 1 }}>
+                {isDemoMode ? 'Modo demonstração · Somente leitura' : `${backendMode === 'd1' ? 'Cloudflare D1' : 'Modo local'} · PWA`}
               </div>
             </div>
 
@@ -158,34 +182,38 @@ export function TopSearchBar() {
               <span style={{ fontWeight: 500, fontSize: 13 }}>Ir para Home</span>
             </Link>
 
-            <button
-              type="button"
-              role="menuitem"
-              className="dropdown-item"
-              onClick={() => {
-                setUserMenuOpen(false);
-                setImportModalOpen(true);
-              }}
-            >
-              <Upload size={15} color="var(--primary-text)" aria-hidden="true" />
-              <div>
-                <div style={{ fontWeight: 500, fontSize: 13 }}>Importar calendário</div>
-                <div style={{ fontSize: 11, color: 'var(--muted)' }}>Arquivos .ics e .csv</div>
-              </div>
-            </button>
+            {!isDemoMode && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    setImportModalOpen(true);
+                  }}
+                >
+                  <Upload size={15} color="var(--primary-text)" aria-hidden="true" />
+                  <div>
+                    <div style={{ fontWeight: 500, fontSize: 13 }}>Importar calendário</div>
+                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>Arquivos .ics e .csv</div>
+                  </div>
+                </button>
 
-            <button
-              type="button"
-              role="menuitem"
-              className="dropdown-item"
-              onClick={openPushSettings}
-            >
-              <Bell size={15} aria-hidden="true" />
-              <div>
-                <div style={{ fontWeight: 500, fontSize: 13 }}>Notificações Push</div>
-                <div style={{ fontSize: 11, color: 'var(--muted)' }}>iOS, Android e Desktop</div>
-              </div>
-            </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dropdown-item"
+                  onClick={openPushSettings}
+                >
+                  <Bell size={15} aria-hidden="true" />
+                  <div>
+                    <div style={{ fontWeight: 500, fontSize: 13 }}>Notificações Push</div>
+                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>iOS, Android e Desktop</div>
+                  </div>
+                </button>
+              </>
+            )}
 
             <button
               type="button"
@@ -282,34 +310,38 @@ export function TopSearchBar() {
               </span>
             </button>
 
-            <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
+            {!isDemoMode && (
+              <>
+                <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
 
-            <button
-              type="button"
-              role="menuitem"
-              className="dropdown-item"
-              disabled={totalDataCount === 0}
-              style={{
-                opacity: totalDataCount === 0 ? 0.5 : 1,
-                cursor: totalDataCount === 0 ? 'not-allowed' : 'pointer'
-              }}
-              onClick={() => {
-                setUserMenuOpen(false);
-                setClearModalOpen(true);
-              }}
-            >
-              <Trash2 size={15} color="var(--error-text)" aria-hidden="true" />
-              <div>
-                <div style={{ fontWeight: 500, fontSize: 13, color: 'var(--error-text)' }}>
-                  Apagar eventos e tarefas
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--muted)' }}>
-                  {totalDataCount === 0
-                    ? 'Nenhum item para apagar'
-                    : `${items.length} ${items.length === 1 ? 'tarefa' : 'tarefas'} · ${events.length} ${events.length === 1 ? 'evento' : 'eventos'}`}
-                </div>
-              </div>
-            </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dropdown-item"
+                  disabled={totalDataCount === 0}
+                  style={{
+                    opacity: totalDataCount === 0 ? 0.5 : 1,
+                    cursor: totalDataCount === 0 ? 'not-allowed' : 'pointer'
+                  }}
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    setClearModalOpen(true);
+                  }}
+                >
+                  <Trash2 size={15} color="var(--error-text)" aria-hidden="true" />
+                  <div>
+                    <div style={{ fontWeight: 500, fontSize: 13, color: 'var(--error-text)' }}>
+                      Apagar eventos e tarefas
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                      {totalDataCount === 0
+                        ? 'Nenhum item para apagar'
+                        : `${items.length} ${items.length === 1 ? 'tarefa' : 'tarefas'} · ${events.length} ${events.length === 1 ? 'evento' : 'eventos'}`}
+                    </div>
+                  </div>
+                </button>
+              </>
+            )}
           </div>
         )}
         </div>
@@ -331,7 +363,25 @@ export function TopSearchBar() {
       </button>
 
       <div className="top-actions">
-        <div style={{ position: 'relative' }} ref={menuRef}>
+        {isDemoMode ? (
+          <span
+            className="badge"
+            title="Modo Demonstração — dados de teste somente visualização"
+            style={{
+              background: 'color-mix(in srgb, var(--primary) 14%, transparent)',
+              color: 'var(--primary-text)',
+              border: '1px solid color-mix(in srgb, var(--primary) 30%, transparent)',
+              fontWeight: 600,
+              fontSize: 11,
+              padding: '4px 10px',
+              whiteSpace: 'nowrap'
+            }}
+          >
+            <Eye size={12} aria-hidden="true" style={{ marginRight: 5 }} />
+            <span>Modo Demo</span>
+          </span>
+        ) : (
+          <div style={{ position: 'relative' }} ref={menuRef}>
           <button
             type="button"
             className="btn btn-primary btn-sm"
@@ -348,7 +398,7 @@ export function TopSearchBar() {
           </button>
 
           {menuOpen && (
-            <div className="dropdown-menu" role="menu">
+            <div className="dropdown-menu" role="menu" onKeyDown={handleMenuKeyDown}>
               <button
                 type="button"
                 role="menuitem"
@@ -358,10 +408,10 @@ export function TopSearchBar() {
                   openNewItemModal({ isProject: false });
                 }}
               >
-                <CheckCircle2 size={15} color="var(--primary-text)" aria-hidden="true" />
+                <CheckCircle2 size={16} strokeWidth={1.75} color="var(--primary-text)" aria-hidden="true" />
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>Nova Tarefa</div>
-                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>Simples ou com lembrete</div>
+                  <div style={{ fontWeight: 500, fontSize: '0.8125rem' }}>Nova tarefa</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Simples ou com lembrete</div>
                 </div>
               </button>
               <button
@@ -373,10 +423,10 @@ export function TopSearchBar() {
                   openNewItemModal({ isProject: true });
                 }}
               >
-                <FolderKanban size={15} color="var(--warning)" aria-hidden="true" />
+                <FolderKanban size={16} strokeWidth={1.75} color="var(--warning)" aria-hidden="true" />
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>Novo Projeto</div>
-                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>Checklists e comentários</div>
+                  <div style={{ fontWeight: 500, fontSize: '0.8125rem' }}>Novo projeto</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Checklists e comentários</div>
                 </div>
               </button>
               <button
@@ -388,26 +438,39 @@ export function TopSearchBar() {
                   openNewEventModal();
                 }}
               >
-                <CalendarPlus size={15} color="var(--success)" aria-hidden="true" />
+                <CalendarPlus size={16} strokeWidth={1.75} color="var(--success)" aria-hidden="true" />
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>Novo Evento</div>
-                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>Compromisso na agenda</div>
+                  <div style={{ fontWeight: 500, fontSize: '0.8125rem' }}>Novo evento</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Compromisso na agenda</div>
                 </div>
               </button>
             </div>
           )}
         </div>
+        )}
 
         <button
           type="button"
           className="btn btn-ghost btn-sm"
           onClick={handleToggleRight}
-          aria-label={`Alternar painel de Acompanhamento${overdueCount > 0 ? ` (${overdueCount} atrasadas)` : ''}`}
+          aria-label={`Alternar painel de Acompanhamento${
+            overdueCount > 0 && pastTimeCount > 0
+              ? ` (${overdueCount} atrasadas, ${pastTimeCount} com horário vencido)`
+              : overdueCount > 0
+                ? ` (${overdueCount} atrasadas)`
+                : pastTimeCount > 0
+                  ? ` (${pastTimeCount} com horário vencido)`
+                  : ''
+          }`}
           aria-expanded={rightPanelOpen || mobileDrawerOpen}
           title="Expandir ou ocultar painel de Acompanhamento (Alt+B)"
           style={{ padding: '0 8px' }}
         >
-          {overdueCount > 0 && <span className="badge badge-error" aria-hidden="true">{overdueCount}</span>}
+          {overdueCount > 0 ? (
+            <span className="badge badge-error" aria-hidden="true">{overdueCount}</span>
+          ) : pastTimeCount > 0 ? (
+            <span className="badge badge-warning" aria-hidden="true">{pastTimeCount}</span>
+          ) : null}
           <PanelRight size={16} aria-hidden="true" />
         </button>
       </div>
@@ -421,13 +484,12 @@ export function TopSearchBar() {
         boxClassName="modal-box sm"
       >
         <div className="modal-header">
-          <span id="clear-all-modal-title" style={{ fontWeight: 600, fontSize: 14, color: 'var(--error-text)' }}>
+          <h2 id="clear-all-modal-title" className="modal-title danger">
             Apagar todos os eventos e tarefas
-          </span>
+          </h2>
           <button
             type="button"
-            className="btn btn-icon btn-sm"
-            style={{ border: 0 }}
+            className="btn btn-ghost btn-icon btn-sm"
             aria-label="Fechar modal"
             disabled={clearing}
             onClick={() => setClearModalOpen(false)}
@@ -437,8 +499,8 @@ export function TopSearchBar() {
         </div>
 
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-            Tem certeza que deseja apagar permanentemente{' '}
+          <p style={{ margin: 0, fontSize: '0.8125rem', lineHeight: 1.5 }}>
+            Esta ação apaga permanentemente{' '}
             <strong>
               {items.length} {items.length === 1 ? 'tarefa/projeto' : 'tarefas e projetos'}
             </strong>{' '}
@@ -446,10 +508,10 @@ export function TopSearchBar() {
             <strong>
               {events.length} {events.length === 1 ? 'evento' : 'eventos'}
             </strong>
-            ?
+            .
           </p>
-          <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
-            Esta ação não pode ser desfeita. Suas listas personalizadas e colunas do Kanban serão mantidas.
+          <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--muted)', lineHeight: 1.5 }}>
+            Não é possível desfazer depois de confirmar. Suas listas personalizadas e colunas do Kanban serão mantidas.
           </p>
         </div>
 

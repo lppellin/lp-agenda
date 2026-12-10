@@ -10,8 +10,11 @@ interface SimpleListModalProps {
   submitLabel?: string;
   initialName?: string;
   initialColor?: string;
+  checkboxLabel?: string;
+  checkboxHelp?: string;
+  initialChecked?: boolean;
   onClose: () => void;
-  onSubmit: (name: string, color: string) => void;
+  onSubmit: (name: string, color: string, checked: boolean) => void;
 }
 
 export function SimpleListModal({
@@ -21,20 +24,25 @@ export function SimpleListModal({
   submitLabel = 'Criar',
   initialName = '',
   initialColor = '#2563eb',
+  checkboxLabel,
+  checkboxHelp,
+  initialChecked = false,
   onClose,
   onSubmit
 }: SimpleListModalProps) {
   const [name, setName] = useState(initialName);
   const [color, setColor] = useState(initialColor);
+  const [checked, setChecked] = useState(initialChecked);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (open) {
       setName(initialName);
       setColor(initialColor);
+      setChecked(initialChecked);
       setTimeout(() => inputRef.current?.focus(), 20);
     }
-  }, [open, initialName, initialColor]);
+  }, [open, initialName, initialColor, initialChecked]);
 
   if (!open) return null;
 
@@ -46,11 +54,10 @@ export function SimpleListModal({
       boxClassName="modal-box sm"
     >
       <div className="modal-header">
-        <span id="simple-list-modal-title" style={{ fontWeight: 600, fontSize: 14 }}>{title}</span>
+        <h2 id="simple-list-modal-title" className="modal-title">{title}</h2>
         <button
           type="button"
-          className="btn btn-icon btn-sm"
-          style={{ border: 0 }}
+          className="btn btn-ghost btn-icon btn-sm"
           aria-label="Fechar modal"
           onClick={onClose}
         >
@@ -62,7 +69,7 @@ export function SimpleListModal({
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
-          onSubmit(name.trim(), color);
+          onSubmit(name.trim(), color, checked);
           onClose();
         }}
       >
@@ -114,6 +121,35 @@ export function SimpleListModal({
               })}
             </div>
           </div>
+
+          {checkboxLabel && (
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 8,
+                padding: '8px 10px',
+                borderRadius: 10,
+                border: '1px solid var(--border)',
+                background: 'var(--bg)',
+                cursor: 'pointer'
+              }}
+            >
+              <input
+                type="checkbox"
+                className="checkbox"
+                checked={checked}
+                onChange={(e) => setChecked(e.target.checked)}
+                style={{ marginTop: 2 }}
+              />
+              <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <span style={{ fontSize: 13, fontWeight: 500 }}>{checkboxLabel}</span>
+                {checkboxHelp && (
+                  <span style={{ fontSize: 11, color: 'var(--muted)' }}>{checkboxHelp}</span>
+                )}
+              </span>
+            </label>
+          )}
         </div>
 
         <div className="modal-footer" style={{ justifyContent: 'flex-end' }}>

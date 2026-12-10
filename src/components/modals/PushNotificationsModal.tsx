@@ -111,14 +111,13 @@ export function PushNotificationsModal() {
       boxStyle={{ maxWidth: 460 }}
     >
       <div className="modal-header">
-        <span id="push-modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 14 }}>
+        <h2 id="push-modal-title" className="modal-title">
           <BellRing size={16} color="var(--primary-text)" aria-hidden="true" />
-          Notificações Push (Mobile & Desktop)
-        </span>
+          <span>Notificações Push (Mobile &amp; Desktop)</span>
+        </h2>
         <button
           type="button"
-          className="btn btn-icon btn-sm"
-          style={{ border: 0 }}
+          className="btn btn-ghost btn-icon btn-sm"
           aria-label="Fechar modal"
           onClick={() => setPushModalOpen(false)}
         >

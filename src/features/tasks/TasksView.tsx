@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { Bell, Check, CheckSquare, MessageSquare, Pencil, Plus, Star } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../../components/modals/SimpleListModal';
-import { formatReminderShort, getChecklistStats, isOverdue, offsetDateTimeISO, toDateStr, uid } from '../../utils/dates';
+import { CustomSelect } from '../../components/ui/CustomSelect';
+import { formatReminderShort, getChecklistStats, getReminderStatus, offsetDateTimeISO, toDateStr, uid } from '../../utils/dates';
 import { stripMarkdown } from '../../utils/markdown';
 
 export function TasksView() {
   const { listId } = useParams<{ listId?: string }>();
-  const navigate = useNavigate();
   const {
+    isDemoMode,
     items,
     lists,
     kanbanColumns,
@@ -71,8 +72,9 @@ export function TasksView() {
         if (a.starred !== b.starred) return a.starred ? -1 : 1;
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       }
-      const ao = isOverdue(a) ? 0 : 1;
-      const bo = isOverdue(b) ? 0 : 1;
+      const statusRank = (s: ReturnType<typeof getReminderStatus>) => (s === 'overdue' ? 0 : s === 'past-time' ? 1 : 2);
+      const ao = statusRank(getReminderStatus(a));
+      const bo = statusRank(getReminderStatus(b));
       if (ao !== bo) return ao - bo;
       if (a.reminderAt && b.reminderAt) return new Date(a.reminderAt).getTime() - new Date(b.reminderAt).getTime();
       if (a.reminderAt) return -1;
@@ -115,7 +117,7 @@ export function TasksView() {
           {activeCustomList && <span className="dot" aria-hidden="true" style={{ background: activeCustomList.color, width: 9, height: 9 }} />}
           <h1 className="view-title">{activeTitle}</h1>
           <span className="badge">{filtered.length}</span>
-          {activeCustomList && (
+          {activeCustomList && !isDemoMode && (
             <button
               type="button"
               className="btn btn-ghost btn-icon btn-sm"
@@ -130,42 +132,46 @@ export function TasksView() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <select
-            className="select select-sm"
-            style={{ width: 'auto' }}
-            aria-label="Ordenar tarefas"
+          <CustomSelect
+            size="sm"
+            ariaLabel="Ordenar tarefas"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'default' | 'newest' | 'oldest' | 'title' | 'starred')}
-          >
-            <option value="default">Ordenar: Padrão</option>
-            <option value="newest">Mais recentes</option>
-            <option value="oldest">Mais antigos</option>
-            <option value="title">Título (A–Z)</option>
-            <option value="starred">Favoritos primeiro</option>
-          </select>
-          <select
-            className="select select-sm"
-            style={{ width: 'auto' }}
-            aria-label="Filtrar por tipo de item"
+            onChange={(val) => setSortBy(val as 'default' | 'newest' | 'oldest' | 'title' | 'starred')}
+            style={{ minWidth: 158 }}
+            options={[
+              { value: 'default', label: 'Ordenar: Padrão' },
+              { value: 'newest', label: 'Mais recentes' },
+              { value: 'oldest', label: 'Mais antigos' },
+              { value: 'title', label: 'Título (A–Z)' },
+              { value: 'starred', label: 'Favoritos primeiro' }
+            ]}
+          />
+          <CustomSelect
+            size="sm"
+            ariaLabel="Filtrar por tipo de item"
             value={subFilter}
-            onChange={(e) => setSubFilter(e.target.value as 'all' | 'projects' | 'reminders')}
-          >
-            <option value="all">Todos os tipos</option>
-            <option value="projects">Somente Projetos</option>
-            <option value="reminders">Com Lembrete</option>
-          </select>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() =>
-              openNewItemModal({
-                listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '',
-                starred: activeFilter === 'favorites'
-              })
-            }
-          >
-            <Plus size={14} aria-hidden="true" /> Nova tarefa
-          </button>
+            onChange={(val) => setSubFilter(val as 'all' | 'projects' | 'reminders')}
+            style={{ minWidth: 148 }}
+            options={[
+              { value: 'all', label: 'Todos os tipos' },
+              { value: 'projects', label: 'Somente projetos' },
+              { value: 'reminders', label: 'Com lembrete' }
+            ]}
+          />
+          {!isDemoMode && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() =>
+                openNewItemModal({
+                  listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '',
+                  starred: activeFilter === 'favorites'
+                })
+              }
+            >
+              <Plus size={14} aria-hidden="true" /> Nova tarefa
+            </button>
+          )}
         </div>
       </div>
 
@@ -203,41 +209,46 @@ export function TasksView() {
       {/* Items + Inline Quick Capture */}
       <div className="view-scroll">
         <div style={{ maxWidth: 820, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <form onSubmit={handleQuickAdd} className="quick-capture">
-            <Plus size={15} color="var(--muted)" aria-hidden="true" style={{ flexShrink: 0 }} />
-            <input
-              type="text"
-              className="quick-capture-input"
-              aria-label={`Adicionar tarefa rápida em ${activeTitle}`}
-              value={quickTitle}
-              onChange={(e) => setQuickTitle(e.target.value)}
-              placeholder={`Adicionar tarefa rápida em "${activeTitle}" e pressionar Enter…`}
-            />
-            {quickTitle.trim() && (
-              <button type="submit" className="btn btn-primary btn-sm" style={{ minHeight: 26 }}>Adicionar</button>
-            )}
-          </form>
+          {!isDemoMode && (
+            <form onSubmit={handleQuickAdd} className="quick-capture">
+              <Plus size={15} color="var(--muted)" aria-hidden="true" style={{ flexShrink: 0 }} />
+              <input
+                type="text"
+                className="quick-capture-input"
+                aria-label={`Adicionar tarefa rápida em ${activeTitle}`}
+                value={quickTitle}
+                onChange={(e) => setQuickTitle(e.target.value)}
+                placeholder={`Adicionar tarefa rápida em "${activeTitle}" e pressionar Enter…`}
+              />
+              {quickTitle.trim() && (
+                <button type="submit" className="btn btn-primary btn-sm" style={{ minHeight: 26 }}>Adicionar</button>
+              )}
+            </form>
+          )}
 
           {filtered.length === 0 ? (
             <div style={{ borderRadius: 12, border: '1px dashed var(--border)', padding: 36, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
               <div style={{ fontSize: 14, color: 'var(--muted)' }}>Nenhum item nesta lista</div>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() =>
-                  openNewItemModal({
-                    listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '',
-                    starred: activeFilter === 'favorites'
-                  })
-                }
-              >
-                Criar nova tarefa ou projeto
-              </button>
+              {!isDemoMode && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() =>
+                    openNewItemModal({
+                      listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '',
+                      starred: activeFilter === 'favorites'
+                    })
+                  }
+                >
+                  Criar nova tarefa ou projeto
+                </button>
+              )}
             </div>
           ) : (
             <div className="item-list">
               {filtered.map((item) => {
-                const overdue = isOverdue(item);
+                const reminderStatus = getReminderStatus(item);
+                const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
                 const col = kanbanColumns.find((c) => c.id === item.kanbanColumnId);
                 const stats = getChecklistStats(item);
                 const snippet = stripMarkdown(item.description);
@@ -253,7 +264,7 @@ export function TasksView() {
                   <div key={item.id} className="item-row">
                     <button
                       type="button"
-                      className={`check-circle ${overdue ? 'overdue' : ''} ${item.completed ? 'done' : ''}`}
+                      className={`check-circle ${statusClass} ${item.completed ? 'done' : ''}`}
                       style={{ marginTop: 2 }}
                       aria-label={item.completed ? `Reabrir ${item.title}` : `Concluir ${item.title}`}
                       aria-pressed={item.completed}
@@ -262,81 +273,80 @@ export function TasksView() {
                       {item.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
                     </button>
 
-                    <Link
-                      to={itemHref}
-                      onClick={(e) => {
-                        if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-                          e.preventDefault();
-                          openItemModal(item.id);
-                        }
-                      }}
-                      style={{ flex: 1, minWidth: 0 }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <span
-                          style={{
-                            fontSize: 14,
-                            fontWeight: 500,
-                            textDecoration: item.completed ? 'line-through' : 'none',
-                            color: item.completed ? 'var(--muted)' : 'var(--fg)'
-                          }}
-                        >
-                          {item.title}
-                        </span>
-                      </div>
-
-                      {snippet && (
-                        <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {snippet}
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <Link
+                        to={itemHref}
+                        onClick={(e) => {
+                          if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                            e.preventDefault();
+                            openItemModal(item.id);
+                          }
+                        }}
+                        style={{ display: 'block' }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span
+                            style={{
+                              fontSize: '0.875rem',
+                              fontWeight: 500,
+                              textDecoration: item.completed ? 'line-through' : 'none',
+                              color: item.completed ? 'var(--muted)' : 'var(--fg)'
+                            }}
+                          >
+                            {item.title}
+                          </span>
                         </div>
-                      )}
+
+                        {snippet && (
+                          <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {snippet}
+                          </div>
+                        )}
+                      </Link>
 
                       {hasMeta && (
-                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 6, fontSize: 11 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 6, fontSize: '0.75rem' }}>
                           {item.reminderEnabled && item.reminderAt && (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: overdue ? 'var(--error-text)' : 'var(--muted)', fontWeight: overdue ? 600 : 400 }} className="mono">
-                              <Bell size={11} aria-hidden="true" /> {formatReminderShort(item.reminderAt)}
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                color:
+                                  reminderStatus === 'overdue'
+                                    ? 'var(--error-text)'
+                                    : reminderStatus === 'past-time'
+                                      ? 'var(--warning-text)'
+                                      : 'var(--muted)',
+                                fontWeight: reminderStatus !== 'none' ? 600 : 400
+                              }}
+                              className="mono"
+                            >
+                              <Bell size={12} aria-hidden="true" /> {formatReminderShort(item.reminderAt)}
                             </span>
                           )}
                           {col && (
-                            <span
-                              role="link"
-                              tabIndex={0}
+                            <Link
+                              to="/kanban"
                               className="kanban-col-link"
                               title={`Abrir "${col.name}" no Quadro Kanban`}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                if (e.ctrlKey || e.metaKey) {
-                                  window.open('/kanban', '_blank', 'noopener');
-                                } else {
-                                  navigate('/kanban');
-                                }
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  navigate('/kanban');
-                                }
-                              }}
                             >
                               {col.name}
-                            </span>
+                            </Link>
                           )}
                           {item.isProject && stats.total > 0 && (
                             <span className="mono" style={{ color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                              <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}
+                              <CheckSquare size={12} aria-hidden="true" /> {stats.done}/{stats.total}
                             </span>
                           )}
                           {item.isProject && item.comments.length > 0 && (
                             <span style={{ color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                              <MessageSquare size={11} aria-hidden="true" /> {item.comments.length}
+                              <MessageSquare size={12} aria-hidden="true" /> {item.comments.length}
                             </span>
                           )}
                         </div>
                       )}
-                    </Link>
+                    </div>
 
                     <button
                       type="button"

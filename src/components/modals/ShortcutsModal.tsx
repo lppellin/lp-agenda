@@ -24,7 +24,8 @@ const CALENDAR_SHORTCUTS: ShortcutRow[] = [
   { keys: ['W'], description: 'Visão Semana' },
   { keys: ['D'], description: 'Visão Dia' },
   { keys: [','], description: 'Voltar período (mês, semana ou dia)' },
-  { keys: ['.'], description: 'Avançar período (mês, semana ou dia)' }
+  { keys: ['.'], description: 'Avançar período (mês, semana ou dia)' },
+  { keys: ['T'], description: 'Ir para Hoje (em qualquer visão)' }
 ];
 
 interface ShortcutsModalProps {
@@ -102,17 +103,13 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
       boxStyle={{ maxWidth: 480 }}
     >
       <div className="modal-header">
-        <span
-          id="shortcuts-modal-title"
-          style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 14 }}
-        >
+        <h2 id="shortcuts-modal-title" className="modal-title">
           <Keyboard size={16} color="var(--primary-text)" aria-hidden="true" />
-          Atalhos de teclado
-        </span>
+          <span>Atalhos de teclado</span>
+        </h2>
         <button
           type="button"
-          className="btn btn-icon btn-sm"
-          style={{ border: 0 }}
+          className="btn btn-ghost btn-icon btn-sm"
           aria-label="Fechar modal"
           onClick={onClose}
         >

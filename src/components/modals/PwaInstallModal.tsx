@@ -43,14 +43,13 @@ export function PwaInstallModal() {
       boxStyle={{ maxWidth: 440 }}
     >
       <div className="modal-header">
-        <span id="pwa-modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 14 }}>
+        <h2 id="pwa-modal-title" className="modal-title">
           <Smartphone size={16} color="var(--primary-text)" aria-hidden="true" />
-          Instalar no Celular (PWA)
-        </span>
+          <span>Instalar no celular (PWA)</span>
+        </h2>
         <button
           type="button"
-          className="btn btn-icon btn-sm"
-          style={{ border: 0 }}
+          className="btn btn-ghost btn-icon btn-sm"
           aria-label="Fechar modal"
           onClick={() => setPwaModalOpen(false)}
         >

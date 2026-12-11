@@ -18,6 +18,7 @@ import {
 import type { RecurrenceFreq, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
+import { usePresence } from '../../utils/usePresence';
 import { MarkdownEditor } from '../MarkdownEditor';
 import { CustomSelect } from '../ui/CustomSelect';
 import { DatePicker } from '../ui/DatePicker';
@@ -65,13 +66,15 @@ export function ItemModal() {
 
   const defaultTodoColumnId =
     kanbanColumns.find((c) => /a fazer|todo/i.test(c.name))?.id || kanbanColumns[0]?.id || '';
+  const { mounted } = usePresence(isOpen, 170);
 
   useEffect(() => {
-    if (!isOpen) {
+    if (!mounted) {
       setDraft(null);
       setTitleError(null);
       return;
     }
+    if (!isOpen) return;
 
     if (editingItemId) {
       const existing = itemsRef.current.find((i) => i.id === editingItemId);
@@ -119,9 +122,9 @@ export function ItemModal() {
     setEditingCommentId(null);
     setEditingCommentText('');
     setHideCompletedByChecklist({});
-  }, [isOpen, editingItemId, newItemDefaults, lists, defaultTodoColumnId]);
+  }, [isOpen, mounted, editingItemId, newItemDefaults, lists, defaultTodoColumnId]);
 
-  if (!isOpen || !draft) return null;
+  if (!mounted || !draft) return null;
 
   const remDate = draft.reminderAt ? draft.reminderAt.slice(0, 10) : toDateStr(new Date());
   const remTime = draft.reminderAt && draft.reminderAt.length >= 16 ? draft.reminderAt.slice(11, 16) : '12:00';

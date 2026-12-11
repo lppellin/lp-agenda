@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
+import { usePresence } from '../../utils/usePresence';
 
 export interface SelectOption {
   value: string;
@@ -39,6 +40,7 @@ export function CustomSelect({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
+  const { mounted, state } = usePresence(open, 150);
 
   const selectedIdx = Math.max(0, options.findIndex((o) => o.value === value));
   const selected = options.find((o) => o.value === value);
@@ -153,12 +155,13 @@ export function CustomSelect({
         />
       </button>
 
-      {open && (
+      {mounted && (
         <div
           id={listboxId}
           ref={listRef}
           role="listbox"
           aria-label={ariaLabel}
+          data-state={state}
           className={`ui-popover ui-select-menu ${openUp ? 'up' : ''}`}
         >
           {options.map((opt, idx) => {

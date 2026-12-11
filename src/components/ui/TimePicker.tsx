@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { Clock } from 'lucide-react';
+import { usePresence } from '../../utils/usePresence';
 
 interface TimePickerProps {
   id?: string;
@@ -32,6 +33,7 @@ export const TimePicker = forwardRef<HTMLButtonElement, TimePickerProps>(functio
   const internalTriggerRef = useRef<HTMLButtonElement>(null);
   const hoursColRef = useRef<HTMLDivElement>(null);
   const minsColRef = useRef<HTMLDivElement>(null);
+  const { mounted, state } = usePresence(open, 150);
 
   const [hh, mm] = /^\d{2}:\d{2}$/.test(value) ? value.split(':') : ['09', '00'];
 
@@ -114,10 +116,11 @@ export const TimePicker = forwardRef<HTMLButtonElement, TimePickerProps>(functio
         />
       </button>
 
-      {open && (
+      {mounted && (
         <div
           role="dialog"
           aria-label="Selecionar horário"
+          data-state={state}
           className={`ui-popover ui-time-popover ${openUp ? 'up' : ''}`}
         >
           <div className="ui-time-cols">

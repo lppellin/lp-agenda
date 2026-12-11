@@ -7,6 +7,7 @@ import { SimpleListModal } from '../../components/modals/SimpleListModal';
 import { CustomSelect } from '../../components/ui/CustomSelect';
 import { formatReminderShort, getChecklistStats, getReminderSortTimestamp, getReminderStatus } from '../../utils/dates';
 import { isRecurringTask } from '../../utils/recurrence';
+import { usePresence } from '../../utils/usePresence';
 
 type KanbanSortMode = 'manual' | 'reminder' | 'starred' | 'title' | 'newest';
 
@@ -17,6 +18,49 @@ const KANBAN_SORT_OPTIONS: { value: KanbanSortMode; label: string }[] = [
   { value: 'title', label: 'Título (A–Z)' },
   { value: 'newest', label: 'Mais recentes' }
 ];
+
+function KanbanSortPopover({
+  open,
+  colName,
+  sortMode,
+  onSelect
+}: {
+  open: boolean;
+  colName: string;
+  sortMode: KanbanSortMode;
+  onSelect: (mode: KanbanSortMode) => void;
+}) {
+  const { mounted, state } = usePresence(open, 150);
+  if (!mounted) return null;
+  return (
+    <div
+      className="ui-popover kanban-sort-menu"
+      data-state={state}
+      role="menu"
+      aria-label={`Ordenação de ${colName}`}
+    >
+      <div className="tracking-config-title">Ordenar coluna</div>
+      {KANBAN_SORT_OPTIONS.map((opt) => {
+        const selected = sortMode === opt.value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="menuitemradio"
+            aria-checked={selected}
+            className={`ui-select-option ${selected ? 'selected' : ''}`}
+            onClick={() => onSelect(opt.value)}
+          >
+            <span>{opt.label}</span>
+            {selected && (
+              <Check size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" className="ui-select-check" />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 const KANBAN_SORT_STORAGE_KEY = 'lp_agenda_kanban_col_sort_v1';
 
@@ -260,29 +304,12 @@ export function KanbanView() {
                     >
                       <ArrowUpDown size={13} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
                     </button>
-                    {openSortColId === col.id && (
-                      <div className="ui-popover kanban-sort-menu" role="menu" aria-label={`Ordenação de ${col.name}`}>
-                        <div className="tracking-config-title">Ordenar coluna</div>
-                        {KANBAN_SORT_OPTIONS.map((opt) => {
-                          const selected = sortMode === opt.value;
-                          return (
-                            <button
-                              key={opt.value}
-                              type="button"
-                              role="menuitemradio"
-                              aria-checked={selected}
-                              className={`ui-select-option ${selected ? 'selected' : ''}`}
-                              onClick={() => setColumnSort(col.id, opt.value)}
-                            >
-                              <span>{opt.label}</span>
-                              {selected && (
-                                <Check size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" className="ui-select-check" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <KanbanSortPopover
+                      open={openSortColId === col.id}
+                      colName={col.name}
+                      sortMode={sortMode}
+                      onSelect={(mode) => setColumnSort(col.id, mode)}
+                    />
                   </div>
                   <button
                     type="button"

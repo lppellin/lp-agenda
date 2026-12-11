@@ -3,6 +3,7 @@ import { Calendar, Check, Repeat, Trash2, X } from 'lucide-react';
 import { COLOR_PALETTE, type CalendarEvent, type RecurrenceEditScope, type RecurrenceFreq } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
+import { usePresence } from '../../utils/usePresence';
 import { MarkdownEditor } from '../MarkdownEditor';
 import { CustomSelect } from '../ui/CustomSelect';
 import { DatePicker } from '../ui/DatePicker';
@@ -55,9 +56,10 @@ export function EventModal() {
 
   const titleRef = useRef<HTMLInputElement>(null);
   const endTimeRef = useRef<HTMLButtonElement>(null);
+  const { mounted } = usePresence(isOpen, 170);
 
   useEffect(() => {
-    if (!isOpen) {
+    if (!mounted) {
       setDraft(null);
       setIsExistingRecurring(false);
       setOccurrenceDate('');
@@ -66,6 +68,7 @@ export function EventModal() {
       setTimeError(null);
       return;
     }
+    if (!isOpen) return;
     if (editingEventId) {
       const existing = events.find((e) => e.id === editingEventId);
       if (existing) {
@@ -119,9 +122,9 @@ export function EventModal() {
     setSelectedScope('single');
     setTitleError(null);
     setTimeError(null);
-  }, [isOpen, editingEventId, editingEventOccurrenceDate, newEventDate, events]);
+  }, [isOpen, mounted, editingEventId, editingEventOccurrenceDate, newEventDate, events]);
 
-  if (!isOpen || !draft) return null;
+  if (!mounted || !draft) return null;
 
   const timeChips = getTimeSuggestionChips();
   const spanDays = getEventSpanDays(draft);

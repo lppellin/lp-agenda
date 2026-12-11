@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Smartphone, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
+import { usePresence } from '../../utils/usePresence';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -11,6 +12,7 @@ interface BeforeInstallPromptEvent extends Event {
 export function PwaInstallModal() {
   const { pwaModalOpen, setPwaModalOpen, notify } = useWorkspace();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const { mounted } = usePresence(pwaModalOpen, 170);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -21,7 +23,7 @@ export function PwaInstallModal() {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
-  if (!pwaModalOpen) return null;
+  if (!mounted) return null;
 
   const triggerNativeInstall = async () => {
     if (!deferredPrompt) return;

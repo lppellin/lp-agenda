@@ -199,22 +199,7 @@ export function HomeView() {
           {entry.allDay ? 'Dia inteiro' : entry.time}
         </span>
         <div className="cal-agenda-content">
-          {entry.isProjectedOccurrence ? (
-            <span
-              style={{
-                width: 15,
-                height: 15,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--muted)',
-                flexShrink: 0
-              }}
-              title="Ocorrência recorrente futura"
-            >
-              <Repeat size={12} aria-hidden="true" />
-            </span>
-          ) : (
+          {!entry.isProjectedOccurrence && (
             <button
               type="button"
               className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}

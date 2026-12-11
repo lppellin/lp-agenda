@@ -12,6 +12,7 @@ import {
 } from '../../utils/dates';
 import { buildTrackingData } from '../../utils/tracking';
 import { isRecurringTask } from '../../utils/recurrence';
+import { usePresence } from '../../utils/usePresence';
 
 const TRACKING_PREVIEW_LIMIT = 3;
 
@@ -143,6 +144,7 @@ interface TrackingConfigButtonProps {
 function TrackingConfigButton({ open, onToggle, onClose }: TrackingConfigButtonProps) {
   const { kanbanColumns, updateColumn } = useWorkspace();
   const wrapRef = useRef<HTMLDivElement>(null);
+  const { mounted, state } = usePresence(open, 150);
 
   useEffect(() => {
     if (!open) return;
@@ -183,9 +185,10 @@ function TrackingConfigButton({ open, onToggle, onClose }: TrackingConfigButtonP
         <SlidersHorizontal size={13} aria-hidden="true" />
       </button>
 
-      {open && (
+      {mounted && (
         <div
           className="tracking-config-popover"
+          data-state={state}
           role="dialog"
           aria-label="Colunas acompanhadas do Kanban"
           onClick={(e) => e.stopPropagation()}
@@ -286,38 +289,40 @@ function TrackingGroupSection({
         <span className={`badge ${overdue && items.length ? 'badge-error' : badgeClass}`}>{items.length}</span>
       </button>
 
-      {open && (
-        <div style={{ marginTop: 8 }}>
-          {items.length ? (
-            <>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {visibleItems.map((i) => (
-                  <TrackingCard key={i.id} item={i} overdue={overdue} showColumnTag={showColumnTag} />
-                ))}
+      <div className={`collapsible-grid ${open ? 'open' : ''}`} inert={!open}>
+        <div className="collapsible-inner">
+          <div style={{ marginTop: 8 }}>
+            {items.length ? (
+              <>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {visibleItems.map((i) => (
+                    <TrackingCard key={i.id} item={i} overdue={overdue} showColumnTag={showColumnTag} />
+                  ))}
+                </div>
+                {hiddenCount > 0 && (
+                  <button
+                    type="button"
+                    className="tracking-more-btn"
+                    aria-expanded={showAll}
+                    onClick={onToggleShowAll}
+                  >
+                    <span>{showAll ? 'Menos' : `Mais ${hiddenCount}`}</span>
+                    <ChevronDown
+                      size={13}
+                      aria-hidden="true"
+                      className={`tracking-more-chevron ${showAll ? 'expanded' : ''}`}
+                    />
+                  </button>
+                )}
+              </>
+            ) : (
+              <div style={{ border: '1px dashed var(--border)', borderRadius: 12, padding: 12, textAlign: 'center', fontSize: 12, color: 'var(--muted)' }}>
+                {emptyText}
               </div>
-              {hiddenCount > 0 && (
-                <button
-                  type="button"
-                  className="tracking-more-btn"
-                  aria-expanded={showAll}
-                  onClick={onToggleShowAll}
-                >
-                  <span>{showAll ? 'Menos' : `Mais ${hiddenCount}`}</span>
-                  <ChevronDown
-                    size={13}
-                    aria-hidden="true"
-                    className={`tracking-more-chevron ${showAll ? 'expanded' : ''}`}
-                  />
-                </button>
-              )}
-            </>
-          ) : (
-            <div style={{ border: '1px dashed var(--border)', borderRadius: 12, padding: 12, textAlign: 'center', fontSize: 12, color: 'var(--muted)' }}>
-              {emptyText}
-            </div>
-          )}
+            )}
+          </div>
         </div>
-      )}
+      </div>
     </section>
   );
 }
@@ -596,11 +601,14 @@ export function RightFocusPanel() {
 
   return (
     <>
-      {rightPanelOpen && (
-        <aside className="right-panel" aria-label="Acompanhamento de tarefas">
-          <PanelBody onClose={() => setRightPanelOpen(false)} />
-        </aside>
-      )}
+      <aside
+        className={`right-panel ${rightPanelOpen ? 'open' : 'collapsed'}`}
+        aria-label="Acompanhamento de tarefas"
+        aria-hidden={!rightPanelOpen}
+        inert={!rightPanelOpen}
+      >
+        <PanelBody onClose={() => setRightPanelOpen(false)} />
+      </aside>
 
       <ModalDialog
         open={mobileDrawerOpen}

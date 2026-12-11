@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { COLOR_PALETTE } from '../../../shared/types';
 import { ModalDialog } from './ModalDialog';
+import { usePresence } from '../../utils/usePresence';
 
 interface SimpleListModalProps {
   open: boolean;
@@ -34,6 +35,7 @@ export function SimpleListModal({
   const [color, setColor] = useState(initialColor);
   const [checked, setChecked] = useState(initialChecked);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { mounted } = usePresence(open, 170);
 
   useEffect(() => {
     if (open) {
@@ -44,7 +46,7 @@ export function SimpleListModal({
     }
   }, [open, initialName, initialColor, initialChecked]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return (
     <ModalDialog

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
@@ -218,6 +218,32 @@ function RouteTitleSync() {
   return null;
 }
 
+function AnimatedRoutes() {
+  const { pathname } = useLocation();
+  const prevPathRef = useRef(pathname);
+  const [animate, setAnimate] = useState(false);
+
+  useEffect(() => {
+    if (prevPathRef.current !== pathname) {
+      prevPathRef.current = pathname;
+      setAnimate(true);
+    }
+  }, [pathname]);
+
+  return (
+    <div key={pathname} className={`page-transition ${animate ? 'animate' : ''}`}>
+      <Routes>
+        <Route path="/" element={<HomeView />} />
+        <Route path="/calendario" element={<CalendarView />} />
+        <Route path="/tarefas" element={<TasksView />} />
+        <Route path="/tarefas/:listId" element={<TasksView />} />
+        <Route path="/kanban" element={<KanbanView />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </div>
+  );
+}
+
 function AppShell() {
   return (
     <div className="app-shell">
@@ -233,14 +259,7 @@ function AppShell() {
         <LeftNavRail />
 
         <main id="main-content" tabIndex={-1} className="main-panel">
-          <Routes>
-            <Route path="/" element={<HomeView />} />
-            <Route path="/calendario" element={<CalendarView />} />
-            <Route path="/tarefas" element={<TasksView />} />
-            <Route path="/tarefas/:listId" element={<TasksView />} />
-            <Route path="/kanban" element={<KanbanView />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          <AnimatedRoutes />
         </main>
 
         <RightFocusPanel />

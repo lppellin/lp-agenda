@@ -27,6 +27,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { isOverdue, isPastReminderTime } from '../../utils/dates';
 import { ModalDialog } from '../modals/ModalDialog';
 import { ShortcutsModal } from '../modals/ShortcutsModal';
+import { usePresence } from '../../utils/usePresence';
 
 export function TopSearchBar() {
   const {
@@ -64,6 +65,8 @@ export function TopSearchBar() {
   const [clearing, setClearing] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const userMenuPresence = usePresence(userMenuOpen, 150);
+  const menuPresence = usePresence(menuOpen, 150);
 
   const overdueCount = items.filter((i) => isOverdue(i)).length;
   const pastTimeCount = items.filter((i) => isPastReminderTime(i)).length;
@@ -165,8 +168,8 @@ export function TopSearchBar() {
           <ChevronDown size={13} color="var(--muted)" aria-hidden="true" className="hide-mobile" />
         </button>
 
-        {userMenuOpen && (
-          <div className="dropdown-menu" role="menu" onKeyDown={handleMenuKeyDown} style={{ left: 0, right: 'auto', width: 248 }}>
+        {userMenuPresence.mounted && (
+          <div className="dropdown-menu origin-tl" data-state={userMenuPresence.state} role="menu" onKeyDown={handleMenuKeyDown} style={{ left: 0, right: 'auto', width: 248 }}>
             <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--border)', marginBottom: 4 }}>
               <div style={{ fontWeight: 600, fontSize: '0.8125rem' }}>LP Agenda</div>
               <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 1 }}>
@@ -411,8 +414,8 @@ export function TopSearchBar() {
             <span className="hide-mobile">Novo</span>
           </button>
 
-          {menuOpen && (
-            <div className="dropdown-menu" role="menu" onKeyDown={handleMenuKeyDown}>
+          {menuPresence.mounted && (
+            <div className="dropdown-menu" data-state={menuPresence.state} role="menu" onKeyDown={handleMenuKeyDown}>
               <button
                 type="button"
                 role="menuitem"

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
+import { usePresence } from '../../utils/usePresence';
 import { formatReminderShort, getReminderSortTimestamp, getReminderStatus, pad, toDateStr, type ReminderStatus } from '../../utils/dates';
 import { getEffectiveEndDate, getRecurrenceLabel, isRecurringEvent } from '../../utils/recurrence';
 import { stripMarkdown } from '../../utils/markdown';
@@ -39,6 +40,7 @@ export function CommandSearch() {
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { mounted } = usePresence(searchOpen, 170);
 
   useEffect(() => {
     if (searchOpen) {
@@ -214,7 +216,7 @@ export function CommandSearch() {
     return { activeRows: active, archivedRows: archived, rows: [...active, ...archived] };
   }, [query, items, events, lists, kanbanColumns, navigate, openEventModal, openItemModal, openNewEventModal, openNewItemModal]);
 
-  if (!searchOpen) return null;
+  if (!mounted) return null;
 
   const safeIdx = Math.min(selectedIdx, Math.max(0, rows.length - 1));
 
@@ -223,8 +225,7 @@ export function CommandSearch() {
       open={searchOpen}
       onClose={() => setSearchOpen(false)}
       ariaLabel="Pesquisa global"
-      boxClassName="modal-box"
-      boxStyle={{ maxWidth: 600 }}
+      boxClassName="modal-box cmd-modal-box"
     >
       <div
         style={{

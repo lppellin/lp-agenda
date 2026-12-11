@@ -9,12 +9,14 @@ import {
   type PushClientStatus
 } from '../../services/push';
 import { ModalDialog } from './ModalDialog';
+import { usePresence } from '../../utils/usePresence';
 
 export function PushNotificationsModal() {
   const { pushModalOpen, setPushModalOpen, setPwaModalOpen, notify } = useWorkspace();
   const [status, setStatus] = useState<PushClientStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<'subscribe' | 'unsubscribe' | 'test' | null>(null);
+  const { mounted } = usePresence(pushModalOpen, 170);
 
   const refreshStatus = useCallback(async () => {
     setLoading(true);
@@ -32,7 +34,7 @@ export function PushNotificationsModal() {
     }
   }, [pushModalOpen, refreshStatus]);
 
-  if (!pushModalOpen) return null;
+  if (!mounted) return null;
 
   const handleEnable = async () => {
     setBusy('subscribe');

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { MONTHS_PT, toDateStr } from '../../utils/dates';
+import { usePresence } from '../../utils/usePresence';
 
 interface DatePickerProps {
   id?: string;
@@ -42,6 +43,7 @@ export function DatePicker({
   const [viewMonth, setViewMonth] = useState<Date>(() => parseIsoDate(value) || new Date());
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const { mounted, state } = usePresence(open, 150);
 
   const todayStr = toDateStr(new Date());
 
@@ -130,10 +132,11 @@ export function DatePicker({
         />
       </button>
 
-      {open && (
+      {mounted && (
         <div
           role="dialog"
           aria-label="Selecionar data"
+          data-state={state}
           className={`ui-popover ui-date-popover ${openUp ? 'up' : ''}`}
         >
           <div className="ui-date-header">

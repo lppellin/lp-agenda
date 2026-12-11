@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { usePresence } from '../../utils/usePresence';
 
 interface ModalDialogProps {
   open: boolean;
@@ -23,42 +24,42 @@ export function ModalDialog({
 }: ModalDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  const isDrawer = dialogClassName.includes('drawer-right');
+  const { mounted, state } = usePresence(open, isDrawer ? 200 : 160);
 
   useEffect(() => {
     const dialog = dialogRef.current;
 
-    if (open) {
-      if (!triggerRef.current && document.activeElement instanceof HTMLElement) {
+    if (mounted) {
+      if (open && !triggerRef.current && document.activeElement instanceof HTMLElement) {
         triggerRef.current = document.activeElement;
       }
       if (dialog && !dialog.open) {
         dialog.showModal();
       }
-      return () => {
-        if (dialog?.open) {
-          dialog.close();
-        }
-        if (triggerRef.current && document.contains(triggerRef.current)) {
-          const el = triggerRef.current;
-          triggerRef.current = null;
-          requestAnimationFrame(() => el.focus());
-        } else {
-          triggerRef.current = null;
-        }
-      };
-    }
-
-    if (dialog?.open) {
+    } else if (dialog?.open) {
       dialog.close();
+    }
+  }, [mounted, open]);
+
+  useEffect(() => {
+    if (open) return;
+    if (triggerRef.current && document.contains(triggerRef.current)) {
+      const el = triggerRef.current;
+      triggerRef.current = null;
+      requestAnimationFrame(() => el.focus());
+    } else {
+      triggerRef.current = null;
     }
   }, [open]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return (
     <dialog
       ref={dialogRef}
       className={dialogClassName}
+      data-state={state}
       aria-labelledby={ariaLabelledBy}
       aria-label={ariaLabel}
       onCancel={(e) => {

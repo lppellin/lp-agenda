@@ -3,6 +3,7 @@ import { AlertCircle, Calendar, Check, FileSpreadsheet, Upload, X } from 'lucide
 import { COLOR_PALETTE } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
+import { usePresence } from '../../utils/usePresence';
 import {
   materializeImportedEvents,
   parseCalendarFile,
@@ -25,23 +26,24 @@ export function CalendarImportModal() {
   const [dragActive, setDragActive] = useState(false);
   const [importing, setImporting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const { mounted } = usePresence(importModalOpen, 170);
 
   useEffect(() => {
-    if (!importModalOpen) {
+    if (!mounted) {
       setFileName(null);
       setParsed(null);
       setErrorMsg(null);
       setDragActive(false);
       setImporting(false);
     }
-  }, [importModalOpen]);
+  }, [mounted]);
 
   const previewStats = useMemo(() => {
     if (!parsed) return null;
     return materializeImportedEvents(parsed.events, color, events, skipDuplicates);
   }, [parsed, color, events, skipDuplicates]);
 
-  if (!importModalOpen) return null;
+  if (!mounted) return null;
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;

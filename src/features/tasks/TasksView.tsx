@@ -1,11 +1,20 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Bell, Check, CheckSquare, MessageSquare, Pencil, Plus, Star } from 'lucide-react';
+import { Bell, Check, CheckSquare, MessageSquare, Pencil, Plus, Repeat, Star } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../../components/modals/SimpleListModal';
 import { CustomSelect } from '../../components/ui/CustomSelect';
-import { formatReminderShort, getChecklistStats, getReminderStatus, offsetDateTimeISO, toDateStr, uid } from '../../utils/dates';
+import {
+  formatReminderShort,
+  getChecklistStats,
+  getReminderSortTimestamp,
+  getReminderStatus,
+  offsetDateTimeISO,
+  toDateStr,
+  uid
+} from '../../utils/dates';
+import { isRecurringTask } from '../../utils/recurrence';
 import { stripMarkdown } from '../../utils/markdown';
 
 export function TasksView() {
@@ -75,9 +84,11 @@ export function TasksView() {
       const ao = statusRank(getReminderStatus(a));
       const bo = statusRank(getReminderStatus(b));
       if (ao !== bo) return ao - bo;
-      if (a.reminderAt && b.reminderAt) return new Date(a.reminderAt).getTime() - new Date(b.reminderAt).getTime();
-      if (a.reminderAt) return -1;
-      if (b.reminderAt) return 1;
+      if (a.reminderEnabled && a.reminderAt && b.reminderEnabled && b.reminderAt) {
+        return getReminderSortTimestamp(a) - getReminderSortTimestamp(b);
+      }
+      if (a.reminderEnabled && a.reminderAt) return -1;
+      if (b.reminderEnabled && b.reminderAt) return 1;
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
 
@@ -315,7 +326,8 @@ export function TasksView() {
                               }}
                               className="mono"
                             >
-                              <Bell size={12} aria-hidden="true" /> {formatReminderShort(item.reminderAt)}
+                              <Bell size={12} aria-hidden="true" /> {formatReminderShort(item.reminderAt, item.reminderAllDay)}
+                              {isRecurringTask(item) && <Repeat size={11} aria-hidden="true" />}
                             </span>
                           )}
                           {col && (

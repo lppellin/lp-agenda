@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
-import { formatReminderShort, getReminderStatus, pad, toDateStr, type ReminderStatus } from '../../utils/dates';
+import { formatReminderShort, getReminderSortTimestamp, getReminderStatus, pad, toDateStr, type ReminderStatus } from '../../utils/dates';
 import { getEffectiveEndDate, getRecurrenceLabel, isRecurringEvent } from '../../utils/recurrence';
 import { stripMarkdown } from '../../utils/markdown';
 
@@ -154,15 +154,17 @@ export function CommandSearch() {
         let hint = stripMarkdown(item.description).slice(0, 72);
         if (clText.toLowerCase().includes(q) && !item.title.toLowerCase().includes(q)) hint = 'Encontrado em checklist';
         else if (cmText.toLowerCase().includes(q) && !item.title.toLowerCase().includes(q)) hint = 'Encontrado em comentário';
-        const remTs = item.reminderEnabled && item.reminderAt ? new Date(item.reminderAt).getTime() : NaN;
+        const remTs = item.reminderEnabled && item.reminderAt ? getReminderSortTimestamp(item) : NaN;
         const createdTs = new Date(item.createdAt).getTime() || 0;
-        const sortTs = !Number.isNaN(remTs) ? remTs : createdTs;
+        const sortTs = Number.isFinite(remTs) ? remTs : createdTs;
         const row: PaletteRow = {
           key: `it_${item.id}`,
           title: item.title,
           subtitle:
             hint ||
-            (item.reminderEnabled && item.reminderAt ? `Lembrete: ${formatReminderShort(item.reminderAt)}` : 'Sem descrição'),
+            (item.reminderEnabled && item.reminderAt
+              ? `Lembrete: ${formatReminderShort(item.reminderAt, item.reminderAllDay)}`
+              : 'Sem descrição'),
           badge: item.completed ? 'Concluída' : item.isProject ? 'Projeto' : 'Tarefa',
           reminderStatus: getReminderStatus(item),
           dimmed: item.completed,

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Bell, Check, ChevronDown, ChevronRight, Plus, SlidersHorizontal, Star } from 'lucide-react';
+import { Bell, Check, ChevronDown, ChevronRight, Plus, Repeat, SlidersHorizontal, Star } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from '../modals/ModalDialog';
@@ -11,6 +11,7 @@ import {
   isPastReminderTime
 } from '../../utils/dates';
 import { buildTrackingData } from '../../utils/tracking';
+import { isRecurringTask } from '../../utils/recurrence';
 
 const TRACKING_PREVIEW_LIMIT = 3;
 
@@ -71,8 +72,9 @@ function TrackingCard({
         {hasMeta && (
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 }}>
             {overdue ? (
-              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--error-text)' }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--error-text)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                 {formatRelativeOverdue(item.reminderAt)}
+                {item.reminderEnabled && item.reminderAt && isRecurringTask(item) && <Repeat size={11} aria-hidden="true" />}
               </span>
             ) : item.reminderEnabled && item.reminderAt ? (
               <span
@@ -86,7 +88,8 @@ function TrackingCard({
                 }}
               >
                 <Bell size={12} aria-hidden="true" />
-                {formatReminderShort(item.reminderAt)}
+                {formatReminderShort(item.reminderAt, item.reminderAllDay)}
+                {isRecurringTask(item) && <Repeat size={11} aria-hidden="true" />}
               </span>
             ) : null}
             {col && (

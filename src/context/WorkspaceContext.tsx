@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { CalendarEvent, KanbanColumn, RecurrenceEditScope, TaskItem, TaskList, WorkspaceSnapshot } from '../../shared/types';
+import type { CalendarEvent, KanbanColumn, RecurrenceEditScope, RecurrenceFreq, TaskItem, TaskList, WorkspaceSnapshot } from '../../shared/types';
 import {
   api,
   getBackendMode,
@@ -10,7 +10,7 @@ import {
   writeLocal
 } from '../services/api';
 import { uid } from '../utils/dates';
-import { addDaysToDateStr, diffDaysBetween } from '../utils/recurrence';
+import { addDaysToDateStr, diffDaysBetween, resolveTaskCompletion } from '../utils/recurrence';
 import { syncBrazilHolidaysFromGoogle } from '../utils/brazilHolidays';
 import { installGlobalTextUndoRedo } from '../utils/textHistory';
 
@@ -84,6 +84,9 @@ export interface ItemModalDefaults {
   starred?: boolean;
   reminderEnabled?: boolean;
   reminderAt?: string;
+  reminderAllDay?: boolean;
+  recurrence?: RecurrenceFreq;
+  recurrenceEnd?: string;
   listId?: string;
   kanbanColumnId?: string;
 }
@@ -473,10 +476,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const now = Date.now();
       for (const item of snapshot.items) {
         if (item.completed || !item.reminderEnabled || !item.reminderAt) continue;
-        if (firedRemindersRef.current.has(item.id)) continue;
-        const ts = new Date(item.reminderAt).getTime();
+        const triggerIso = item.reminderAllDay ? `${item.reminderAt.slice(0, 10)}T09:00` : item.reminderAt;
+        const reminderKey = `${item.id}_${triggerIso}`;
+        if (firedRemindersRef.current.has(reminderKey)) continue;
+        const ts = new Date(triggerIso).getTime();
         if (!Number.isNaN(ts) && ts <= now && now - ts < 60000 * 5) {
-          firedRemindersRef.current.add(item.id);
+          firedRemindersRef.current.add(reminderKey);
           notify(`Lembrete: ${item.title}`, 'Horário agendado atingido', 'success');
           if ('Notification' in window && Notification.permission === 'granted') {
             const title = `LP Agenda — ${item.title}`;
@@ -625,22 +630,34 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const saveItem = useCallback(
     async (item: TaskItem, isNew: boolean, options?: { silent?: boolean }) => {
       const previous = isNew ? null : snapshot.items.find((x) => x.id === item.id) || null;
+      let normalized: TaskItem = item.isProject
+        ? { ...item, recurrence: 'none', recurrenceEnd: '' }
+        : {
+            ...item,
+            recurrenceEnd: item.recurrence && item.recurrence !== 'none' ? item.recurrenceEnd || '' : ''
+          };
+      let advancedToDate: string | null = null;
+      if (!isNew && previous && !previous.completed && normalized.completed) {
+        const res = resolveTaskCompletion(normalized, true, snapshot.kanbanColumns);
+        normalized = res.updated;
+        advancedToDate = res.advancedToDate;
+      }
       setSnapshot((prev) => ({
         ...prev,
-        items: isNew ? [item, ...prev.items] : prev.items.map((x) => (x.id === item.id ? item : x))
+        items: isNew ? [normalized, ...prev.items] : prev.items.map((x) => (x.id === normalized.id ? normalized : x))
       }));
       try {
-        if (isNew) await api.createItem(item);
-        else await api.updateItem(item);
+        if (isNew) await api.createItem(normalized);
+        else await api.updateItem(normalized);
       } catch {
         notify('Salvo localmente', 'Sem conexão com a API Cloudflare no momento');
       }
       pushHistory({
-        label: isNew ? `Criar "${item.title}"` : `Editar "${item.title}"`,
+        label: isNew ? `Criar "${normalized.title}"` : `Editar "${normalized.title}"`,
         undo: async () => {
           if (isNew) {
-            setSnapshot((prev) => ({ ...prev, items: prev.items.filter((x) => x.id !== item.id) }));
-            await api.deleteItem(item.id).catch(() => {});
+            setSnapshot((prev) => ({ ...prev, items: prev.items.filter((x) => x.id !== normalized.id) }));
+            await api.deleteItem(normalized.id).catch(() => {});
           } else if (previous) {
             setSnapshot((prev) => ({
               ...prev,
@@ -653,23 +670,25 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           if (isNew) {
             setSnapshot((prev) => ({
               ...prev,
-              items: prev.items.some((x) => x.id === item.id) ? prev.items : [item, ...prev.items]
+              items: prev.items.some((x) => x.id === normalized.id) ? prev.items : [normalized, ...prev.items]
             }));
-            await api.createItem(item).catch(() => {});
+            await api.createItem(normalized).catch(() => {});
           } else {
             setSnapshot((prev) => ({
               ...prev,
-              items: prev.items.map((x) => (x.id === item.id ? item : x))
+              items: prev.items.map((x) => (x.id === normalized.id ? normalized : x))
             }));
-            await api.updateItem(item).catch(() => {});
+            await api.updateItem(normalized).catch(() => {});
           }
         }
       });
-      if (!options?.silent) {
-        notify(isNew ? (item.isProject ? 'Projeto criado' : 'Tarefa criada') : 'Alterações salvas', item.title, 'success');
+      if (advancedToDate) {
+        notify('Próxima ocorrência agendada', `${normalized.title} · ${advancedToDate.split('-').reverse().join('/')}`, 'success');
+      } else if (!options?.silent) {
+        notify(isNew ? (normalized.isProject ? 'Projeto criado' : 'Tarefa criada') : 'Alterações salvas', normalized.title, 'success');
       }
     },
-    [snapshot.items, notify, pushHistory]
+    [snapshot.items, snapshot.kanbanColumns, notify, pushHistory]
   );
 
   const deleteItem = useCallback(
@@ -714,15 +733,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     async (id: string) => {
       const current = snapshot.items.find((x) => x.id === id);
       if (!current) return;
-      const nextCompleted = !current.completed;
-      let nextCol = current.kanbanColumnId;
-      if (nextCompleted && nextCol) {
-        const doneCol = snapshot.kanbanColumns.find(
-          (c) => c.id === 'col_done' || c.name.toLowerCase().includes('conclu')
-        );
-        if (doneCol) nextCol = doneCol.id;
-      }
-      const updated: TaskItem = { ...current, completed: nextCompleted, kanbanColumnId: nextCol };
+      const { updated, advancedToDate } = resolveTaskCompletion(current, !current.completed, snapshot.kanbanColumns);
       setSnapshot((prev) => ({
         ...prev,
         items: prev.items.map((x) => (x.id === id ? updated : x))
@@ -733,7 +744,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         // ignore
       }
       pushHistory({
-        label: nextCompleted ? `Concluir "${updated.title}"` : `Reabrir "${updated.title}"`,
+        label: advancedToDate
+          ? `Avançar "${updated.title}"`
+          : updated.completed
+            ? `Concluir "${updated.title}"`
+            : `Reabrir "${updated.title}"`,
         undo: async () => {
           setSnapshot((prev) => ({ ...prev, items: prev.items.map((x) => (x.id === id ? current : x)) }));
           await api.updateItem(current).catch(() => {});
@@ -743,9 +758,22 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           await api.updateItem(updated).catch(() => {});
         }
       });
-      notify(nextCompleted ? 'Tarefa concluída' : 'Tarefa reaberta', updated.title, nextCompleted ? 'success' : 'default');
+      if (advancedToDate) {
+        notify(
+          'Próxima ocorrência agendada',
+          `${updated.title} · ${advancedToDate.split('-').reverse().join('/')}`,
+          'success',
+          { label: 'Desfazer', onClick: () => { void undo(); } }
+        );
+      } else {
+        notify(
+          updated.completed ? 'Tarefa concluída' : 'Tarefa reaberta',
+          updated.title,
+          updated.completed ? 'success' : 'default'
+        );
+      }
     },
-    [snapshot.items, snapshot.kanbanColumns, notify, pushHistory]
+    [snapshot.items, snapshot.kanbanColumns, notify, pushHistory, undo]
   );
 
   const toggleItemStarred = useCallback(

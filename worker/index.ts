@@ -4,6 +4,7 @@ import type {
   Checklist,
   ItemComment,
   KanbanColumn,
+  RecurrenceFreq,
   TaskItem,
   TaskList,
   WorkspaceSnapshot
@@ -148,15 +149,20 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
 
   const items: TaskItem[] = (itemsRes.results || []).map((row) => {
     const id = String(row.id);
+    const isProject = Boolean(row.is_project);
+    const rawRec = (row.recurrence ? String(row.recurrence) : 'none') as RecurrenceFreq;
     return {
       id,
       title: String(row.title),
       description: String(row.description_md || ''),
-      isProject: Boolean(row.is_project),
+      isProject,
       completed: Boolean(row.completed),
       starred: String(row.priority || '') === 'high',
       reminderEnabled: Boolean(row.reminder_enabled),
       reminderAt: row.reminder_at ? String(row.reminder_at) : '',
+      reminderAllDay: Boolean(row.reminder_all_day),
+      recurrence: isProject ? 'none' : rawRec || 'none',
+      recurrenceEnd: isProject ? '' : row.recurrence_end ? String(row.recurrence_end) : '',
       listId: row.list_id ? String(row.list_id) : '',
       kanbanColumnId: row.kanban_column_id ? String(row.kanban_column_id) : '',
       kanbanPosition: Number(row.kanban_position || 0),
@@ -230,67 +236,133 @@ app.get('/api/bootstrap', async (c) => {
 app.post('/api/items', async (c) => {
   const item = await c.req.json<TaskItem>();
   const db = c.env.DB;
+  const recurrence: RecurrenceFreq = item.isProject ? 'none' : item.recurrence || 'none';
+  const recurrenceEnd = item.isProject || recurrence === 'none' ? '' : item.recurrenceEnd || '';
 
-  await db
-    .prepare(
-      `INSERT INTO items (id, title, description_md, is_project, completed, priority, reminder_enabled, reminder_at, list_id, kanban_column_id, kanban_position, tags_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-    )
-    .bind(
-      item.id,
-      item.title,
-      item.description || '',
-      item.isProject ? 1 : 0,
-      item.completed ? 1 : 0,
-      item.starred ? 'high' : 'medium',
-      item.reminderEnabled ? 1 : 0,
-      item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
-      item.listId || null,
-      item.kanbanColumnId || null,
-      item.kanbanPosition || 0,
-      '[]',
-      item.createdAt || new Date().toISOString()
-    )
-    .run();
+  try {
+    await db
+      .prepare(
+        `INSERT INTO items (id, title, description_md, is_project, completed, priority, reminder_enabled, reminder_at, reminder_all_day, recurrence, recurrence_end, list_id, kanban_column_id, kanban_position, tags_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+      )
+      .bind(
+        item.id,
+        item.title,
+        item.description || '',
+        item.isProject ? 1 : 0,
+        item.completed ? 1 : 0,
+        item.starred ? 'high' : 'medium',
+        item.reminderEnabled ? 1 : 0,
+        item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
+        item.reminderAllDay ? 1 : 0,
+        recurrence,
+        recurrenceEnd,
+        item.listId || null,
+        item.kanbanColumnId || null,
+        item.kanbanPosition || 0,
+        '[]',
+        item.createdAt || new Date().toISOString()
+      )
+      .run();
+  } catch {
+    // Fallback if migration 0007 hasn't been applied yet
+    await db
+      .prepare(
+        `INSERT INTO items (id, title, description_md, is_project, completed, priority, reminder_enabled, reminder_at, list_id, kanban_column_id, kanban_position, tags_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+      )
+      .bind(
+        item.id,
+        item.title,
+        item.description || '',
+        item.isProject ? 1 : 0,
+        item.completed ? 1 : 0,
+        item.starred ? 'high' : 'medium',
+        item.reminderEnabled ? 1 : 0,
+        item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
+        item.listId || null,
+        item.kanbanColumnId || null,
+        item.kanbanPosition || 0,
+        '[]',
+        item.createdAt || new Date().toISOString()
+      )
+      .run();
+  }
 
-  await replaceItemChildren(db, item);
-  await indexItem(db, item);
-  return c.json(item, 201);
+  const savedItem: TaskItem = { ...item, recurrence, recurrenceEnd };
+  await replaceItemChildren(db, savedItem);
+  await indexItem(db, savedItem);
+  return c.json(savedItem, 201);
 });
 
 app.put('/api/items/:id', async (c) => {
   const id = c.req.param('id');
   const item = await c.req.json<TaskItem>();
   const db = c.env.DB;
+  const recurrence: RecurrenceFreq = item.isProject ? 'none' : item.recurrence || 'none';
+  const recurrenceEnd = item.isProject || recurrence === 'none' ? '' : item.recurrenceEnd || '';
 
-  await db
-    .prepare(
-      `UPDATE items SET
-        title = ?, description_md = ?, is_project = ?, completed = ?, priority = ?,
-        reminder_enabled = ?, reminder_at = ?, reminder_sent = 0,
-        list_id = ?, kanban_column_id = ?, kanban_position = ?, tags_json = ?,
-        updated_at = datetime('now')
-       WHERE id = ?`
-    )
-    .bind(
-      item.title,
-      item.description || '',
-      item.isProject ? 1 : 0,
-      item.completed ? 1 : 0,
-      item.starred ? 'high' : 'medium',
-      item.reminderEnabled ? 1 : 0,
-      item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
-      item.listId || null,
-      item.kanbanColumnId || null,
-      item.kanbanPosition || 0,
-      '[]',
-      id
-    )
-    .run();
+  try {
+    await db
+      .prepare(
+        `UPDATE items SET
+          title = ?, description_md = ?, is_project = ?, completed = ?, priority = ?,
+          reminder_enabled = ?, reminder_at = ?, reminder_all_day = ?, reminder_sent = 0,
+          recurrence = ?, recurrence_end = ?,
+          list_id = ?, kanban_column_id = ?, kanban_position = ?, tags_json = ?,
+          updated_at = datetime('now')
+         WHERE id = ?`
+      )
+      .bind(
+        item.title,
+        item.description || '',
+        item.isProject ? 1 : 0,
+        item.completed ? 1 : 0,
+        item.starred ? 'high' : 'medium',
+        item.reminderEnabled ? 1 : 0,
+        item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
+        item.reminderAllDay ? 1 : 0,
+        recurrence,
+        recurrenceEnd,
+        item.listId || null,
+        item.kanbanColumnId || null,
+        item.kanbanPosition || 0,
+        '[]',
+        id
+      )
+      .run();
+  } catch {
+    // Fallback if migration 0007 hasn't been applied yet
+    await db
+      .prepare(
+        `UPDATE items SET
+          title = ?, description_md = ?, is_project = ?, completed = ?, priority = ?,
+          reminder_enabled = ?, reminder_at = ?, reminder_sent = 0,
+          list_id = ?, kanban_column_id = ?, kanban_position = ?, tags_json = ?,
+          updated_at = datetime('now')
+         WHERE id = ?`
+      )
+      .bind(
+        item.title,
+        item.description || '',
+        item.isProject ? 1 : 0,
+        item.completed ? 1 : 0,
+        item.starred ? 'high' : 'medium',
+        item.reminderEnabled ? 1 : 0,
+        item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
+        item.listId || null,
+        item.kanbanColumnId || null,
+        item.kanbanPosition || 0,
+        '[]',
+        id
+      )
+      .run();
+  }
 
-  await replaceItemChildren(db, { ...item, id });
-  await indexItem(db, { ...item, id });
-  return c.json({ ...item, id });
+  const savedItem: TaskItem = { ...item, id, recurrence, recurrenceEnd };
+  await replaceItemChildren(db, savedItem);
+  await indexItem(db, savedItem);
+  return c.json(savedItem);
 });
 
 app.delete('/api/items/:id', async (c) => {
@@ -841,13 +913,29 @@ export default {
     const tzOffsetMinutes = await getEffectiveTzOffsetMinutes(env.DB, env);
     const nowLocalIso = formatLocalIsoForOffset(new Date(), tzOffsetMinutes);
 
-    const due = await env.DB.prepare(
-      `SELECT id, title, reminder_at FROM items
-       WHERE completed = 0 AND reminder_enabled = 1 AND reminder_sent = 0
-         AND reminder_at IS NOT NULL AND reminder_at != '' AND reminder_at <= ?`
-    )
-      .bind(nowLocalIso)
-      .all<{ id: string; title: string; reminder_at: string }>();
+    let due: D1Result<{ id: string; title: string; reminder_at: string }>;
+    try {
+      due = await env.DB.prepare(
+        `SELECT id, title, reminder_at FROM items
+         WHERE completed = 0 AND reminder_enabled = 1 AND reminder_sent = 0
+           AND reminder_at IS NOT NULL AND reminder_at != ''
+           AND (
+             (COALESCE(reminder_all_day, 0) = 0 AND reminder_at <= ?)
+             OR (COALESCE(reminder_all_day, 0) = 1 AND (substr(reminder_at, 1, 10) || 'T09:00') <= ?)
+           )`
+      )
+        .bind(nowLocalIso, nowLocalIso)
+        .all<{ id: string; title: string; reminder_at: string }>();
+    } catch {
+      // Fallback if migration 0007 hasn't been applied yet
+      due = await env.DB.prepare(
+        `SELECT id, title, reminder_at FROM items
+         WHERE completed = 0 AND reminder_enabled = 1 AND reminder_sent = 0
+           AND reminder_at IS NOT NULL AND reminder_at != '' AND reminder_at <= ?`
+      )
+        .bind(nowLocalIso)
+        .all<{ id: string; title: string; reminder_at: string }>();
+    }
 
     if (due.results && due.results.length > 0) {
       for (const row of due.results) {

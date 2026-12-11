@@ -6,14 +6,14 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from '../../components/modals/ModalDialog';
 import { getChecklistStats, getReminderStatus, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
-import { expandEventsForDate, formatExpandedEventTime, type ExpandedCalendarEvent } from '../../utils/recurrence';
+import { expandEventsForDate, expandTasksForDate, formatExpandedEventTime, type ExpandedCalendarEvent } from '../../utils/recurrence';
 import { stripMarkdown } from '../../utils/markdown';
 import { shouldIgnoreSingleKeyShortcut } from '../../utils/shortcuts';
 
 type CalEntry =
   | { kind: 'holiday'; time: '00:00'; allDay: true; raw: BrazilHoliday }
   | { kind: 'event'; time: string; allDay: boolean; raw: ExpandedCalendarEvent }
-  | { kind: 'task'; time: string; allDay: false; raw: TaskItem };
+  | { kind: 'task'; time: string; allDay: boolean; raw: TaskItem; isProjectedOccurrence: boolean; isRecurring: boolean; occurrenceDate: string };
 
 export function CalendarView() {
   const {
@@ -91,9 +91,17 @@ export function CalendarView() {
       );
     }
     if (showCalendarReminders) {
-      items
-        .filter((i) => i.reminderEnabled && i.reminderAt && i.reminderAt.slice(0, 10) === dateStr)
-        .forEach((i) => out.push({ kind: 'task', time: i.reminderAt.slice(11, 16) || '09:00', allDay: false, raw: i }));
+      expandTasksForDate(items, dateStr).forEach((t) =>
+        out.push({
+          kind: 'task',
+          time: t.time,
+          allDay: t.allDay,
+          raw: t.item,
+          isProjectedOccurrence: t.isProjectedOccurrence,
+          isRecurring: t.isRecurring,
+          occurrenceDate: t.occurrenceDate
+        })
+      );
     }
     return out.sort((a, b) => {
       if (a.kind === 'holiday' && b.kind !== 'holiday') return -1;
@@ -333,7 +341,7 @@ export function CalendarView() {
                       }
 
                       const task = entry.raw;
-                      const reminderStatus = getReminderStatus(task);
+                      const reminderStatus = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
                       const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
                       const statusBorder =
                         reminderStatus === 'overdue'
@@ -349,7 +357,7 @@ export function CalendarView() {
                             : 'var(--fg)';
                       return (
                         <div
-                          key={`it_${task.id}`}
+                          key={`it_${task.id}_${entry.occurrenceDate}`}
                           onClick={(e) => e.stopPropagation()}
                           style={{
                             padding: '2px 5px',
@@ -362,16 +370,18 @@ export function CalendarView() {
                             background: 'var(--bg)'
                           }}
                         >
-                          <button
-                            type="button"
-                            className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
-                            style={{ width: 14, height: 14 }}
-                            aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
-                            aria-pressed={task.completed}
-                            onClick={() => toggleItemCompleted(task.id)}
-                          >
-                            {task.completed && <Check size={9} strokeWidth={3} aria-hidden="true" />}
-                          </button>
+                          {!entry.isProjectedOccurrence && (
+                            <button
+                              type="button"
+                              className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
+                              style={{ width: 14, height: 14 }}
+                              aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+                              aria-pressed={task.completed}
+                              onClick={() => toggleItemCompleted(task.id)}
+                            >
+                              {task.completed && <Check size={9} strokeWidth={3} aria-hidden="true" />}
+                            </button>
+                          )}
                           <Link
                             to={`/calendario?item=${encodeURIComponent(task.id)}`}
                             onClick={(e) => {
@@ -393,8 +403,9 @@ export function CalendarView() {
                               color: statusText
                             }}
                           >
-                            <span className="mono" style={{ opacity: 0.75 }}>{entry.time}</span>
+                            {!entry.allDay && <span className="mono" style={{ opacity: 0.75 }}>{entry.time}</span>}
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{task.title}</span>
+                            {entry.isRecurring && <Repeat size={10} style={{ flexShrink: 0, opacity: 0.7 }} aria-hidden="true" />}
                           </Link>
                         </div>
                       );
@@ -563,7 +574,7 @@ export function CalendarView() {
                       }
 
                       const task = entry.raw;
-                      const reminderStatus = getReminderStatus(task);
+                      const reminderStatus = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
                       const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
                       const statusBorder =
                         reminderStatus === 'overdue'
@@ -579,7 +590,7 @@ export function CalendarView() {
                             : null;
                       return (
                         <div
-                          key={`it_${task.id}`}
+                          key={`it_${task.id}_${entry.occurrenceDate}`}
                           onClick={(e) => e.stopPropagation()}
                           style={{
                             borderRadius: 10,
@@ -592,21 +603,24 @@ export function CalendarView() {
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-                            <span className="mono" style={{ fontSize: 11, color: statusAccentText || 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                              <Bell size={11} aria-hidden="true" /> {entry.time}
+                            <span className="mono" style={{ fontSize: 11, color: statusAccentText || 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <Bell size={11} aria-hidden="true" /> {entry.allDay ? 'Dia todo' : entry.time}
+                              {entry.isRecurring && <Repeat size={10} aria-hidden="true" />}
                             </span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
-                            <button
-                              type="button"
-                              className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
-                              style={{ width: 15, height: 15, marginTop: 1 }}
-                              aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
-                              aria-pressed={task.completed}
-                              onClick={() => toggleItemCompleted(task.id)}
-                            >
-                              {task.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
-                            </button>
+                            {!entry.isProjectedOccurrence && (
+                              <button
+                                type="button"
+                                className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
+                                style={{ width: 15, height: 15, marginTop: 1 }}
+                                aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+                                aria-pressed={task.completed}
+                                onClick={() => toggleItemCompleted(task.id)}
+                              >
+                                {task.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
+                              </button>
+                            )}
                             <Link
                               to={`/calendario?item=${encodeURIComponent(task.id)}`}
                               onClick={(e) => {
@@ -722,7 +736,7 @@ export function CalendarView() {
       }
 
       const task = entry.raw;
-      const reminderStatus = getReminderStatus(task);
+      const reminderStatus = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
       const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
       const statusAccentText =
         reminderStatus === 'overdue'
@@ -732,19 +746,33 @@ export function CalendarView() {
             : null;
       const stats = getChecklistStats(task);
       return (
-        <div key={`it_${task.id}`} className={`item-card ${statusClass}`} style={{ padding: '12px 14px' }}>
-          <div className="mono" style={{ width: 64, flexShrink: 0, fontSize: 12, color: statusAccentText || 'var(--fg)', display: 'flex', alignItems: 'center', gap: 4 }}>
-            <Bell size={12} aria-hidden="true" /> {entry.time}
-          </div>
-          <button
-            type="button"
-            className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
-            aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
-            aria-pressed={task.completed}
-            onClick={() => toggleItemCompleted(task.id)}
+        <div key={`it_${task.id}_${entry.occurrenceDate}`} className={`item-card ${statusClass}`} style={{ padding: '12px 14px' }}>
+          <div
+            className="mono"
+            style={{
+              minWidth: 64,
+              flexShrink: 0,
+              fontSize: 12,
+              color: statusAccentText || 'var(--fg)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              whiteSpace: 'nowrap'
+            }}
           >
-            {task.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
-          </button>
+            <Bell size={12} style={{ flexShrink: 0 }} aria-hidden="true" /> {entry.allDay ? 'Dia todo' : entry.time}
+          </div>
+          {!entry.isProjectedOccurrence && (
+            <button
+              type="button"
+              className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
+              aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+              aria-pressed={task.completed}
+              onClick={() => toggleItemCompleted(task.id)}
+            >
+              {task.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
+            </button>
+          )}
           <Link
             to={`/calendario?item=${encodeURIComponent(task.id)}`}
             onClick={(e) => {
@@ -759,6 +787,7 @@ export function CalendarView() {
               <span style={{ fontSize: 14, fontWeight: 500, textDecoration: task.completed ? 'line-through' : 'none', opacity: task.completed ? 0.6 : 1, color: statusAccentText || 'var(--fg)' }}>
                 {task.title}
               </span>
+              {entry.isRecurring && <Repeat size={12} color="var(--muted)" aria-hidden="true" />}
               {task.isProject && stats.total > 0 && (
                 <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                   <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}
@@ -1053,7 +1082,7 @@ export function CalendarView() {
                     }
 
                     const task = entry.raw;
-                    const reminderStatus = getReminderStatus(task);
+                    const reminderStatus = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
                     const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
                     const statusAccentText =
                       reminderStatus === 'overdue'
@@ -1063,30 +1092,33 @@ export function CalendarView() {
                           : null;
                     const stats = getChecklistStats(task);
                     return (
-                      <div key={`it_${task.id}`} className={`item-card ${statusClass}`} style={{ padding: '10px 12px' }}>
+                      <div key={`it_${task.id}_${entry.occurrenceDate}`} className={`item-card ${statusClass}`} style={{ padding: '10px 12px' }}>
                         <div
                           className="mono"
                           style={{
-                            width: 58,
+                            minWidth: 58,
                             flexShrink: 0,
                             fontSize: 11,
                             color: statusAccentText || 'var(--muted)',
                             display: 'flex',
                             alignItems: 'center',
-                            gap: 3
+                            gap: 3,
+                            whiteSpace: 'nowrap'
                           }}
                         >
-                          <Bell size={11} aria-hidden="true" /> {entry.time}
+                          <Bell size={12} style={{ flexShrink: 0 }} aria-hidden="true" /> {entry.allDay ? 'Dia todo' : entry.time}
                         </div>
-                        <button
-                          type="button"
-                          className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
-                          aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
-                          aria-pressed={task.completed}
-                          onClick={() => toggleItemCompleted(task.id)}
-                        >
-                          {task.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
-                        </button>
+                        {!entry.isProjectedOccurrence && (
+                          <button
+                            type="button"
+                            className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
+                            aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+                            aria-pressed={task.completed}
+                            onClick={() => toggleItemCompleted(task.id)}
+                          >
+                            {task.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
+                          </button>
+                        )}
                         <Link
                           to={`/calendario?item=${encodeURIComponent(task.id)}`}
                           onClick={(e) => {
@@ -1110,6 +1142,7 @@ export function CalendarView() {
                             >
                               {task.title}
                             </span>
+                            {entry.isRecurring && <Repeat size={12} color="var(--muted)" aria-hidden="true" />}
                             {task.isProject && stats.total > 0 && (
                               <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                                 <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}

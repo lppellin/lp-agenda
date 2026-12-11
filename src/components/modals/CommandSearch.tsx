@@ -98,7 +98,7 @@ export function CommandSearch() {
         },
         {
           key: 'nav_kanban',
-          title: 'Ir para Quadro Kanban',
+          title: 'Ir para Quadro',
           subtitle: 'Colunas personalizáveis e drag & drop',
           badge: 'Tela',
           href: '/kanban',
@@ -200,8 +200,8 @@ export function CommandSearch() {
         active.push({
           key: `col_${col.id}`,
           title: col.name,
-          subtitle: 'Lista do Quadro Kanban',
-          badge: 'Kanban',
+          subtitle: 'Lista do Quadro',
+          badge: 'Quadro',
           color: col.color,
           sortTs: 0,
           href: '/kanban',

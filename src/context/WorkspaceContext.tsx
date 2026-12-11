@@ -970,7 +970,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         // ignore
       }
       pushHistory({
-        label: `Mover "${current.title}" no Kanban`,
+        label: `Mover "${current.title}" no Quadro`,
         undo: async () => {
           setSnapshot((prev) => ({ ...prev, items: prev.items.map((x) => (x.id === itemId ? current : x)) }));
           await api.updateItem(current).catch(() => {});
@@ -1633,7 +1633,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           await api.createColumn(col).catch(() => {});
         }
       });
-      notify('Coluna do Kanban criada', name, 'success');
+      notify('Coluna do Quadro criada', name, 'success');
       return col;
     },
     [snapshot.kanbanColumns.length, notify, pushHistory]
@@ -1670,7 +1670,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           }
         });
       }
-      notify('Coluna do Kanban atualizada', col.name, 'success');
+      notify('Coluna do Quadro atualizada', col.name, 'success');
     },
     [snapshot.kanbanColumns, notify, pushHistory]
   );
@@ -1678,7 +1678,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const deleteColumn = useCallback(
     async (id: string) => {
       if (snapshot.kanbanColumns.length <= 1) {
-        notify('Mantenha pelo menos uma coluna no Kanban', undefined, 'error');
+        notify('Mantenha pelo menos uma coluna no Quadro', undefined, 'error');
         return;
       }
       const targetCol = snapshot.kanbanColumns.find((c) => c.id === id);
@@ -1716,7 +1716,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           await api.deleteColumn(id).catch(() => {});
         }
       });
-      notify('Coluna do Kanban removida', targetCol.name, 'default', {
+      notify('Coluna do Quadro removida', targetCol.name, 'default', {
         label: 'Desfazer',
         onClick: () => {
           void restore();

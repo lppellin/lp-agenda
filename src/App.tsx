@@ -200,7 +200,7 @@ function RouteTitleSync() {
     if (pathname.startsWith('/calendario')) {
       title = 'Calendário — LP Agenda';
     } else if (pathname.startsWith('/kanban')) {
-      title = 'Quadro Kanban — LP Agenda';
+      title = 'Quadro — LP Agenda';
     } else if (pathname.startsWith('/tarefas')) {
       const segment = pathname.split('/')[2];
       const smartLabels: Record<string, string> = {

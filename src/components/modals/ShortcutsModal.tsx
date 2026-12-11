@@ -10,7 +10,7 @@ const GLOBAL_SHORTCUTS: ShortcutRow[] = [
   { keys: ['H'], description: 'Abrir Home' },
   { keys: ['C'], description: 'Abrir Calendário' },
   { keys: ['A'], description: 'Abrir todas as tarefas' },
-  { keys: ['Q'], description: 'Abrir Quadro Kanban' },
+  { keys: ['Q'], description: 'Abrir Quadro' },
   { keys: ['N'], description: 'Criar nova tarefa' },
   { keys: ['J'], description: 'Abrir Favoritos' },
   { keys: ['Ctrl B'], description: 'Abrir / fechar menu esquerdo' },

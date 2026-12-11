@@ -759,7 +759,7 @@ export function TopSearchBar() {
             .
           </p>
           <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--muted)', lineHeight: 1.5 }}>
-            Não é possível desfazer depois de confirmar. Suas listas personalizadas e colunas do Kanban serão mantidas.
+            Não é possível desfazer depois de confirmar. Suas listas personalizadas e colunas do Quadro serão mantidas.
           </p>
         </div>
 

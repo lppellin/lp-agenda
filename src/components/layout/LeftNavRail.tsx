@@ -30,14 +30,14 @@ const MAIN_NAV_ITEMS = [
   { to: '/', label: 'Home', shortcut: 'H', icon: Home, match: (p: string) => p === '/' },
   { to: '/calendario', label: 'Calendário', shortcut: 'C', icon: Calendar, match: (p: string) => p.startsWith('/calendario') },
   { to: '/tarefas', label: 'Tarefas', shortcut: 'A', icon: CheckSquare, match: (p: string) => p === '/tarefas' },
-  { to: '/kanban', label: 'Quadro Kanban', shortcut: 'Q', icon: Kanban, match: (p: string) => p.startsWith('/kanban') }
+  { to: '/kanban', label: 'Quadro', shortcut: 'Q', icon: Kanban, match: (p: string) => p.startsWith('/kanban') }
 ];
 
 const MOBILE_NAV_ITEMS = [
   { to: '/', mobileLabel: 'Home', icon: Home, match: (p: string) => p === '/' },
   { to: '/calendario', mobileLabel: 'Agenda', icon: Calendar, match: (p: string) => p.startsWith('/calendario') },
   { to: '/tarefas', mobileLabel: 'Tarefas', icon: CheckSquare, match: (p: string) => p.startsWith('/tarefas') },
-  { to: '/kanban', mobileLabel: 'Kanban', icon: Kanban, match: (p: string) => p.startsWith('/kanban') }
+  { to: '/kanban', mobileLabel: 'Quadro', icon: Kanban, match: (p: string) => p.startsWith('/kanban') }
 ];
 
 export function LeftNavRail() {

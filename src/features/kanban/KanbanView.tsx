@@ -126,7 +126,6 @@ export function KanbanView() {
   } = useWorkspace();
 
   const [listFilter, setListFilter] = useState('all');
-  const [projectsOnly, setProjectsOnly] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropColId, setDropColId] = useState<string | null>(null);
   const [cardDropTarget, setCardDropTarget] = useState<{ id: string; pos: 'before' | 'after' } | null>(null);
@@ -169,7 +168,6 @@ export function KanbanView() {
   const boardItems = items.filter((item) => {
     if (!item.kanbanColumnId) return false;
     if (listFilter !== 'all' && item.listId !== listFilter) return false;
-    if (projectsOnly && !item.isProject) return false;
     return true;
   });
 
@@ -177,7 +175,7 @@ export function KanbanView() {
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="view-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <h1 className="view-title">Quadro Kanban</h1>
+          <h1 className="view-title">Quadro</h1>
           <span className="hide-mobile" style={{ fontSize: 12, color: 'var(--muted)' }}>
             Arraste os cartões entre colunas
           </span>
@@ -195,19 +193,6 @@ export function KanbanView() {
               ...lists.map((l) => ({ value: l.id, label: l.name, dotColor: l.color }))
             ]}
           />
-
-          <label
-            className="btn btn-sm"
-            style={{ minHeight: 30, gap: 6, fontWeight: 500 }}
-          >
-            <input
-              type="checkbox"
-              className="checkbox"
-              checked={projectsOnly}
-              onChange={(e) => setProjectsOnly(e.target.checked)}
-            />
-            <span>Somente projetos</span>
-          </label>
 
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setNewColOpen(true)}>
             <Plus size={14} aria-hidden="true" /> Nova coluna
@@ -540,7 +525,7 @@ export function KanbanView() {
 
       <SimpleListModal
         open={newColOpen}
-        title="Nova coluna no Kanban"
+        title="Nova coluna no Quadro"
         placeholder="Ex: Backlog, Aguardando Cliente…"
         checkboxLabel="Mostrar no Acompanhamento"
         checkboxHelp="Exibe os cartões desta coluna como um bloco no painel lateral."
@@ -553,7 +538,7 @@ export function KanbanView() {
 
       <SimpleListModal
         open={editingCol !== null}
-        title="Editar coluna do Kanban"
+        title="Editar coluna do Quadro"
         placeholder="Nome da coluna"
         submitLabel="Salvar"
         initialName={editingCol?.name || ''}

@@ -124,7 +124,7 @@ export function createSeedSnapshot(): WorkspaceSnapshot {
       {
         id: 'ev_today_1',
         title: 'Planejamento do dia',
-        description: 'Revisar **agenda** e prioridades no quadro Kanban.',
+        description: 'Revisar **agenda** e prioridades no quadro.',
         date: offsetDateStr(0),
         startTime: '10:00',
         endTime: '11:00',

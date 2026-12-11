@@ -4,9 +4,11 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev-all.mjs",
+    "dev:frontend": "vite",
     "dev:demo": "vite --mode demo",
-    "dev:worker": "wrangler dev",
+    "dev:worker": "wrangler dev --local",
+    "dev:worker:remote": "wrangler dev",
     "dev:worker:demo": "wrangler dev --env demo",
     "build": "npm run typecheck && vite build",
     "build:demo": "npm run typecheck && vite build --mode demo",
@@ -14,6 +16,7 @@
     "preview": "vite preview",
     "db:migrate:local": "wrangler d1 migrations apply lp-agenda-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply lp-agenda-db --remote",
+    "db:seed:local": "node scripts/seed-local-d1.mjs",
     "push:vapid": "node scripts/generate-vapid.mjs",
     "deploy": "npm run build && wrangler deploy",
     "deploy:demo": "npm run build:demo && wrangler deploy --env demo"

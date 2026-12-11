@@ -23,6 +23,7 @@ const CALENDAR_SHORTCUTS: ShortcutRow[] = [
   { keys: ['M'], description: 'Visão Mês' },
   { keys: ['W'], description: 'Visão Semana' },
   { keys: ['D'], description: 'Visão Dia' },
+  { keys: ['P'], description: 'Visão Programação' },
   { keys: [','], description: 'Voltar período (mês, semana ou dia)' },
   { keys: ['.'], description: 'Avançar período (mês, semana ou dia)' },
   { keys: ['T'], description: 'Ir para Hoje (em qualquer visão)' }

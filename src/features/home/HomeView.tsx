@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, CalendarPlus, Check, CheckSquare, Plus, Repeat, Star } from 'lucide-react';
+import { CalendarPlus, Check, CheckSquare, Plus, Repeat, Star } from 'lucide-react';
 import type { CalendarEvent, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { getChecklistStats, getReminderStatus, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
 import { expandEventsForDate, expandTasksForDate, type ExpandedCalendarEvent } from '../../utils/recurrence';
-import { stripMarkdown } from '../../utils/markdown';
 import { MobileHomeTrackingBlock } from '../../components/layout/RightFocusPanel';
 
 type AgendaEntry =
@@ -61,10 +60,15 @@ function getEntriesForDate(
   return entries;
 }
 
-function formatUpcomingDayLabel(date: Date, offset: number): string {
-  const shortMonth = MONTHS_PT[date.getMonth()].slice(0, 3);
-  const base = `${WEEKDAYS_SHORT[date.getDay()]}, ${date.getDate()} ${shortMonth}`;
-  return offset === 1 ? `Amanhã · ${base}` : base;
+function formatEventAgendaTime(ev: ExpandedCalendarEvent): string {
+  if (ev.spanTotalDays > 1) {
+    if (ev.allDay) return `Dia inteiro (${ev.spanDayIndex}/${ev.spanTotalDays})`;
+    if (ev.spanDayIndex === 1) return `${ev.startTime} (${ev.spanDayIndex}/${ev.spanTotalDays})`;
+    if (ev.spanDayIndex === ev.spanTotalDays) return `Até ${ev.endTime} (${ev.spanDayIndex}/${ev.spanTotalDays})`;
+    return `Dia inteiro (${ev.spanDayIndex}/${ev.spanTotalDays})`;
+  }
+  if (ev.allDay) return 'Dia inteiro';
+  return ev.endTime ? `${ev.startTime} – ${ev.endTime}` : ev.startTime;
 }
 
 export function HomeView() {
@@ -113,15 +117,15 @@ export function HomeView() {
   const timedEntries = entries.filter((e) => !e.allDay);
 
   const upcomingGroups = useMemo(() => {
-    const groups: Array<{ dateStr: string; label: string; entries: AgendaEntry[] }> = [];
+    const groups: Array<{ date: Date; dateStr: string; entries: AgendaEntry[] }> = [];
     for (let offset = 1; offset <= upcomingDays; offset++) {
       const d = new Date(year, month, day + offset);
       const dateStr = toDateStr(d);
       const dayEntries = getEntriesForDate(dateStr, events, items, showBrazilHolidays);
       if (dayEntries.length > 0) {
         groups.push({
+          date: d,
           dateStr,
-          label: formatUpcomingDayLabel(d, offset),
           entries: dayEntries
         });
       }
@@ -135,19 +139,12 @@ export function HomeView() {
     if (entry.kind === 'holiday') {
       const h = entry.raw;
       return (
-        <div key={h.id} className="item-row">
-          <div className="mono" style={{ width: 58, flexShrink: 0, fontSize: '0.75rem', paddingTop: 2 }}>
-            <div style={{ fontWeight: 500 }}>Feriado</div>
-            <div style={{ color: 'var(--muted)' }}>Brasil</div>
-          </div>
-          <div aria-hidden="true" style={{ width: 2, alignSelf: 'stretch', borderRadius: 999, background: calendarLayers.holidays.color, flexShrink: 0 }} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>{h.name}</span>
-            </div>
-            <p style={{ margin: '3px 0 0', fontSize: '0.75rem', color: 'var(--muted)' }}>
-              {h.description}
-            </p>
+        <div key={h.id} className="cal-agenda-row" title={`${h.name} — ${h.description}`}>
+          <span className="cal-agenda-dot" style={{ background: calendarLayers.holidays.color }} aria-hidden="true" />
+          <span className="cal-agenda-time">Dia inteiro</span>
+          <div className="cal-agenda-content">
+            <span className="cal-agenda-title">{h.name}</span>
+            <span className="badge" style={{ flexShrink: 0 }}>Feriado</span>
           </div>
         </div>
       );
@@ -155,7 +152,6 @@ export function HomeView() {
 
     if (entry.kind === 'event') {
       const ev = entry.raw;
-      const snippet = stripMarkdown(ev.description);
       return (
         <Link
           key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
@@ -166,41 +162,14 @@ export function HomeView() {
               openEventModal(ev.sourceId, ev.occurrenceDate);
             }
           }}
-          className="item-row"
+          className="cal-agenda-row cal-agenda-link"
+          title={ev.title}
         >
-          <div className="mono" style={{ width: 58, flexShrink: 0, fontSize: 12, paddingTop: 2 }}>
-            <div style={{ fontWeight: 500 }}>
-              {ev.spanTotalDays > 1
-                ? `Dia ${ev.spanDayIndex}/${ev.spanTotalDays}`
-                : ev.allDay
-                  ? 'Dia todo'
-                  : ev.startTime}
-            </div>
-            {ev.spanTotalDays > 1 ? (
-              !ev.allDay && (
-                <div style={{ color: 'var(--muted)' }}>
-                  {ev.spanDayIndex === 1
-                    ? ev.startTime
-                    : ev.spanDayIndex === ev.spanTotalDays
-                      ? `Até ${ev.endTime}`
-                      : 'Dia todo'}
-                </div>
-              )
-            ) : (
-              !ev.allDay && ev.endTime && <div style={{ color: 'var(--muted)' }}>{ev.endTime}</div>
-            )}
-          </div>
-          <div aria-hidden="true" style={{ width: 2, alignSelf: 'stretch', borderRadius: 999, background: ev.color, flexShrink: 0 }} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 14, fontWeight: 500 }}>{ev.title}</span>
-              {ev.isRecurringInstance && <Repeat size={12} color="var(--muted)" aria-hidden="true" />}
-            </div>
-            {snippet && (
-              <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {snippet}
-              </p>
-            )}
+          <span className="cal-agenda-dot" style={{ background: ev.color }} aria-hidden="true" />
+          <span className="cal-agenda-time">{formatEventAgendaTime(ev)}</span>
+          <div className="cal-agenda-content">
+            <span className="cal-agenda-title">{ev.title}</span>
+            {ev.isRecurringInstance && <Repeat size={12} color="var(--muted)" style={{ flexShrink: 0 }} aria-hidden="true" />}
           </div>
         </Link>
       );
@@ -209,112 +178,98 @@ export function HomeView() {
     const task = entry.raw;
     const reminderStatus = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
     const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
+    const statusAccentText =
+      reminderStatus === 'overdue'
+        ? 'var(--error-text)'
+        : reminderStatus === 'past-time'
+          ? 'var(--warning-text)'
+          : null;
+    const dotColor =
+      reminderStatus === 'overdue'
+        ? 'var(--error)'
+        : reminderStatus === 'past-time'
+          ? 'var(--warning-solid)'
+          : calendarLayers.reminders.color;
     const stats = getChecklistStats(task);
-    const snippet = stripMarkdown(task.description);
 
     return (
-      <div key={`it_${task.id}_${entry.occurrenceDate}`} className="item-row">
-        <div
-          className="mono"
-          style={{
-            minWidth: 58,
-            flexShrink: 0,
-            fontSize: 12,
-            paddingTop: 2,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
-            whiteSpace: 'nowrap',
-            color:
-              reminderStatus === 'overdue'
-                ? 'var(--error-text)'
-                : reminderStatus === 'past-time'
-                  ? 'var(--warning-text)'
-                  : 'var(--muted)',
-            fontWeight: reminderStatus !== 'none' ? 600 : 400
-          }}
-        >
-          <Bell size={11} style={{ flexShrink: 0 }} aria-hidden="true" />
-          <span>{entry.allDay ? 'Dia todo' : entry.time}</span>
-        </div>
-        {entry.isProjectedOccurrence ? (
-          <span
-            style={{
-              width: 18,
-              height: 18,
-              marginTop: 2,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--muted)',
-              flexShrink: 0
-            }}
-            title="Ocorrência recorrente futura"
-          >
-            <Repeat size={12} aria-hidden="true" />
-          </span>
-        ) : (
-          <button
-            type="button"
-            className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
-            style={{ marginTop: 2 }}
-            aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
-            aria-pressed={task.completed}
-            onClick={() => toggleItemCompleted(task.id)}
-          >
-            {task.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
-          </button>
-        )}
-        <Link
-          to={`/?item=${encodeURIComponent(task.id)}`}
-          onClick={(e) => {
-            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-              e.preventDefault();
-              openItemModal(task.id);
-            }
-          }}
-          style={{ flex: 1, minWidth: 0 }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+      <div key={`it_${task.id}_${entry.occurrenceDate}`} className="cal-agenda-row">
+        <span className="cal-agenda-dot" style={{ background: dotColor }} aria-hidden="true" />
+        <span className="cal-agenda-time" style={{ color: statusAccentText || 'var(--muted)' }}>
+          {entry.allDay ? 'Dia inteiro' : entry.time}
+        </span>
+        <div className="cal-agenda-content">
+          {entry.isProjectedOccurrence ? (
             <span
               style={{
-                fontSize: 14,
-                fontWeight: 500,
+                width: 15,
+                height: 15,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--muted)',
+                flexShrink: 0
+              }}
+              title="Ocorrência recorrente futura"
+            >
+              <Repeat size={12} aria-hidden="true" />
+            </span>
+          ) : (
+            <button
+              type="button"
+              className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
+              style={{ width: 15, height: 15, flexShrink: 0 }}
+              aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+              aria-pressed={task.completed}
+              onClick={() => toggleItemCompleted(task.id)}
+            >
+              {task.completed && <Check size={9} strokeWidth={3} aria-hidden="true" />}
+            </button>
+          )}
+          <Link
+            to={`/?item=${encodeURIComponent(task.id)}`}
+            onClick={(e) => {
+              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                e.preventDefault();
+                openItemModal(task.id);
+              }
+            }}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6
+            }}
+          >
+            <span
+              className="cal-agenda-title"
+              style={{
                 textDecoration: task.completed ? 'line-through' : 'none',
                 opacity: task.completed ? 0.6 : 1,
-                color:
-                  reminderStatus === 'overdue'
-                    ? 'var(--error-text)'
-                    : reminderStatus === 'past-time'
-                      ? 'var(--warning-text)'
-                      : 'var(--fg)'
+                color: statusAccentText || 'var(--fg)'
               }}
             >
               {task.title}
             </span>
-            {entry.isRecurring && <Repeat size={11} color="var(--muted)" aria-hidden="true" />}
+            {entry.isRecurring && <Repeat size={12} color="var(--muted)" style={{ flexShrink: 0 }} aria-hidden="true" />}
             {task.isProject && stats.total > 0 && (
-              <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+              <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
                 <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}
               </span>
             )}
-          </div>
-          {snippet && (
-            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {snippet}
-            </p>
-          )}
-        </Link>
-        <button
-          type="button"
-          className={`star-btn star-btn-compact ${task.starred ? 'active' : ''}`}
-          aria-label={task.starred ? `Remover ${task.title} dos favoritos` : `Marcar ${task.title} como favorito`}
-          aria-pressed={task.starred}
-          title={task.starred ? 'Remover dos favoritos' : 'Favoritar'}
-          onClick={() => toggleItemStarred(task.id)}
-        >
-          <Star size={14} fill={task.starred ? 'currentColor' : 'none'} aria-hidden="true" />
-        </button>
+          </Link>
+          <button
+            type="button"
+            className={`star-btn star-btn-compact ${task.starred ? 'active' : ''}`}
+            aria-label={task.starred ? `Remover ${task.title} dos favoritos` : `Marcar ${task.title} como favorito`}
+            aria-pressed={task.starred}
+            title={task.starred ? 'Remover dos favoritos' : 'Favoritar'}
+            onClick={() => toggleItemStarred(task.id)}
+          >
+            <Star size={13} fill={task.starred ? 'currentColor' : 'none'} aria-hidden="true" />
+          </button>
+        </div>
       </div>
     );
   };
@@ -356,26 +311,24 @@ export function HomeView() {
               </Link>
             </div>
 
-            {allDayEntries.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--muted)' }}>
-                  Dia inteiro
-                </div>
-                <div className="item-list">
-                  {allDayEntries.map(renderEntry)}
-                </div>
-              </div>
-            )}
-
-            {timedEntries.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {allDayEntries.length > 0 && (
-                  <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--muted)' }}>
-                    Horários
+            {entries.length > 0 && (
+              <div className="cal-agenda-wrap cal-agenda-inline">
+                <div className="cal-agenda-day today">
+                  <button
+                    type="button"
+                    className="cal-agenda-date"
+                    onClick={() => openNewEventModal(todayStr)}
+                    title={`Agendar evento em ${day} de ${MONTHS_PT[month]}`}
+                  >
+                    <span className="cal-agenda-daynum today">{day}</span>
+                    <span className="cal-agenda-weekday">
+                      {MONTHS_PT[month].slice(0, 3).toUpperCase()}. {WEEKDAYS_SHORT[now.getDay()].toUpperCase()}.
+                    </span>
+                  </button>
+                  <div className="cal-agenda-items">
+                    {allDayEntries.map(renderEntry)}
+                    {timedEntries.map(renderEntry)}
                   </div>
-                )}
-                <div className="item-list">
-                  {timedEntries.map(renderEntry)}
                 </div>
               </div>
             )}
@@ -440,22 +393,29 @@ export function HomeView() {
             </div>
 
             {upcomingGroups.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                {upcomingGroups.map((group) => (
-                  <div key={group.dateStr} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <h3 style={{ margin: 0, fontSize: '0.75rem', fontWeight: 600, color: 'var(--muted)' }}>
-                        {group.label}
-                      </h3>
-                      <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
-                        {group.entries.length}
-                      </span>
+              <div className="cal-agenda-wrap cal-agenda-inline">
+                {upcomingGroups.map((group) => {
+                  const monthShort = MONTHS_PT[group.date.getMonth()].slice(0, 3).toUpperCase();
+                  const weekdayShort = WEEKDAYS_SHORT[group.date.getDay()].toUpperCase();
+                  return (
+                    <div key={group.dateStr} className="cal-agenda-day">
+                      <button
+                        type="button"
+                        className="cal-agenda-date"
+                        onClick={() => openNewEventModal(group.dateStr)}
+                        title={`Agendar evento em ${group.date.getDate()} de ${MONTHS_PT[group.date.getMonth()]}`}
+                      >
+                        <span className="cal-agenda-daynum">{group.date.getDate()}</span>
+                        <span className="cal-agenda-weekday">
+                          {monthShort}. {weekdayShort}.
+                        </span>
+                      </button>
+                      <div className="cal-agenda-items">
+                        {group.entries.map(renderEntry)}
+                      </div>
                     </div>
-                    <div className="item-list">
-                      {group.entries.map(renderEntry)}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div

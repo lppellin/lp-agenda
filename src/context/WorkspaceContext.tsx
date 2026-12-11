@@ -23,7 +23,7 @@ interface HistoryEntry {
 const MAX_HISTORY = 35;
 
 export type CalendarLayerId = 'events' | 'reminders' | 'holidays';
-export type CalViewMode = 'month' | 'week' | 'day';
+export type CalViewMode = 'month' | 'week' | 'day' | 'agenda';
 
 export interface CalendarLayerConfig {
   id: CalendarLayerId;
@@ -207,7 +207,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const [calendarView, setCalendarViewState] = useState<CalViewMode>(() => {
     const saved = localStorage.getItem('lp_agenda_cal_view');
-    return saved === 'week' || saved === 'day' || saved === 'month' ? saved : 'month';
+    return saved === 'week' || saved === 'day' || saved === 'month' || saved === 'agenda' ? saved : 'month';
   });
   const setCalendarView = useCallback((next: CalViewMode) => {
     setCalendarViewState(next);

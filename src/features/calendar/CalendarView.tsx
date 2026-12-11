@@ -44,6 +44,8 @@ export function CalendarView() {
   const [dayDetailDate, setDayDetailDate] = useState<string | null>(null);
   const weekScrollRef = useRef<HTMLDivElement>(null);
   const todayColRef = useRef<HTMLDivElement>(null);
+  const agendaScrollRef = useRef<HTMLDivElement>(null);
+  const todayAgendaRef = useRef<HTMLDivElement>(null);
   const suppressWeekClickRef = useRef(false);
   const weekDragCleanupRef = useRef<(() => void) | null>(null);
 
@@ -161,6 +163,16 @@ export function CalendarView() {
     window.addEventListener('mouseup', onMouseUp);
   };
 
+  useEffect(() => {
+    if (view !== 'agenda') return;
+    const raf = requestAnimationFrame(() => {
+      const target = todayAgendaRef.current;
+      if (!target) return;
+      target.scrollIntoView({ block: 'start', behavior: 'auto' });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [view, cursor]);
+
   const navigatePeriod = useCallback(
     (dir: 'prev' | 'next' | 'today') => {
       if (dir === 'today') {
@@ -170,7 +182,7 @@ export function CalendarView() {
       const delta = dir === 'next' ? 1 : -1;
       setCursor((prev) => {
         const d = new Date(prev);
-        if (view === 'month') d.setMonth(d.getMonth() + delta);
+        if (view === 'month' || view === 'agenda') d.setMonth(d.getMonth() + delta);
         else if (view === 'week') d.setDate(d.getDate() + delta * 7);
         else d.setDate(d.getDate() + delta);
         return d;
@@ -193,6 +205,9 @@ export function CalendarView() {
       } else if (key === 'd') {
         e.preventDefault();
         setView('day');
+      } else if (key === 'p') {
+        e.preventDefault();
+        setView('agenda');
       } else if (key === 't') {
         e.preventDefault();
         navigatePeriod('today');
@@ -831,16 +846,9 @@ export function CalendarView() {
             </button>
           </div>
 
-          {allDays.length > 0 && (
+          {entries.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)' }}>Dia inteiro</div>
               {allDays.map(renderRow)}
-            </div>
-          )}
-
-          {timed.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--muted)' }}>Agenda do dia</div>
               {timed.map(renderRow)}
             </div>
           )}
@@ -856,6 +864,209 @@ export function CalendarView() {
             </button>
           )}
         </div>
+      </div>
+    );
+  };
+
+  const renderAgenda = () => {
+    const year = cursor.getFullYear();
+    const month = cursor.getMonth();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const monthShort = MONTHS_PT[month].slice(0, 3).toUpperCase();
+
+    const daysWithEntries: Array<{ date: Date; dateStr: string; entries: CalEntry[] }> = [];
+    for (let day = 1; day <= daysInMonth; day++) {
+      const d = new Date(year, month, day);
+      const dateStr = toDateStr(d);
+      const entries = getEntriesForDate(dateStr);
+      if (entries.length > 0) {
+        daysWithEntries.push({ date: d, dateStr, entries });
+      }
+    }
+
+    const formatEventAgendaTime = (ev: ExpandedCalendarEvent): string => {
+      if (ev.spanTotalDays > 1) {
+        if (ev.allDay) return `Dia inteiro (${ev.spanDayIndex}/${ev.spanTotalDays})`;
+        if (ev.spanDayIndex === 1) return `${ev.startTime} (${ev.spanDayIndex}/${ev.spanTotalDays})`;
+        if (ev.spanDayIndex === ev.spanTotalDays) return `Até ${ev.endTime} (${ev.spanDayIndex}/${ev.spanTotalDays})`;
+        return `Dia inteiro (${ev.spanDayIndex}/${ev.spanTotalDays})`;
+      }
+      if (ev.allDay) return 'Dia inteiro';
+      return ev.endTime ? `${ev.startTime} – ${ev.endTime}` : ev.startTime;
+    };
+
+    return (
+      <div ref={agendaScrollRef} className="cal-agenda-wrap">
+        {daysWithEntries.length === 0 ? (
+          <div style={{ padding: 32, display: 'flex', justifyContent: 'center' }}>
+            <button
+              type="button"
+              onClick={() => setQuickDate(toDateStr(new Date(year, month, 1)))}
+              style={{
+                width: '100%',
+                maxWidth: 520,
+                borderRadius: 16,
+                border: '1px dashed var(--border-control)',
+                background: 'transparent',
+                padding: 36,
+                textAlign: 'center',
+                cursor: 'pointer'
+              }}
+            >
+              <div style={{ fontSize: 14, color: 'var(--muted)' }}>
+                Nenhum evento ou lembrete em {MONTHS_PT[month]} de {year}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--primary-text)', marginTop: 6, fontWeight: 500 }}>
+                Agendar evento ou lembrete
+              </div>
+            </button>
+          </div>
+        ) : (
+          daysWithEntries.map(({ date, dateStr, entries }) => {
+            const isToday = dateStr === todayStr;
+            const weekdayShort = WEEKDAYS_SHORT[date.getDay()].toUpperCase();
+
+            return (
+              <div
+                key={dateStr}
+                ref={isToday ? todayAgendaRef : undefined}
+                className={`cal-agenda-day ${isToday ? 'today' : ''}`}
+              >
+                <button
+                  type="button"
+                  className="cal-agenda-date"
+                  onClick={() => handleDayClick(dateStr)}
+                  title={`Ver detalhes ou adicionar em ${date.getDate()} de ${MONTHS_PT[month]}`}
+                >
+                  <span className={`cal-agenda-daynum ${isToday ? 'today' : ''}`}>{date.getDate()}</span>
+                  <span className="cal-agenda-weekday">
+                    {monthShort}. {weekdayShort}.
+                  </span>
+                </button>
+
+                <div className="cal-agenda-items">
+                  {entries.map((entry) => {
+                    if (entry.kind === 'holiday') {
+                      const h = entry.raw;
+                      return (
+                        <div
+                          key={h.id}
+                          className="cal-agenda-row"
+                          title={`${h.name} — ${h.description}`}
+                        >
+                          <span className="cal-agenda-dot" style={{ background: holidayColor }} aria-hidden="true" />
+                          <span className="cal-agenda-time">Dia inteiro</span>
+                          <div className="cal-agenda-content">
+                            <span className="cal-agenda-title">{h.name}</span>
+                            <span className="badge" style={{ flexShrink: 0 }}>Feriado</span>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    if (entry.kind === 'event') {
+                      const ev = entry.raw;
+                      return (
+                        <Link
+                          key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
+                          to={`/calendario?event=${encodeURIComponent(ev.sourceId)}`}
+                          onClick={(e) => {
+                            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                              e.preventDefault();
+                              openEventModal(ev.sourceId, ev.occurrenceDate);
+                            }
+                          }}
+                          className="cal-agenda-row cal-agenda-link"
+                          title={ev.title}
+                        >
+                          <span className="cal-agenda-dot" style={{ background: ev.color }} aria-hidden="true" />
+                          <span className="cal-agenda-time">{formatEventAgendaTime(ev)}</span>
+                          <div className="cal-agenda-content">
+                            <span className="cal-agenda-title">{ev.title}</span>
+                            {ev.isRecurringInstance && <Repeat size={12} color="var(--muted)" style={{ flexShrink: 0 }} aria-hidden="true" />}
+                          </div>
+                        </Link>
+                      );
+                    }
+
+                    const task = entry.raw;
+                    const reminderStatus = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
+                    const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
+                    const statusAccentText =
+                      reminderStatus === 'overdue'
+                        ? 'var(--error-text)'
+                        : reminderStatus === 'past-time'
+                          ? 'var(--warning-text)'
+                          : null;
+                    const dotColor =
+                      reminderStatus === 'overdue'
+                        ? 'var(--error)'
+                        : reminderStatus === 'past-time'
+                          ? 'var(--warning-solid)'
+                          : calendarLayers.reminders.color;
+                    const stats = getChecklistStats(task);
+
+                    return (
+                      <div key={`it_${task.id}_${entry.occurrenceDate}`} className="cal-agenda-row">
+                        <span className="cal-agenda-dot" style={{ background: dotColor }} aria-hidden="true" />
+                        <span className="cal-agenda-time" style={{ color: statusAccentText || 'var(--muted)' }}>
+                          {entry.allDay ? 'Dia inteiro' : entry.time}
+                        </span>
+                        <div className="cal-agenda-content">
+                          {!entry.isProjectedOccurrence && (
+                            <button
+                              type="button"
+                              className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
+                              style={{ width: 15, height: 15, flexShrink: 0 }}
+                              aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+                              aria-pressed={task.completed}
+                              onClick={() => toggleItemCompleted(task.id)}
+                            >
+                              {task.completed && <Check size={9} strokeWidth={3} aria-hidden="true" />}
+                            </button>
+                          )}
+                          <Link
+                            to={`/calendario?item=${encodeURIComponent(task.id)}`}
+                            onClick={(e) => {
+                              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                                e.preventDefault();
+                                openItemModal(task.id);
+                              }
+                            }}
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6
+                            }}
+                          >
+                            <span
+                              className="cal-agenda-title"
+                              style={{
+                                textDecoration: task.completed ? 'line-through' : 'none',
+                                opacity: task.completed ? 0.6 : 1,
+                                color: statusAccentText || 'var(--fg)'
+                              }}
+                            >
+                              {task.title}
+                            </span>
+                            {entry.isRecurring && <Repeat size={12} color="var(--muted)" style={{ flexShrink: 0 }} aria-hidden="true" />}
+                            {task.isProject && stats.total > 0 && (
+                              <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+                                <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}
+                              </span>
+                            )}
+                          </Link>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
     );
   };
@@ -890,16 +1101,24 @@ export function CalendarView() {
 
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <div className="segmented" role="group" aria-label="Modo de visualização do calendário">
-            {(['month', 'week', 'day'] as const).map((m) => (
+            {(['month', 'week', 'day', 'agenda'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 className={`segmented-btn ${view === m ? 'active' : ''}`}
                 aria-pressed={view === m}
-                title={m === 'month' ? 'Visão mensal (M)' : m === 'week' ? 'Visão semanal (W)' : 'Visão diária (D)'}
+                title={
+                  m === 'month'
+                    ? 'Visão mensal (M)'
+                    : m === 'week'
+                      ? 'Visão semanal (W)'
+                      : m === 'day'
+                        ? 'Visão diária (D)'
+                        : 'Visão programação do mês (P)'
+                }
                 onClick={() => setView(m)}
               >
-                {m === 'month' ? 'Mês' : m === 'week' ? 'Semana' : 'Dia'}
+                {m === 'month' ? 'Mês' : m === 'week' ? 'Semana' : m === 'day' ? 'Dia' : 'Programação'}
               </button>
             ))}
           </div>
@@ -952,7 +1171,7 @@ export function CalendarView() {
       </div>
 
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        {view === 'month' ? renderMonth() : view === 'week' ? renderWeek() : renderDay()}
+        {view === 'month' ? renderMonth() : view === 'week' ? renderWeek() : view === 'agenda' ? renderAgenda() : renderDay()}
       </div>
 
       {/* Day items detail modal */}

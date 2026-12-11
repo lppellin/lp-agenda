@@ -131,6 +131,8 @@ interface WorkspaceContextValue {
   setPushModalOpen: (open: boolean) => void;
   importModalOpen: boolean;
   setImportModalOpen: (open: boolean) => void;
+  syncModalOpen: boolean;
+  setSyncModalOpen: (open: boolean) => void;
   // Item & Event Modals
   editingItemId: string | null;
   newItemDefaults: ItemModalDefaults | null;
@@ -265,6 +267,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [pwaModalOpen, setPwaModalOpen] = useState(false);
   const [pushModalOpen, setPushModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
 
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [newItemDefaults, setNewItemDefaults] = useState<ItemModalDefaults | null>(null);
@@ -1638,6 +1641,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setPushModalOpen,
       importModalOpen,
       setImportModalOpen,
+      syncModalOpen,
+      setSyncModalOpen,
       editingItemId,
       newItemDefaults,
       openItemModal,
@@ -1675,7 +1680,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       dismissToast
     }),
     [
-      loading, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, calendarLayers, updateCalendarLayer, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen,
+      loading, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, calendarLayers, updateCalendarLayer, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen, syncModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, editingEventOccurrenceDate, newEventDate, openEventModal, openNewEventModal, closeEventModal,
       saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, reorderKanbanColumnItems, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,

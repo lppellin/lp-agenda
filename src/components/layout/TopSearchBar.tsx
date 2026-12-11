@@ -15,6 +15,7 @@ import {
   PanelLeft,
   PanelRight,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Smartphone,
@@ -52,6 +53,7 @@ export function TopSearchBar() {
     setPwaModalOpen,
     setPushModalOpen,
     setImportModalOpen,
+    setSyncModalOpen,
     openNewItemModal,
     openNewEventModal,
     clearAllItemsAndEvents,
@@ -202,6 +204,24 @@ export function TopSearchBar() {
                 <div style={{ fontSize: 11, color: 'var(--muted)' }}>Arquivos .ics e .csv</div>
               </div>
             </button>
+
+            {!isDemoMode && (
+              <button
+                type="button"
+                role="menuitem"
+                className="dropdown-item"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  setSyncModalOpen(true);
+                }}
+              >
+                <RefreshCw size={15} color="var(--primary-text)" aria-hidden="true" />
+                <div>
+                  <div style={{ fontWeight: 500, fontSize: 13 }}>Sincronizar iPhone / Google</div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>Feed .ics e widget iOS</div>
+                </div>
+              </button>
+            )}
 
             {!isDemoMode && (
               <button

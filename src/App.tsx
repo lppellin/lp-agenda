@@ -12,6 +12,7 @@ import { CommandSearch } from './components/modals/CommandSearch';
 import { PwaInstallModal } from './components/modals/PwaInstallModal';
 import { PushNotificationsModal } from './components/modals/PushNotificationsModal';
 import { CalendarImportModal } from './components/modals/CalendarImportModal';
+import { CalendarSyncModal } from './components/modals/CalendarSyncModal';
 import { HomeView } from './features/home/HomeView';
 import { CalendarView } from './features/calendar/CalendarView';
 import { TasksView } from './features/tasks/TasksView';
@@ -273,6 +274,7 @@ function AppShell() {
       <PwaInstallModal />
       <PushNotificationsModal />
       <CalendarImportModal />
+      <CalendarSyncModal />
       <ToastStack />
     </div>
   );

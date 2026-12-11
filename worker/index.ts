@@ -16,11 +16,13 @@ import {
   getEffectiveTzOffsetMinutes,
   getVapidKeys
 } from './push';
+import { buildIcsFeed, getIcsFeedToken, type IcsEventRow, type IcsTaskRow } from './ics';
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   DEMO_MODE?: string;
+  ICS_FEED_TOKEN?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
@@ -901,6 +903,48 @@ app.post('/api/push/test', async (c) => {
   }
 
   return c.json(summary);
+});
+
+// --- CALENDAR ICS SUBSCRIPTION FEED (iPhone / Google Calendar) ---
+app.get('/api/calendar/feed-info', async (c) => {
+  if (isDemoEnv(c.env)) {
+    return c.json({ available: false, token: '' });
+  }
+  const token = await getIcsFeedToken(c.env);
+  return c.json({ available: true, token });
+});
+
+app.get('/api/calendar.ics', async (c) => {
+  if (isDemoEnv(c.env)) {
+    return c.text('Feed indisponível no modo demonstração.', 403);
+  }
+  const expectedToken = await getIcsFeedToken(c.env);
+  const providedToken = (c.req.query('token') || '').trim();
+  if (!providedToken || providedToken !== expectedToken) {
+    return c.text('Token inválido ou ausente.', 401);
+  }
+
+  const tzOffsetMinutes = await getEffectiveTzOffsetMinutes(c.env.DB, c.env);
+
+  const [eventsRes, tasksRes] = await Promise.all([
+    c.env.DB.prepare('SELECT * FROM calendar_events ORDER BY date ASC, start_time ASC').all<IcsEventRow>(),
+    c.env.DB.prepare(
+      `SELECT * FROM items
+       WHERE completed = 0 AND reminder_enabled = 1 AND reminder_at IS NOT NULL AND reminder_at != ''
+       ORDER BY reminder_at ASC`
+    ).all<IcsTaskRow>()
+  ]);
+
+  const ics = buildIcsFeed(eventsRes.results || [], tasksRes.results || [], tzOffsetMinutes);
+
+  return new Response(ics, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      'Content-Disposition': 'inline; filename="lp-agenda.ics"',
+      'Cache-Control': 'no-store, no-cache, must-revalidate'
+    }
+  });
 });
 
 // Fallback to Cloudflare Static Assets (SPA)

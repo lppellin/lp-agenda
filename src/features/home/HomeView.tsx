@@ -5,14 +5,14 @@ import type { CalendarEvent, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { getChecklistStats, getReminderStatus, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
-import { expandEventsForDate, type ExpandedCalendarEvent } from '../../utils/recurrence';
+import { expandEventsForDate, expandTasksForDate, type ExpandedCalendarEvent } from '../../utils/recurrence';
 import { stripMarkdown } from '../../utils/markdown';
 import { MobileHomeTrackingBlock } from '../../components/layout/RightFocusPanel';
 
 type AgendaEntry =
   | { kind: 'holiday'; time: '00:00'; allDay: true; raw: BrazilHoliday }
   | { kind: 'event'; time: string; allDay: boolean; raw: ExpandedCalendarEvent }
-  | { kind: 'task'; time: string; allDay: false; raw: TaskItem };
+  | { kind: 'task'; time: string; allDay: boolean; raw: TaskItem; isProjectedOccurrence: boolean; isRecurring: boolean; occurrenceDate: string };
 
 type UpcomingRange = 3 | 7;
 
@@ -41,9 +41,17 @@ function getEntriesForDate(
   expandEventsForDate(events, dateStr).forEach((e) =>
     entries.push({ kind: 'event', time: e.allDay ? '00:00' : e.startTime || '09:00', allDay: e.allDay, raw: e })
   );
-  items
-    .filter((i) => i.reminderEnabled && i.reminderAt && i.reminderAt.slice(0, 10) === dateStr)
-    .forEach((i) => entries.push({ kind: 'task', time: i.reminderAt.slice(11, 16) || '09:00', allDay: false, raw: i }));
+  expandTasksForDate(items, dateStr).forEach((t) =>
+    entries.push({
+      kind: 'task',
+      time: t.time,
+      allDay: t.allDay,
+      raw: t.item,
+      isProjectedOccurrence: t.isProjectedOccurrence,
+      isRecurring: t.isRecurring,
+      occurrenceDate: t.occurrenceDate
+    })
+  );
 
   entries.sort((a, b) => {
     if (a.kind === 'holiday' && b.kind !== 'holiday') return -1;
@@ -95,8 +103,6 @@ export function HomeView() {
   const month = now.getMonth();
   const day = now.getDate();
   const todayStr = toDateStr(now);
-  const hour = now.getHours();
-  const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
   const fullDateLabel = `${WEEKDAYS_SHORT[now.getDay()]}, ${day} de ${MONTHS_PT[month]} de ${year}`;
 
   const entries = useMemo(
@@ -201,23 +207,24 @@ export function HomeView() {
     }
 
     const task = entry.raw;
-    const reminderStatus = getReminderStatus(task);
+    const reminderStatus = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
     const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
     const stats = getChecklistStats(task);
     const snippet = stripMarkdown(task.description);
 
     return (
-      <div key={`it_${task.id}`} className="item-row">
+      <div key={`it_${task.id}_${entry.occurrenceDate}`} className="item-row">
         <div
           className="mono"
           style={{
-            width: 58,
+            minWidth: 58,
             flexShrink: 0,
             fontSize: 12,
             paddingTop: 2,
             display: 'flex',
             alignItems: 'center',
             gap: 4,
+            whiteSpace: 'nowrap',
             color:
               reminderStatus === 'overdue'
                 ? 'var(--error-text)'
@@ -227,19 +234,37 @@ export function HomeView() {
             fontWeight: reminderStatus !== 'none' ? 600 : 400
           }}
         >
-          <Bell size={11} aria-hidden="true" />
-          {entry.time}
+          <Bell size={11} style={{ flexShrink: 0 }} aria-hidden="true" />
+          <span>{entry.allDay ? 'Dia todo' : entry.time}</span>
         </div>
-        <button
-          type="button"
-          className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
-          style={{ marginTop: 2 }}
-          aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
-          aria-pressed={task.completed}
-          onClick={() => toggleItemCompleted(task.id)}
-        >
-          {task.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
-        </button>
+        {entry.isProjectedOccurrence ? (
+          <span
+            style={{
+              width: 18,
+              height: 18,
+              marginTop: 2,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--muted)',
+              flexShrink: 0
+            }}
+            title="Ocorrência recorrente futura"
+          >
+            <Repeat size={12} aria-hidden="true" />
+          </span>
+        ) : (
+          <button
+            type="button"
+            className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
+            style={{ marginTop: 2 }}
+            aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+            aria-pressed={task.completed}
+            onClick={() => toggleItemCompleted(task.id)}
+          >
+            {task.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
+          </button>
+        )}
         <Link
           to={`/?item=${encodeURIComponent(task.id)}`}
           onClick={(e) => {
@@ -267,6 +292,7 @@ export function HomeView() {
             >
               {task.title}
             </span>
+            {entry.isRecurring && <Repeat size={11} color="var(--muted)" aria-hidden="true" />}
             {task.isProject && stats.total > 0 && (
               <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                 <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}
@@ -296,10 +322,7 @@ export function HomeView() {
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="view-header">
-        <div>
-          <h1 className="view-title-lg">{greeting}</h1>
-          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{fullDateLabel}</div>
-        </div>
+        <h1 className="view-title-lg">{fullDateLabel}</h1>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
             <CalendarPlus size={14} aria-hidden="true" />

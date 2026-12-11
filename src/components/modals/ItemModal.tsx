@@ -10,11 +10,12 @@ import {
   MessageSquare,
   Pencil,
   Plus,
+  Repeat,
   Star,
   Trash2,
   X
 } from 'lucide-react';
-import type { TaskItem } from '../../../shared/types';
+import type { RecurrenceFreq, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { MarkdownEditor } from '../MarkdownEditor';
@@ -23,6 +24,7 @@ import { DatePicker } from '../ui/DatePicker';
 import { TimePicker } from '../ui/TimePicker';
 import { formatRelativeTime, getTimeSuggestionChips, offsetDateTimeISO, toDateStr, uid } from '../../utils/dates';
 import { renderMarkdownToHtml } from '../../utils/markdown';
+import { RECURRENCE_OPTIONS } from '../../utils/recurrence';
 
 export function ItemModal() {
   const {
@@ -91,6 +93,9 @@ export function ItemModal() {
         starred: Boolean(newItemDefaults.starred),
         reminderEnabled,
         reminderAt: newItemDefaults.reminderAt || offsetDateTimeISO(0, 12, 0),
+        reminderAllDay: Boolean(newItemDefaults.reminderAllDay),
+        recurrence: isProject ? 'none' : newItemDefaults.recurrence || 'none',
+        recurrenceEnd: isProject ? '' : newItemDefaults.recurrenceEnd || '',
         listId: newItemDefaults.listId !== undefined ? newItemDefaults.listId : lists[0]?.id || '',
         kanbanColumnId: explicitKanban
           ? newItemDefaults.kanbanColumnId || ''
@@ -123,7 +128,15 @@ export function ItemModal() {
   const timeChips = getTimeSuggestionChips();
 
   const handleToggleProject = (isProject: boolean) => {
-    setDraft((prev) => (prev ? { ...prev, isProject } : prev));
+    setDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            isProject,
+            ...(isProject ? { recurrence: 'none' as RecurrenceFreq, recurrenceEnd: '' } : {})
+          }
+        : prev
+    );
   };
 
   const toggleChecklistsOpen = () => {
@@ -240,7 +253,16 @@ export function ItemModal() {
       titleRef.current?.focus();
       return;
     }
-    await saveItem({ ...draft, title: draft.title.trim() }, isNew);
+    await saveItem(
+      {
+        ...draft,
+        title: draft.title.trim(),
+        recurrence: draft.isProject ? 'none' : draft.recurrence || 'none',
+        recurrenceEnd:
+          draft.isProject || !draft.recurrence || draft.recurrence === 'none' ? '' : draft.recurrenceEnd || ''
+      },
+      isNew
+    );
     closeItemModal();
   };
 
@@ -374,6 +396,7 @@ export function ItemModal() {
             value={draft.description}
             onChange={(next) => setDraft({ ...draft, description: next })}
             rows={5}
+            collapsible
             defaultMode={mdDefaultMode}
             placeholder="Adicione notas, contexto ou links…"
             emptyPreviewText="Sem descrição ainda."
@@ -614,19 +637,22 @@ export function ItemModal() {
                     onChange={setNewComment}
                     rows={3}
                     compact
+                    collapsible
                     interactiveCheckboxes={false}
-                    placeholder="Registre uma atualização ou decisão…"
+                    placeholder="Escreva um comentário…"
                     emptyPreviewText="Nada para visualizar ainda."
                     onSubmitShortcut={handleAddComment}
+                    footer={
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
+                          Suporta Markdown • Ctrl+Enter envia
+                        </span>
+                        <button type="button" className="btn btn-sm" onClick={handleAddComment}>
+                          Comentar
+                        </button>
+                      </div>
+                    }
                   />
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
-                      Suporta Markdown • Ctrl+Enter envia
-                    </span>
-                    <button type="button" className="btn btn-sm" onClick={handleAddComment}>
-                      Comentar
-                    </button>
-                  </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {draft.comments.length === 0 ? (
@@ -740,7 +766,35 @@ export function ItemModal() {
 
             {draft.reminderEnabled ? (
               <>
-                <div className="item-rem-grid">
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    fontSize: '0.75rem',
+                    fontWeight: 500,
+                    color: 'var(--muted)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <span>Dia inteiro</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    className="item-switch"
+                    aria-checked={Boolean(draft.reminderAllDay)}
+                    aria-label="Lembrete de dia inteiro"
+                    onClick={() => setDraft({ ...draft, reminderAllDay: !draft.reminderAllDay })}
+                  >
+                    <span className="item-switch-thumb" aria-hidden="true" />
+                  </button>
+                </label>
+
+                <div
+                  className="item-rem-grid"
+                  style={{ gridTemplateColumns: draft.reminderAllDay ? '1fr' : undefined }}
+                >
                   <div>
                     <label htmlFor="item-rem-date" className="item-field-label">Data</label>
                     <DatePicker
@@ -749,19 +803,21 @@ export function ItemModal() {
                       onChange={(nextDate) => setDraft({ ...draft, reminderAt: `${nextDate}T${remTime}` })}
                     />
                   </div>
-                  <div>
-                    <label htmlFor="item-rem-time" className="item-field-label">Hora</label>
-                    <TimePicker
-                      id="item-rem-time"
-                      value={remTime}
-                      onChange={(nextTime) => setDraft({ ...draft, reminderAt: `${remDate}T${nextTime || '09:00'}` })}
-                    />
-                  </div>
+                  {!draft.reminderAllDay && (
+                    <div>
+                      <label htmlFor="item-rem-time" className="item-field-label">Hora</label>
+                      <TimePicker
+                        id="item-rem-time"
+                        value={remTime}
+                        onChange={(nextTime) => setDraft({ ...draft, reminderAt: `${remDate}T${nextTime || '09:00'}` })}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div className="item-chips-wrap" role="group" aria-label="Sugestões rápidas de horário">
                   {timeChips.map((chip) => {
-                    const active = draft.reminderAt === chip.iso;
+                    const active = !draft.reminderAllDay && draft.reminderAt === chip.iso;
                     return (
                       <button
                         key={chip.id}
@@ -769,13 +825,75 @@ export function ItemModal() {
                         className={`time-chip ${active ? 'active' : ''}`}
                         aria-pressed={active}
                         title={chip.title}
-                        onClick={() => setDraft({ ...draft, reminderAt: chip.iso })}
+                        onClick={() => setDraft({ ...draft, reminderAllDay: false, reminderAt: chip.iso })}
                       >
                         {chip.label}
                       </button>
                     );
                   })}
                 </div>
+
+                {!draft.isProject && (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gap: 8,
+                      paddingTop: 10,
+                      borderTop: '1px solid var(--border)'
+                    }}
+                  >
+                    <div>
+                      <label
+                        htmlFor="item-recurrence-select"
+                        className="item-field-label"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                      >
+                        <Repeat size={12} aria-hidden="true" /> Repetição
+                      </label>
+                      <CustomSelect
+                        id="item-recurrence-select"
+                        ariaLabel="Repetição"
+                        value={draft.recurrence || 'none'}
+                        onChange={(val) => {
+                          const freq = val as RecurrenceFreq;
+                          setDraft({
+                            ...draft,
+                            recurrence: freq,
+                            recurrenceEnd: freq === 'none' ? '' : draft.recurrenceEnd || ''
+                          });
+                        }}
+                        options={RECURRENCE_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
+                      />
+                    </div>
+
+                    {draft.recurrence && draft.recurrence !== 'none' && (
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <label htmlFor="item-recurrence-end" className="item-field-label">
+                            Termina em (opcional)
+                          </label>
+                          {draft.recurrenceEnd && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              style={{ minHeight: 26, padding: '0 6px', fontSize: '0.75rem', color: 'var(--muted)' }}
+                              onClick={() => setDraft({ ...draft, recurrenceEnd: '' })}
+                            >
+                              Limpar
+                            </button>
+                          )}
+                        </div>
+                        <DatePicker
+                          id="item-recurrence-end"
+                          clearable
+                          min={remDate}
+                          value={draft.recurrenceEnd || ''}
+                          onChange={(nextEnd) => setDraft({ ...draft, recurrenceEnd: nextEnd })}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <p style={{ margin: 0, fontSize: '0.75rem', lineHeight: 1.45, color: 'var(--muted)' }}>
                   Aparece no Calendário e entra em &ldquo;A Fazer&rdquo; no Kanban.

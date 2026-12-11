@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpDown, Bell, Check, MessageSquare, Plus, Star, X } from 'lucide-react';
+import { ArrowUpDown, Bell, Check, MessageSquare, Plus, Repeat, Star, X } from 'lucide-react';
 import type { KanbanColumn, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../../components/modals/SimpleListModal';
 import { CustomSelect } from '../../components/ui/CustomSelect';
-import { formatReminderShort, getChecklistStats, getReminderStatus } from '../../utils/dates';
+import { formatReminderShort, getChecklistStats, getReminderSortTimestamp, getReminderStatus } from '../../utils/dates';
+import { isRecurringTask } from '../../utils/recurrence';
 
 type KanbanSortMode = 'manual' | 'reminder' | 'starred' | 'title' | 'newest';
 
@@ -56,7 +57,7 @@ function sortKanbanCards(cards: TaskItem[], mode: KanbanSortMode): TaskItem[] {
     const br = statusRank(getReminderStatus(b));
     if (ar !== br) return ar - br;
     if (a.reminderEnabled && a.reminderAt && b.reminderEnabled && b.reminderAt) {
-      return new Date(a.reminderAt).getTime() - new Date(b.reminderAt).getTime();
+      return getReminderSortTimestamp(a) - getReminderSortTimestamp(b);
     }
     if (a.reminderEnabled && a.reminderAt) return -1;
     if (b.reminderEnabled && b.reminderAt) return 1;
@@ -153,7 +154,7 @@ export function KanbanView() {
 
           <label
             className="btn btn-sm"
-            style={{ minHeight: 30, gap: 6, fontWeight: 500, background: 'var(--bg)' }}
+            style={{ minHeight: 30, gap: 6, fontWeight: 500 }}
           >
             <input
               type="checkbox"
@@ -455,7 +456,8 @@ export function KanbanView() {
                                   fontWeight: reminderStatus !== 'none' ? 600 : 400
                                 }}
                               >
-                                <Bell size={12} aria-hidden="true" /> {formatReminderShort(card.reminderAt)}
+                                <Bell size={12} aria-hidden="true" /> {formatReminderShort(card.reminderAt, card.reminderAllDay)}
+                                {isRecurringTask(card) && <Repeat size={11} aria-hidden="true" />}
                               </span>
                             )}
                             {card.isProject && card.comments.length > 0 && (

@@ -1,5 +1,5 @@
-import type { CalendarEvent, RecurrenceFreq } from '../../shared/types';
-import { pad } from './dates';
+import type { CalendarEvent, KanbanColumn, RecurrenceFreq, TaskItem } from '../../shared/types.ts';
+import { pad } from './dates.ts';
 
 export interface ExpandedCalendarEvent extends CalendarEvent {
   sourceId: string;
@@ -25,6 +25,11 @@ export function getRecurrenceLabel(freq?: RecurrenceFreq): string {
 
 export function isRecurringEvent(ev: Pick<CalendarEvent, 'recurrence'>): boolean {
   return Boolean(ev.recurrence && ev.recurrence !== 'none');
+}
+
+export function isRecurringTask(item: Pick<TaskItem, 'isProject' | 'recurrence'>): boolean {
+  if (item.isProject) return false;
+  return Boolean(item.recurrence && item.recurrence !== 'none');
 }
 
 function parseDateParts(dateStr: string): [number, number, number] | null {
@@ -62,18 +67,23 @@ export function getEffectiveEndDate(ev: Pick<CalendarEvent, 'date' | 'endDate'>)
   return ev.endDate && ev.endDate >= ev.date ? ev.endDate : ev.date;
 }
 
-export function eventStartsOnDate(ev: CalendarEvent, dateStr: string): boolean {
-  const freq = ev.recurrence || 'none';
+export function matchesRecurrenceDate(
+  startDateStr: string,
+  targetDateStr: string,
+  freq: RecurrenceFreq = 'none',
+  recurrenceEnd?: string,
+  exceptions?: string[]
+): boolean {
   if (freq === 'none') {
-    return ev.date === dateStr;
+    return startDateStr === targetDateStr;
   }
 
-  if (dateStr < ev.date) return false;
-  if (ev.recurrenceEnd && dateStr > ev.recurrenceEnd) return false;
-  if (ev.recurrenceExceptions && ev.recurrenceExceptions.includes(dateStr)) return false;
+  if (targetDateStr < startDateStr) return false;
+  if (recurrenceEnd && targetDateStr > recurrenceEnd) return false;
+  if (exceptions && exceptions.includes(targetDateStr)) return false;
 
-  const startParts = parseDateParts(ev.date);
-  const targetParts = parseDateParts(dateStr);
+  const startParts = parseDateParts(startDateStr);
+  const targetParts = parseDateParts(targetDateStr);
   if (!startParts || !targetParts) return false;
 
   if (freq === 'daily') return true;
@@ -92,7 +102,7 @@ export function eventStartsOnDate(ev: CalendarEvent, dateStr: string): boolean {
 
   if (freq === 'biweekly') {
     if (targetDate.getDay() !== startDate.getDay()) return false;
-    const diff = diffDaysBetween(ev.date, dateStr);
+    const diff = diffDaysBetween(startDateStr, targetDateStr);
     return diff >= 0 && Math.round(diff / 7) % 2 === 0;
   }
 
@@ -108,6 +118,57 @@ export function eventStartsOnDate(ev: CalendarEvent, dateStr: string): boolean {
   }
 
   return false;
+}
+
+export function getNextOccurrenceDateStr(
+  currentDateStr: string,
+  freq: RecurrenceFreq = 'none',
+  recurrenceEnd?: string
+): string | null {
+  if (!freq || freq === 'none') return null;
+  const parts = parseDateParts(currentDateStr);
+  if (!parts) return null;
+
+  const [year, month, day] = parts;
+  let next: string;
+
+  if (freq === 'daily') {
+    next = addDaysToDateStr(currentDateStr, 1);
+  } else if (freq === 'weekdays') {
+    const d = new Date(year, month - 1, day);
+    do {
+      d.setDate(d.getDate() + 1);
+    } while (d.getDay() === 0 || d.getDay() === 6);
+    next = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  } else if (freq === 'weekly') {
+    next = addDaysToDateStr(currentDateStr, 7);
+  } else if (freq === 'biweekly') {
+    next = addDaysToDateStr(currentDateStr, 14);
+  } else if (freq === 'monthly') {
+    const nextYear = month === 12 ? year + 1 : year;
+    const nextMonth = month === 12 ? 1 : month + 1;
+    const nextDay = Math.min(day, daysInMonth(nextYear, nextMonth));
+    next = `${nextYear}-${pad(nextMonth)}-${pad(nextDay)}`;
+  } else if (freq === 'yearly') {
+    const nextYear = year + 1;
+    const nextDay = Math.min(day, daysInMonth(nextYear, month));
+    next = `${nextYear}-${pad(month)}-${pad(nextDay)}`;
+  } else {
+    return null;
+  }
+
+  if (recurrenceEnd && next > recurrenceEnd) return null;
+  return next;
+}
+
+export function eventStartsOnDate(ev: CalendarEvent, dateStr: string): boolean {
+  return matchesRecurrenceDate(
+    ev.date,
+    dateStr,
+    ev.recurrence || 'none',
+    ev.recurrenceEnd,
+    ev.recurrenceExceptions
+  );
 }
 
 export function expandEventsForDate(events: CalendarEvent[], dateStr: string): ExpandedCalendarEvent[] {
@@ -165,4 +226,89 @@ export function formatExpandedEventTime(ev: ExpandedCalendarEvent): string {
   }
   if (ev.allDay) return 'Dia inteiro';
   return `${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ''}`;
+}
+
+export interface ExpandedTaskOccurrence {
+  item: TaskItem;
+  occurrenceDate: string;
+  isProjectedOccurrence: boolean;
+  isRecurring: boolean;
+  allDay: boolean;
+  time: string;
+}
+
+export function expandTasksForDate(items: TaskItem[], dateStr: string): ExpandedTaskOccurrence[] {
+  const out: ExpandedTaskOccurrence[] = [];
+  for (const item of items) {
+    if (!item.reminderEnabled || !item.reminderAt) continue;
+    const baseDate = item.reminderAt.slice(0, 10);
+    if (!parseDateParts(baseDate)) continue;
+
+    const recurring = isRecurringTask(item);
+    const allDay = Boolean(item.reminderAllDay);
+    const time = allDay ? '00:00' : item.reminderAt.slice(11, 16) || '09:00';
+
+    if (baseDate === dateStr) {
+      out.push({
+        item,
+        occurrenceDate: dateStr,
+        isProjectedOccurrence: false,
+        isRecurring: recurring,
+        allDay,
+        time
+      });
+      continue;
+    }
+
+    if (recurring && !item.completed && matchesRecurrenceDate(baseDate, dateStr, item.recurrence, item.recurrenceEnd)) {
+      out.push({
+        item,
+        occurrenceDate: dateStr,
+        isProjectedOccurrence: true,
+        isRecurring: true,
+        allDay,
+        time
+      });
+    }
+  }
+  return out;
+}
+
+export function resolveTaskCompletion(
+  current: TaskItem,
+  targetCompleted: boolean,
+  kanbanColumns: KanbanColumn[]
+): { updated: TaskItem; advancedToDate: string | null } {
+  if (targetCompleted && isRecurringTask(current) && current.reminderEnabled && current.reminderAt) {
+    const currentDate = current.reminderAt.slice(0, 10);
+    const nextDate = getNextOccurrenceDateStr(currentDate, current.recurrence, current.recurrenceEnd);
+    if (nextDate) {
+      const timePart = current.reminderAt.slice(11, 16) || '09:00';
+      return {
+        updated: {
+          ...current,
+          completed: false,
+          reminderAt: `${nextDate}T${timePart}`
+        },
+        advancedToDate: nextDate
+      };
+    }
+  }
+
+  let nextCol = current.kanbanColumnId;
+  if (targetCompleted && nextCol) {
+    const doneCol = kanbanColumns.find(
+      (c) => c.id === 'col_done' || c.name.toLowerCase().includes('conclu')
+    );
+    if (doneCol) nextCol = doneCol.id;
+  }
+
+  return {
+    updated: {
+      ...current,
+      completed: targetCompleted,
+      kanbanColumnId: nextCol
+    },
+    advancedToDate: null
+  };
 }

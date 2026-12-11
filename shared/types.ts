@@ -41,6 +41,9 @@ export interface TaskItem {
   starred: boolean;
   reminderEnabled: boolean;
   reminderAt: string;
+  reminderAllDay?: boolean;
+  recurrence?: RecurrenceFreq;
+  recurrenceEnd?: string;
   listId: string;
   kanbanColumnId: string;
   kanbanPosition: number;

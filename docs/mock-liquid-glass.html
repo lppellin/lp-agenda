@@ -1,0 +1,1800 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LP Agenda — Mock Apple Liquid Glass</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ==========================================================================
+       DESIGN SYSTEM: LP AGENDA — APPLE LIQUID GLASS
+       Referência: Apple.com (bento limpo, pills #0071e3, contraste light/dark)
+       + iOS 26 / macOS Liquid Glass (transparência especular, blur + saturate)
+       ========================================================================== */
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', 'Segoe UI', sans-serif;
+      --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+      /* Light Mode — Apple.com Daylight */
+      --canvas: #f2f3f7;
+      --canvas-accent-1: rgba(0, 113, 227, 0.14);
+      --canvas-accent-2: rgba(94, 92, 230, 0.12);
+      --canvas-accent-3: rgba(52, 199, 89, 0.10);
+
+      --fg: #1d1d1f;
+      --fg-muted: #6e6e73;
+      --fg-subtle: #86868b;
+
+      --apple-blue: #0071e3;
+      --apple-blue-hover: #0077ed;
+      --apple-blue-tint: rgba(0, 113, 227, 0.12);
+      --apple-green: #248a3d;
+      --apple-green-tint: rgba(52, 199, 89, 0.15);
+      --apple-orange: #c93400;
+      --apple-orange-tint: rgba(255, 159, 10, 0.16);
+      --apple-red: #d70015;
+      --apple-red-tint: rgba(255, 59, 48, 0.13);
+      --apple-purple: #8944ab;
+      --apple-purple-tint: rgba(175, 82, 222, 0.14);
+
+      /* Liquid Glass Surfaces (Light) */
+      --glass-bg: rgba(255, 255, 255, 0.62);
+      --glass-bg-strong: rgba(255, 255, 255, 0.78);
+      --glass-bg-subtle: rgba(255, 255, 255, 0.44);
+      --glass-card: rgba(255, 255, 255, 0.72);
+      --glass-card-hover: rgba(255, 255, 255, 0.90);
+      --glass-pill: rgba(255, 255, 255, 0.68);
+      --glass-active-pill: rgba(255, 255, 255, 0.94);
+
+      --glass-border: rgba(255, 255, 255, 0.72);
+      --glass-border-outer: rgba(15, 23, 42, 0.08);
+      --card-border: rgba(15, 23, 42, 0.07);
+      --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 rgba(15, 23, 42, 0.04);
+      --card-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      --glass-shadow: 0 12px 36px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(15, 23, 42, 0.04);
+      --glass-shadow-float: 0 18px 48px rgba(15, 23, 42, 0.16), 0 4px 14px rgba(15, 23, 42, 0.08);
+
+      --surface-quiet: rgba(255, 255, 255, 0.48);
+      --divider: rgba(29, 29, 31, 0.08);
+      --blur-bar: blur(28px) saturate(190%);
+      --blur-card: blur(18px) saturate(160%);
+      --blur-popover: blur(36px) saturate(210%);
+    }
+
+    html[data-theme='dark'] {
+      --canvas: #050507;
+      --canvas-accent-1: rgba(10, 132, 255, 0.22);
+      --canvas-accent-2: rgba(94, 92, 230, 0.18);
+      --canvas-accent-3: rgba(48, 209, 88, 0.11);
+
+      --fg: #f5f5f7;
+      --fg-muted: #a1a1a6;
+      --fg-subtle: #6e6e73;
+
+      --apple-blue: #0a84ff;
+      --apple-blue-hover: #409cff;
+      --apple-blue-tint: rgba(10, 132, 255, 0.22);
+      --apple-green: #30d158;
+      --apple-green-tint: rgba(48, 209, 88, 0.18);
+      --apple-orange: #ff9f0a;
+      --apple-orange-tint: rgba(255, 159, 10, 0.20);
+      --apple-red: #ff453a;
+      --apple-red-tint: rgba(255, 69, 58, 0.20);
+      --apple-purple: #bf5af2;
+      --apple-purple-tint: rgba(191, 90, 242, 0.20);
+
+      /* Liquid Glass Surfaces (Dark — bordas suaves e pouco contraste) */
+      --glass-bg: rgba(26, 26, 30, 0.60);
+      --glass-bg-strong: rgba(30, 30, 35, 0.78);
+      --glass-bg-subtle: rgba(22, 22, 26, 0.44);
+      --glass-card: rgba(30, 30, 35, 0.52);
+      --glass-card-hover: rgba(40, 40, 47, 0.68);
+      --glass-pill: rgba(255, 255, 255, 0.06);
+      --glass-active-pill: rgba(255, 255, 255, 0.13);
+
+      --glass-border: rgba(255, 255, 255, 0.09);
+      --glass-border-outer: rgba(255, 255, 255, 0.055);
+      --card-border: rgba(255, 255, 255, 0.038);
+      --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+      --card-specular: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+      --glass-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.22);
+      --glass-shadow-float: 0 20px 52px rgba(0, 0, 0, 0.62), 0 4px 14px rgba(0, 0, 0, 0.36);
+
+      --surface-quiet: rgba(255, 255, 255, 0.025);
+      --divider: rgba(255, 255, 255, 0.065);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      background: var(--canvas);
+      color: var(--fg);
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 280ms ease, color 220ms ease;
+    }
+
+    button {
+      font-family: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--apple-blue);
+      outline-offset: 2px;
+    }
+
+    /* Ambient background mesh so glass refraction is unmistakable */
+    .ambient-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      background:
+        radial-gradient(900px 600px at 12% 8%, var(--canvas-accent-1), transparent 60%),
+        radial-gradient(800px 600px at 88% 18%, var(--canvas-accent-2), transparent 62%),
+        radial-gradient(700px 550px at 55% 92%, var(--canvas-accent-3), transparent 60%),
+        var(--canvas);
+    }
+
+    /* ==========================================================================
+       STUDIO CONTROL BAR (Para testar o mock facilmente)
+       ========================================================================== */
+    .studio-bar {
+      position: sticky;
+      top: 12px;
+      z-index: 100;
+      max-width: 1460px;
+      margin: 12px auto 0;
+      padding: 8px 14px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--glass-bg-strong);
+      backdrop-filter: var(--blur-popover);
+      -webkit-backdrop-filter: var(--blur-popover);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+    }
+
+    .studio-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .studio-chip {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--apple-blue-tint);
+      color: var(--apple-blue);
+    }
+
+    .studio-groups {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--glass-pill);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+      gap: 2px;
+    }
+
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--fg-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 150ms ease;
+    }
+
+    .seg-btn:hover {
+      color: var(--fg);
+    }
+
+    .seg-btn.active {
+      background: var(--glass-active-pill);
+      color: var(--fg);
+      font-weight: 600;
+      box-shadow: var(--glass-specular), 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    /* ==========================================================================
+       STAGE LAYOUT (Desktop + Mobile Side-by-Side)
+       ========================================================================== */
+    .stage-wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 1520px;
+      margin: 18px auto 36px;
+      padding: 0 18px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 402px;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .stage-wrap[data-layout='desktop'] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .stage-wrap[data-layout='desktop'] .mobile-stage {
+      display: none;
+    }
+
+    .stage-wrap[data-layout='mobile'] {
+      grid-template-columns: 402px;
+      justify-content: center;
+    }
+    .stage-wrap[data-layout='mobile'] .desktop-stage {
+      display: none;
+    }
+
+    @media (max-width: 1240px) {
+      .stage-wrap {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .mobile-stage {
+        justify-self: center;
+      }
+    }
+
+    .stage-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fg-muted);
+      letter-spacing: 0.01em;
+    }
+
+    /* ==========================================================================
+       LIQUID GLASS PRIMITIVES
+       ========================================================================== */
+    .lg-panel {
+      background: var(--glass-bg);
+      backdrop-filter: var(--blur-bar);
+      -webkit-backdrop-filter: var(--blur-bar);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+    }
+
+    /* Task Glass Card — mantém o efeito glass apenas nos cards de tarefa */
+    .lg-card,
+    .task-glass-card {
+      background: var(--glass-card);
+      backdrop-filter: var(--blur-card);
+      -webkit-backdrop-filter: var(--blur-card);
+      border: 1px solid var(--card-border);
+      box-shadow: var(--card-specular), 0 6px 20px rgba(15, 23, 42, 0.04);
+      border-radius: 18px;
+      transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, box-shadow 200ms ease;
+    }
+
+    .lg-card:hover,
+    .task-glass-card:hover {
+      background: var(--glass-card-hover);
+      transform: translateY(-1px);
+    }
+
+    /* Editorial Page Header (limpo no canvas, sem excesso de cards) */
+    .page-intro {
+      padding: 6px 4px 16px;
+      border-bottom: 1px solid var(--divider);
+      margin-bottom: 16px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .summary-strip {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    .summary-metric {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      font-size: 12.5px;
+      color: var(--fg-muted);
+    }
+    .summary-metric strong {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--fg);
+      letter-spacing: -0.02em;
+    }
+
+    /* Clean Agenda List (eventos em linhas limpas, sem virar tudo card) */
+    .flat-list {
+      border-radius: 18px;
+      background: var(--surface-quiet);
+      border: 1px solid var(--card-border);
+      overflow: hidden;
+    }
+    .flat-row {
+      padding: 12px 15px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid var(--divider);
+      transition: background-color 140ms ease;
+    }
+    .flat-row:last-child {
+      border-bottom: 0;
+    }
+    .flat-row:hover {
+      background: var(--glass-pill);
+    }
+
+    .apple-pill-btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 140ms ease, background-color 160ms ease, box-shadow 160ms ease;
+      white-space: nowrap;
+    }
+    .apple-pill-btn:active {
+      transform: scale(0.96);
+    }
+    .apple-pill-primary {
+      background: var(--apple-blue);
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(0, 113, 227, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+    .apple-pill-primary:hover {
+      background: var(--apple-blue-hover);
+    }
+    .apple-pill-glass {
+      background: var(--glass-pill);
+      color: var(--fg);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular);
+    }
+    .apple-pill-glass:hover {
+      background: var(--glass-active-pill);
+    }
+
+    /* ==========================================================================
+       DESKTOP APPLICATION SHELL
+       ========================================================================== */
+    .desktop-frame {
+      position: relative;
+      height: 820px;
+      border-radius: 30px;
+      overflow: hidden;
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular), var(--glass-shadow-float);
+      background:
+        radial-gradient(640px 440px at 18% 12%, var(--canvas-accent-1), transparent 65%),
+        radial-gradient(560px 440px at 82% 28%, var(--canvas-accent-2), transparent 62%),
+        radial-gradient(520px 380px at 42% 88%, var(--canvas-accent-3), transparent 60%),
+        var(--canvas);
+    }
+
+    /* Floating Glass Top Header (Apple.com nav spirit) */
+    .desk-header {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      height: 54px;
+      z-index: 30;
+      border-radius: 999px;
+      padding: 0 12px 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--glass-bg-strong);
+      backdrop-filter: var(--blur-bar);
+      -webkit-backdrop-filter: var(--blur-bar);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+    }
+
+    .brand-pill {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 5px 10px 5px 5px;
+      border-radius: 999px;
+      border: 0;
+      background: transparent;
+      transition: background-color 150ms ease;
+    }
+    .brand-pill:hover {
+      background: var(--glass-pill);
+    }
+
+    .lp-orb {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #0071e3 0%, #5e5ce6 100%);
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(0, 113, 227, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+
+    .search-glass-pill {
+      flex: 1;
+      max-width: 420px;
+      height: 36px;
+      padding: 0 10px 0 13px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border-outer);
+      background: var(--glass-bg-subtle);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--fg-muted);
+      font-size: 13px;
+      transition: background-color 160ms ease, border-color 160ms ease;
+    }
+    .search-glass-pill:hover {
+      background: var(--glass-active-pill);
+    }
+
+    .kbd-glass {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border-outer);
+      color: var(--fg-muted);
+    }
+
+    /* Dropdown Popover Liquid Glass */
+    .glass-dropdown {
+      position: absolute;
+      top: 60px;
+      left: 16px;
+      width: 264px;
+      z-index: 50;
+      border-radius: 22px;
+      padding: 8px;
+      background: var(--glass-bg-strong);
+      backdrop-filter: var(--blur-popover);
+      -webkit-backdrop-filter: var(--blur-popover);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular), var(--glass-shadow-float);
+      display: none;
+      animation: popIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .glass-dropdown.open {
+      display: block;
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .dropdown-row {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      padding: 9px 11px;
+      border-radius: 13px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--fg);
+      transition: background-color 140ms ease;
+    }
+    .dropdown-row:hover {
+      background: var(--glass-pill);
+    }
+
+    /* Workspace 3-Column Body under floating header */
+    .desk-body {
+      height: 100%;
+      display: grid;
+      grid-template-columns: 232px minmax(0, 1fr) 286px;
+      gap: 12px;
+      padding: 78px 12px 12px;
+    }
+
+    /* Floating Glass Sidebar */
+    .desk-sidebar {
+      border-radius: 24px;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+      background: var(--glass-bg);
+      backdrop-filter: var(--blur-bar);
+      -webkit-backdrop-filter: var(--blur-bar);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+    }
+
+    .rail-group-title {
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--fg-subtle);
+    }
+
+    .rail-item {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      padding: 8px 11px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--fg-muted);
+      transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+    }
+    .rail-item:hover {
+      background: var(--glass-pill);
+      color: var(--fg);
+    }
+    .rail-item.active {
+      background: var(--glass-active-pill);
+      color: var(--fg);
+      font-weight: 600;
+      box-shadow: var(--glass-specular), 0 4px 14px rgba(15, 23, 42, 0.06);
+    }
+    .rail-item-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .rail-count {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--glass-bg-subtle);
+      color: var(--fg-muted);
+    }
+
+    /* Main Scroll Canvas — scrolls behind floating header! */
+    .desk-main {
+      height: 100%;
+      overflow-y: auto;
+      padding: 6px 4px 24px;
+      margin-top: -78px;
+      padding-top: 82px;
+      scrollbar-width: thin;
+    }
+
+    /* Right Glass Focus Panel */
+    .desk-right {
+      border-radius: 24px;
+      padding: 14px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      background: var(--glass-bg);
+      backdrop-filter: var(--blur-bar);
+      -webkit-backdrop-filter: var(--blur-bar);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+    }
+
+    /* ==========================================================================
+       APPLE-INSPIRED CONTENT COMPONENTS (Editorial Intro, Task Cards, Calendar, Kanban)
+       ========================================================================== */
+    .hero-eyebrow {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--apple-blue);
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+    .hero-headline {
+      margin: 4px 0 6px;
+      font-size: 28px;
+      line-height: 1.12;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 18px 4px 10px;
+    }
+    .section-head h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    .agenda-row {
+      padding: 13px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 8px;
+      border-radius: 18px;
+    }
+
+    .time-pill {
+      min-width: 56px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      text-align: center;
+      background: var(--apple-blue-tint);
+      color: var(--apple-blue);
+    }
+
+    .check-orb {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      border: 1.8px solid var(--fg-subtle);
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 150ms ease;
+    }
+    .check-orb.done {
+      background: var(--apple-blue);
+      border-color: var(--apple-blue);
+      color: #fff;
+    }
+    .check-orb.overdue {
+      border-color: var(--apple-red);
+    }
+
+    .tag-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* Right Panel Tracking Card */
+    .focus-group-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .focus-card {
+      padding: 11px 12px;
+      border-radius: 15px;
+      background: var(--glass-card);
+      backdrop-filter: var(--blur-card);
+      -webkit-backdrop-filter: var(--blur-card);
+      border: 1px solid var(--card-border);
+      box-shadow: var(--card-specular);
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      margin-bottom: 7px;
+      transition: transform 150ms ease, background-color 150ms ease;
+    }
+    .focus-card:hover {
+      background: var(--glass-card-hover);
+      transform: translateY(-1px);
+    }
+    .focus-card.overdue-tint {
+      background: linear-gradient(135deg, var(--apple-red-tint), var(--glass-card));
+    }
+
+    .progress-glass {
+      height: 5px;
+      flex: 1;
+      border-radius: 999px;
+      background: var(--divider);
+      overflow: hidden;
+    }
+    .progress-glass > span {
+      display: block;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--apple-blue), #5e5ce6);
+    }
+
+    /* Calendar Grid View — grade limpa contínua (dias não são cards) */
+    .cal-shell {
+      border-radius: 20px;
+      background: var(--surface-quiet);
+      border: 1px solid var(--card-border);
+      overflow: hidden;
+    }
+    .cal-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      border-bottom: 1px solid var(--divider);
+    }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 0;
+    }
+    .cal-wd {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--fg-subtle);
+      padding: 9px 0;
+    }
+    .cal-cell {
+      min-height: 92px;
+      padding: 8px;
+      border-right: 1px solid var(--divider);
+      border-bottom: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      background: transparent;
+      transition: background-color 140ms ease;
+    }
+    .cal-cell:nth-child(7n) {
+      border-right: 0;
+    }
+    .cal-cell:nth-last-child(-n+7) {
+      border-bottom: 0;
+    }
+    .cal-cell:hover {
+      background: var(--glass-pill);
+    }
+    .cal-cell.today {
+      background: rgba(0, 113, 227, 0.06);
+    }
+    html[data-theme='dark'] .cal-cell.today {
+      background: rgba(10, 132, 255, 0.08);
+    }
+    .cal-num {
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .cal-cell.today .cal-num {
+      display: inline-flex;
+      width: 22px;
+      height: 22px;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      background: var(--apple-blue);
+      color: #fff;
+    }
+    .cal-evt {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Kanban Lanes — colunas sutis abertas contendo Task Glass Cards */
+    .kanban-lanes {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 6px;
+    }
+    .kanban-lane {
+      border-radius: 20px;
+      padding: 12px 10px;
+      background: var(--surface-quiet);
+      border: 1px solid var(--card-border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* ==========================================================================
+       MOBILE IPHONE PREVIEW + FLOATING APPLE LIQUID GLASS BOTTOM MENU
+       ========================================================================== */
+    .mobile-stage {
+      width: 402px;
+    }
+
+    .iphone-shell {
+      position: relative;
+      width: 390px;
+      height: 820px;
+      margin: 0 auto;
+      border-radius: 52px;
+      padding: 12px;
+      background: linear-gradient(145deg, #2a2a2e, #121215);
+      box-shadow:
+        0 30px 70px rgba(0, 0, 0, 0.32),
+        inset 0 0 0 2px rgba(255, 255, 255, 0.18),
+        inset 0 0 0 5px #0b0b0d;
+    }
+
+    .iphone-screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 41px;
+      overflow: hidden;
+      background:
+        radial-gradient(360px 260px at 15% 10%, var(--canvas-accent-1), transparent 68%),
+        radial-gradient(320px 280px at 90% 42%, var(--canvas-accent-2), transparent 65%),
+        radial-gradient(300px 260px at 30% 92%, var(--canvas-accent-3), transparent 65%),
+        var(--canvas);
+    }
+
+    /* Dynamic Island */
+    .dynamic-island {
+      position: absolute;
+      top: 11px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 112px;
+      height: 31px;
+      border-radius: 999px;
+      background: #000000;
+      z-index: 60;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Mobile Floating Glass Top Bar */
+    .mob-header {
+      position: absolute;
+      top: 52px;
+      left: 14px;
+      right: 14px;
+      height: 48px;
+      z-index: 40;
+      border-radius: 999px;
+      padding: 0 8px 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--glass-bg-strong);
+      backdrop-filter: var(--blur-popover);
+      -webkit-backdrop-filter: var(--blur-popover);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+    }
+
+    /* Mobile Scrollable Viewport — Cards visibly glide behind Top Bar & Bottom Liquid Glass Menu */
+    .mob-scroll {
+      height: 100%;
+      overflow-y: auto;
+      padding: 112px 14px 106px;
+      scrollbar-width: none;
+    }
+    .mob-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* ==========================================================================
+       APPLE LIQUID GLASS BOTTOM MENU (CORE REQUIREMENT)
+       iOS 26 Floating Translucent Pill Tab Bar + Detached Glass Quick Action Orb
+       ========================================================================== */
+    .mob-bottom-dock {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 18px;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .mob-liquid-nav {
+      pointer-events: auto;
+      flex: 1;
+      height: 62px;
+      padding: 5px;
+      border-radius: 999px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      align-items: center;
+      position: relative;
+      background: var(--glass-bg);
+      backdrop-filter: blur(34px) saturate(215%);
+      -webkit-backdrop-filter: blur(34px) saturate(215%);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.78),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.16),
+        var(--glass-shadow-float);
+    }
+
+    html[data-theme='dark'] .mob-liquid-nav {
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.32),
+        var(--glass-shadow-float);
+    }
+
+    .mob-nav-btn {
+      position: relative;
+      z-index: 2;
+      height: 50px;
+      border: 0;
+      background: transparent;
+      border-radius: 999px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--fg-muted);
+      transition: color 180ms ease, transform 140ms ease, background-color 180ms ease;
+    }
+    .mob-nav-btn:active {
+      transform: scale(0.92);
+    }
+    .mob-nav-btn.active {
+      color: var(--apple-blue);
+      font-weight: 600;
+      background: var(--glass-active-pill);
+      box-shadow:
+        var(--glass-specular),
+        0 4px 14px rgba(0, 113, 227, 0.14);
+    }
+
+    /* Detached Liquid Glass "+" Orb (iOS 26 Search/Action pattern) */
+    .mob-fab-orb {
+      pointer-events: auto;
+      width: 58px;
+      height: 58px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border-outer);
+      background: linear-gradient(145deg, rgba(0, 113, 227, 0.92), rgba(94, 92, 230, 0.88));
+      backdrop-filter: blur(28px) saturate(200%);
+      -webkit-backdrop-filter: blur(28px) saturate(200%);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.55),
+        0 14px 32px rgba(0, 113, 227, 0.36);
+      transition: transform 150ms ease;
+    }
+    .mob-fab-orb:active {
+      transform: scale(0.92);
+    }
+
+    .home-indicator {
+      position: absolute;
+      bottom: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 126px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--fg);
+      opacity: 0.22;
+      z-index: 60;
+      pointer-events: none;
+    }
+
+    /* Command Search Glass Overlay */
+    .cmd-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 80;
+      background: rgba(0, 0, 0, 0.24);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 96px;
+    }
+    .cmd-overlay.open {
+      display: flex;
+    }
+    .cmd-box {
+      width: min(540px, 90%);
+      border-radius: 24px;
+      padding: 14px;
+      background: var(--glass-bg-strong);
+      backdrop-filter: var(--blur-popover);
+      -webkit-backdrop-filter: var(--blur-popover);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular), var(--glass-shadow-float);
+      animation: popIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .cmd-input {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      font-size: 15px;
+      color: var(--fg);
+      outline: none;
+      padding: 6px 4px;
+    }
+
+    /* Reduced motion compliance */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-stage" aria-hidden="true"></div>
+
+  <!-- Studio Controls Bar -->
+  <div class="studio-bar" role="region" aria-label="Controles do Mock Liquid Glass">
+    <div class="studio-title">
+      <span class="studio-chip">MOCK INTERATIVO</span>
+      <span>LP Agenda · Apple Liquid Glass</span>
+    </div>
+
+    <div class="studio-groups">
+      <div class="segmented" role="group" aria-label="Modo de visualização">
+        <button type="button" class="seg-btn active" data-layout-btn="both" onclick="setLayout('both')">Lado a Lado</button>
+        <button type="button" class="seg-btn" data-layout-btn="desktop" onclick="setLayout('desktop')">Desktop</button>
+        <button type="button" class="seg-btn" data-layout-btn="mobile" onclick="setLayout('mobile')">Mobile</button>
+      </div>
+
+      <div class="segmented" role="group" aria-label="Rota ativa">
+        <button type="button" class="seg-btn active" data-view-btn="home" onclick="setView('home')">Home</button>
+        <button type="button" class="seg-btn" data-view-btn="calendar" onclick="setView('calendar')">Agenda</button>
+        <button type="button" class="seg-btn" data-view-btn="tasks" onclick="setView('tasks')">Tarefas</button>
+        <button type="button" class="seg-btn" data-view-btn="kanban" onclick="setView('kanban')">Kanban</button>
+      </div>
+
+      <div class="segmented" role="group" aria-label="Tema">
+        <button type="button" class="seg-btn active" data-theme-btn="light" onclick="setTheme('light')">Claro</button>
+        <button type="button" class="seg-btn" data-theme-btn="dark" onclick="setTheme('dark')">Escuro</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Stage -->
+  <div class="stage-wrap" id="stageWrap" data-layout="both">
+    <!-- ==================== DESKTOP PREVIEW ==================== -->
+    <section class="desktop-stage" aria-label="Preview Desktop">
+      <div class="stage-label">
+        <span>DESKTOP · Floating Glass Header + Translucent Rails + Bento Workspace</span>
+        <span>Role o conteúdo para ver o efeito glass sobre os cards</span>
+      </div>
+
+      <div class="desktop-frame">
+        <!-- Floating Liquid Glass Header -->
+        <header class="desk-header">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button type="button" class="brand-pill" onclick="toggleDropdown()" aria-label="Abrir menu LP Agenda">
+              <span class="lp-orb">LP</span>
+              <span style="font-weight:600;font-size:13.5px;letter-spacing:-0.015em;">LP Agenda</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity:.6"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
+
+          <button type="button" class="search-glass-pill" onclick="toggleCmd(true)">
+            <span style="display:inline-flex;align-items:center;gap:8px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <span>Buscar tarefas, eventos e notas…</span>
+            </span>
+            <span class="kbd-glass">⌘K</span>
+          </button>
+
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button type="button" class="apple-pill-btn apple-pill-glass" onclick="toggleThemeQuick()" aria-label="Alternar tema">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+              <span id="themeQuickLabel">Escuro</span>
+            </button>
+            <button type="button" class="apple-pill-btn apple-pill-primary" onclick="toggleCmd(true)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Novo</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Liquid Glass User Menu Popover -->
+        <div class="glass-dropdown" id="deskDropdown" role="menu">
+          <div style="padding:8px 10px 10px;border-bottom:1px solid var(--divider);margin-bottom:6px;">
+            <div style="font-size:13px;font-weight:600;">LP Agenda</div>
+            <div style="font-size:11.5px;color:var(--fg-muted);margin-top:2px;">Cloudflare D1 · Sincronizado</div>
+          </div>
+          <button type="button" class="dropdown-row" onclick="setView('home');toggleDropdown(false)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            <span>Ir para Home</span>
+          </button>
+          <button type="button" class="dropdown-row" onclick="toggleDropdown(false)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--apple-blue)" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Importar calendário (.ics)</span>
+          </button>
+          <button type="button" class="dropdown-row" onclick="toggleDropdown(false)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            <span>Notificações Push</span>
+          </button>
+          <button type="button" class="dropdown-row" onclick="toggleThemeQuick();toggleDropdown(false)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            <span>Alternar Claro / Escuro</span>
+          </button>
+        </div>
+
+        <!-- Command Search Glass Modal -->
+        <div class="cmd-overlay" id="cmdOverlay" onclick="if(event.target===this) toggleCmd(false)">
+          <div class="cmd-box">
+            <div style="display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--divider);padding-bottom:10px;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--apple-blue)" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input class="cmd-input" type="text" placeholder="Buscar ou criar tarefa, evento, projeto…" />
+              <button type="button" class="kbd-glass" style="border:1px solid var(--glass-border-outer)" onclick="toggleCmd(false)">ESC</button>
+            </div>
+            <div style="padding-top:10px;display:flex;flex-direction:column;gap:4px;">
+              <button type="button" class="dropdown-row" onclick="setView('home');toggleCmd(false)">
+                <span class="tag-pill" style="background:var(--apple-blue-tint);color:var(--apple-blue);">Hoje</span>
+                <span>Revisar deploy LP Agenda v2</span>
+              </button>
+              <button type="button" class="dropdown-row" onclick="setView('calendar');toggleCmd(false)">
+                <span class="tag-pill" style="background:var(--apple-green-tint);color:var(--apple-green);">14:00</span>
+                <span>Sync de Design — Liquid Glass</span>
+              </button>
+              <button type="button" class="dropdown-row" onclick="setView('kanban');toggleCmd(false)">
+                <span class="tag-pill" style="background:var(--apple-purple-tint);color:var(--apple-purple);">Kanban</span>
+                <span>Redesenhar bottom bar mobile</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Column Liquid Glass Body -->
+        <div class="desk-body">
+          <!-- Left Sidebar -->
+          <aside class="desk-sidebar" aria-label="Navegação principal">
+            <div>
+              <button type="button" class="rail-item active" data-view-btn="home" onclick="setView('home')">
+                <span class="rail-item-left">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                  <span>Home</span>
+                </span>
+              </button>
+              <button type="button" class="rail-item" data-view-btn="calendar" onclick="setView('calendar')">
+                <span class="rail-item-left">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                  <span>Calendário</span>
+                </span>
+              </button>
+              <button type="button" class="rail-item" data-view-btn="tasks" onclick="setView('tasks')">
+                <span class="rail-item-left">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                  <span>Tarefas</span>
+                </span>
+                <span class="rail-count">12</span>
+              </button>
+              <button type="button" class="rail-item" data-view-btn="kanban" onclick="setView('kanban')">
+                <span class="rail-item-left">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v10M12 7v5M16 7v8"/></svg>
+                  <span>Quadro Kanban</span>
+                </span>
+              </button>
+            </div>
+
+            <div style="border-top:1px solid var(--divider);padding-top:10px;">
+              <div class="rail-group-title">Categorias</div>
+              <button type="button" class="rail-item" onclick="setView('tasks')">
+                <span class="rail-item-left">
+                  <span style="width:8px;height:8px;border-radius:99px;background:var(--apple-blue)"></span>
+                  <span>Hoje</span>
+                </span>
+                <span class="rail-count">4</span>
+              </button>
+              <button type="button" class="rail-item" onclick="setView('tasks')">
+                <span class="rail-item-left">
+                  <span style="width:8px;height:8px;border-radius:99px;background:var(--apple-red)"></span>
+                  <span>Agendados</span>
+                </span>
+                <span class="rail-count">7</span>
+              </button>
+              <button type="button" class="rail-item" onclick="setView('tasks')">
+                <span class="rail-item-left">
+                  <span style="width:8px;height:8px;border-radius:99px;background:var(--apple-orange)"></span>
+                  <span>Favoritos</span>
+                </span>
+                <span class="rail-count">3</span>
+              </button>
+              <button type="button" class="rail-item" onclick="setView('tasks')">
+                <span class="rail-item-left">
+                  <span style="width:8px;height:8px;border-radius:99px;background:var(--apple-purple)"></span>
+                  <span>Projetos</span>
+                </span>
+                <span class="rail-count">2</span>
+              </button>
+            </div>
+
+            <div style="border-top:1px solid var(--divider);padding-top:10px;">
+              <div class="rail-group-title">Listas</div>
+              <button type="button" class="rail-item" onclick="setView('tasks')">
+                <span class="rail-item-left">
+                  <span style="width:8px;height:8px;border-radius:99px;background:#0071e3"></span>
+                  <span>Produto &amp; Dev</span>
+                </span>
+                <span class="rail-count">6</span>
+              </button>
+              <button type="button" class="rail-item" onclick="setView('tasks')">
+                <span class="rail-item-left">
+                  <span style="width:8px;height:8px;border-radius:99px;background:#34c759"></span>
+                  <span>Pessoal</span>
+                </span>
+                <span class="rail-count">4</span>
+              </button>
+              <button type="button" class="rail-item" onclick="setView('tasks')">
+                <span class="rail-item-left">
+                  <span style="width:8px;height:8px;border-radius:99px;background:#ff9f0a"></span>
+                  <span>Design System</span>
+                </span>
+                <span class="rail-count">2</span>
+              </button>
+            </div>
+          </aside>
+
+          <!-- Main View Container (Injected dynamically by JS so views stay synced) -->
+          <main class="desk-main" id="deskMain"></main>
+
+          <!-- Right Focus Panel -->
+          <aside class="desk-right" aria-label="Acompanhamento">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:2px 4px;">
+              <span style="font-size:13.5px;font-weight:700;letter-spacing:-0.015em;">Acompanhamento</span>
+              <span class="tag-pill" style="background:var(--apple-blue-tint);color:var(--apple-blue);">5 ativos</span>
+            </div>
+
+            <div>
+              <div class="focus-group-head">
+                <span style="color:var(--apple-red);">● Em atraso</span>
+                <span class="rail-count">1</span>
+              </div>
+              <div class="focus-card overdue-tint">
+                <button type="button" class="check-orb overdue" onclick="this.classList.toggle('done')" aria-label="Concluir"></button>
+                <div style="min-width:0;flex:1;">
+                  <div style="font-size:12.5px;font-weight:600;line-height:1.3;">Publicar migration D1 v7</div>
+                  <div style="font-size:11px;color:var(--apple-red);font-weight:600;margin-top:4px;">Ontem · 18:00</div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="focus-group-head">
+                <span>● Para hoje</span>
+                <span class="rail-count">3</span>
+              </div>
+              <div class="focus-card">
+                <button type="button" class="check-orb" onclick="this.classList.toggle('done')" aria-label="Concluir"></button>
+                <div style="min-width:0;flex:1;">
+                  <div style="font-size:12.5px;font-weight:600;line-height:1.3;">Protótipo Apple Liquid Glass</div>
+                  <div style="font-size:11px;color:var(--fg-muted);margin-top:4px;">Hoje · 16:30 · Em Progresso</div>
+                </div>
+              </div>
+              <div class="focus-card">
+                <button type="button" class="check-orb" onclick="this.classList.toggle('done')" aria-label="Concluir"></button>
+                <div style="min-width:0;flex:1;">
+                  <div style="font-size:12.5px;font-weight:600;line-height:1.3;">Revisar contraste WCAG na barra mobile</div>
+                  <div style="font-size:11px;color:var(--fg-muted);margin-top:4px;">Hoje · 19:00</div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="focus-group-head">
+                <span style="color:var(--apple-purple);">● Projetos em foco</span>
+                <span class="rail-count">2</span>
+              </div>
+              <div class="focus-card" style="flex-direction:column;gap:8px;">
+                <div style="display:flex;justify-content:space-between;width:100%;align-items:center;">
+                  <span style="font-size:12.5px;font-weight:600;">Redesign v2.0</span>
+                  <span style="font-size:11px;font-family:var(--font-mono);color:var(--fg-muted);">4/6</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;width:100%;">
+                  <div class="progress-glass"><span style="width:67%"></span></div>
+                </div>
+              </div>
+              <div class="focus-card" style="flex-direction:column;gap:8px;">
+                <div style="display:flex;justify-content:space-between;width:100%;align-items:center;">
+                  <span style="font-size:12.5px;font-weight:600;">PWA Push iOS 26</span>
+                  <span style="font-size:11px;font-family:var(--font-mono);color:var(--fg-muted);">3/4</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;width:100%;">
+                  <div class="progress-glass"><span style="width:75%"></span></div>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MOBILE PREVIEW (iOS LIQUID GLASS) ==================== -->
+    <section class="mobile-stage" aria-label="Preview Mobile iOS Liquid Glass">
+      <div class="stage-label">
+        <span>MOBILE · Floating Liquid Glass Bottom Menu</span>
+        <span>390 × 844</span>
+      </div>
+
+      <div class="iphone-shell">
+        <div class="iphone-screen">
+          <div class="dynamic-island" aria-hidden="true"></div>
+
+          <!-- Floating Liquid Glass Mobile Header -->
+          <header class="mob-header">
+            <button type="button" class="brand-pill" style="padding:3px 8px 3px 3px;" onclick="setView('home')">
+              <span class="lp-orb" style="width:26px;height:26px;font-size:10.5px;">LP</span>
+              <span id="mobHeaderTitle" style="font-weight:700;font-size:14px;letter-spacing:-0.02em;">Home</span>
+            </button>
+
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" class="apple-pill-btn apple-pill-glass" style="padding:6px 10px;" onclick="toggleThemeQuick()" aria-label="Alternar tema">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+              </button>
+              <button type="button" class="apple-pill-btn apple-pill-glass" style="padding:6px 10px;" onclick="toggleCmd(true)" aria-label="Buscar">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              </button>
+            </div>
+          </header>
+
+          <!-- Mobile Scroll Content (glides behind both top & bottom liquid glass bars!) -->
+          <div class="mob-scroll" id="mobScroll"></div>
+
+          <!-- APPLE LIQUID GLASS FLOATING BOTTOM MENU + ACTION ORB -->
+          <div class="mob-bottom-dock">
+            <nav class="mob-liquid-nav" aria-label="Menu inferior Liquid Glass">
+              <button type="button" class="mob-nav-btn active" data-view-btn="home" onclick="setView('home')">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                <span>Home</span>
+              </button>
+              <button type="button" class="mob-nav-btn" data-view-btn="calendar" onclick="setView('calendar')">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span>Agenda</span>
+              </button>
+              <button type="button" class="mob-nav-btn" data-view-btn="tasks" onclick="setView('tasks')">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                <span>Tarefas</span>
+              </button>
+              <button type="button" class="mob-nav-btn" data-view-btn="kanban" onclick="setView('kanban')">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v10M12 7v5M16 7v8"/></svg>
+                <span>Kanban</span>
+              </button>
+            </nav>
+
+            <button type="button" class="mob-fab-orb" aria-label="Nova tarefa ou evento" onclick="toggleCmd(true)">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+          </div>
+
+          <div class="home-indicator" aria-hidden="true"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const STATE = {
+      view: 'home',
+      theme: 'light',
+      layout: 'both',
+      dropdownOpen: false
+    };
+
+    const VIEW_TITLES = {
+      home: 'Home',
+      calendar: 'Agenda',
+      tasks: 'Tarefas',
+      kanban: 'Kanban'
+    };
+
+    function renderHome(isMobile) {
+      return `
+        <div class="page-intro">
+          <div>
+            <div class="hero-eyebrow">Quinta-feira · 10 de Dezembro</div>
+            <h1 class="hero-headline" style="${isMobile ? 'font-size:24px;' : ''}">Seu dia, cristalino.</h1>
+            <div class="summary-strip">
+              <span class="summary-metric"><strong>3</strong> eventos hoje</span>
+              <span class="summary-metric"><strong style="color:var(--apple-blue)">4</strong> tarefas para hoje</span>
+              <span class="summary-metric"><strong style="color:var(--apple-green)">72%</strong> semana</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="apple-pill-btn apple-pill-primary" onclick="setView('calendar')">Ver Agenda</button>
+            <button type="button" class="apple-pill-btn apple-pill-glass" onclick="setView('tasks')">Abrir Tarefas</button>
+          </div>
+        </div>
+
+        <div class="section-head" style="margin-top:8px;">
+          <h3>Eventos de Hoje</h3>
+          <span style="font-size:12px;color:var(--fg-muted);font-weight:500;">10 Dez</span>
+        </div>
+
+        <div class="flat-list">
+          <div class="flat-row">
+            <span class="time-pill">09:30</span>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:13.5px;font-weight:600;">Daily Produto &amp; Arquitetura</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px;">Google Meet · 30 min</div>
+            </div>
+            <span class="tag-pill" style="background:var(--apple-blue-tint);color:var(--apple-blue);">Trabalho</span>
+          </div>
+          <div class="flat-row">
+            <span class="time-pill" style="background:var(--apple-purple-tint);color:var(--apple-purple);">14:00</span>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:13.5px;font-weight:600;">Design Review — Liquid Glass</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px;">Header, sidebar e bottom menu iOS</div>
+            </div>
+            <span class="tag-pill" style="background:var(--apple-purple-tint);color:var(--apple-purple);">Design</span>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h3>Tarefas de Hoje</h3>
+          <button type="button" style="border:0;background:transparent;font-size:12px;color:var(--apple-blue);font-weight:600;padding:0;" onclick="setView('tasks')">Ver todas</button>
+        </div>
+
+        <div class="task-glass-card agenda-row">
+          <button type="button" class="check-orb" onclick="this.classList.toggle('done')" aria-label="Concluir tarefa"></button>
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:13.5px;font-weight:600;">Testar build PWA e notificações push</div>
+            <div style="font-size:12px;color:var(--fg-muted);margin-top:2px;">Lembrete às 17:30 · Checklist 2/4</div>
+          </div>
+          <span class="tag-pill" style="background:var(--apple-orange-tint);color:var(--apple-orange);">17:30</span>
+        </div>
+
+        <div class="task-glass-card agenda-row">
+          <button type="button" class="check-orb" onclick="this.classList.toggle('done')" aria-label="Concluir tarefa"></button>
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:13.5px;font-weight:600;">Refinar bordas dos cards no tema escuro</div>
+            <div style="font-size:12px;color:var(--fg-muted);margin-top:2px;">Hoje · Design System</div>
+          </div>
+          <span class="tag-pill" style="background:var(--apple-blue-tint);color:var(--apple-blue);">Hoje</span>
+        </div>
+
+        <div class="section-head">
+          <h3>Próximos dias</h3>
+          <span style="font-size:12px;color:var(--fg-muted);font-weight:500;">7 dias</span>
+        </div>
+
+        <div class="flat-list">
+          <div class="flat-row">
+            <span class="time-pill" style="background:var(--apple-green-tint);color:var(--apple-green);">Amanhã</span>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:13.5px;font-weight:600;">Deploy Cloudflare Workers</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px;">10:00 · Produção</div>
+            </div>
+          </div>
+          <div class="flat-row">
+            <span class="time-pill" style="background:var(--apple-green-tint);color:var(--apple-green);">Sáb</span>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:13.5px;font-weight:600;">Treino &amp; Planejamento semanal</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px;">08:30 · Pessoal</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCalendar(isMobile) {
+      const days = Array.from({ length: 14 }, (_, i) => i + 6);
+      const cells = days.map((d) => {
+        const isToday = d === 10;
+        const evt = d === 10
+          ? `<span class="cal-evt" style="background:var(--apple-blue-tint);color:var(--apple-blue)">14:00 Liquid Glass</span>`
+          : d === 11
+          ? `<span class="cal-evt" style="background:var(--apple-green-tint);color:var(--apple-green)">10:00 Deploy</span>`
+          : d === 15
+          ? `<span class="cal-evt" style="background:var(--apple-purple-tint);color:var(--apple-purple)">Sprint Review</span>`
+          : '';
+        return `
+          <div class="cal-cell ${isToday ? 'today' : ''}" style="${isMobile ? 'min-height:60px;padding:5px;' : ''}">
+            <span class="cal-num">${d}</span>
+            ${evt}
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="page-intro">
+          <div>
+            <div class="hero-eyebrow">Calendário</div>
+            <h2 style="margin:2px 0 0;font-size:24px;letter-spacing:-0.025em;">Dezembro 2026</h2>
+          </div>
+          <div class="segmented">
+            <button type="button" class="seg-btn active">Mês</button>
+            <button type="button" class="seg-btn">Semana</button>
+            <button type="button" class="seg-btn">Hoje</button>
+          </div>
+        </div>
+
+        <div class="cal-shell">
+          <div class="cal-weekdays">
+            <div class="cal-wd">Dom</div><div class="cal-wd">Seg</div><div class="cal-wd">Ter</div>
+            <div class="cal-wd">Qua</div><div class="cal-wd">Qui</div><div class="cal-wd">Sex</div><div class="cal-wd">Sáb</div>
+          </div>
+          <div class="cal-grid">
+            ${cells}
+          </div>
+        </div>
+
+        <div class="section-head"><h3>Eventos selecionados</h3></div>
+        <div class="flat-list">
+          <div class="flat-row">
+            <span class="time-pill">10 Dez</span>
+            <div style="flex:1">
+              <div style="font-size:13.5px;font-weight:600;">Design Review — Liquid Glass</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px;">14:00 – 15:00 · Calendário Trabalho</div>
+            </div>
+          </div>
+          <div class="flat-row">
+            <span class="time-pill" style="background:var(--apple-green-tint);color:var(--apple-green);">11 Dez</span>
+            <div style="flex:1">
+              <div style="font-size:13.5px;font-weight:600;">Deploy em Produção</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px;">10:00 – 10:45 · Cloudflare</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTasks(isMobile) {
+      return `
+        <div class="page-intro">
+          <div>
+            <div class="hero-eyebrow">Lista Inteligente</div>
+            <h2 style="margin:2px 0 0;font-size:24px;letter-spacing:-0.025em;">Tarefas em Foco</h2>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <span class="tag-pill" style="background:var(--apple-blue);color:#fff;padding:6px 12px;">Todas (12)</span>
+            <span class="tag-pill" style="background:var(--glass-pill);border:1px solid var(--card-border);padding:6px 12px;">Hoje (4)</span>
+            <span class="tag-pill" style="background:var(--glass-pill);border:1px solid var(--card-border);padding:6px 12px;">Projetos (2)</span>
+          </div>
+        </div>
+
+        <div class="search-glass-pill" style="max-width:none;width:100%;height:42px;margin-bottom:14px;justify-content:flex-start;gap:10px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--apple-blue)" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+          <span style="font-size:13px;color:var(--fg-muted);">Adicionar tarefa rápida com Enter…</span>
+        </div>
+
+        <div class="task-glass-card agenda-row">
+          <button type="button" class="check-orb" onclick="this.classList.toggle('done')" aria-label="Concluir"></button>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:13.5px;font-weight:600;">Aplicar tokens Liquid Glass no header e sidebar</div>
+            <div style="font-size:12px;color:var(--fg-muted);margin-top:2px;">Hoje · Design System</div>
+          </div>
+          <span class="tag-pill" style="background:var(--apple-blue-tint);color:var(--apple-blue);">Hoje</span>
+        </div>
+
+        <div class="task-glass-card agenda-row">
+          <button type="button" class="check-orb" onclick="this.classList.toggle('done')" aria-label="Concluir"></button>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:13.5px;font-weight:600;">Menu inferior flutuante mobile em cápsula glass</div>
+            <div style="font-size:12px;color:var(--fg-muted);margin-top:2px;">Safe-area iOS + blur(34px)</div>
+          </div>
+          <span class="tag-pill" style="background:var(--apple-purple-tint);color:var(--apple-purple);">Mobile</span>
+        </div>
+
+        <div class="task-glass-card agenda-row">
+          <button type="button" class="check-orb done" onclick="this.classList.toggle('done')" aria-label="Reabrir">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+          </button>
+          <div style="flex:1;min-width:0;opacity:.65;text-decoration:line-through;">
+            <div style="font-size:13.5px;font-weight:600;">Definir paleta Apple.com Light &amp; Dark</div>
+          </div>
+          <span class="tag-pill" style="background:var(--apple-green-tint);color:var(--apple-green);">Feito</span>
+        </div>
+
+        <div class="task-glass-card agenda-row">
+          <button type="button" class="check-orb" onclick="this.classList.toggle('done')" aria-label="Concluir"></button>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:13.5px;font-weight:600;">Ajustar contraste das bordas no tema escuro</div>
+            <div style="font-size:12px;color:var(--fg-muted);margin-top:2px;">WCAG AA ≥ 4.5:1</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKanban(isMobile) {
+      return `
+        <div class="page-intro">
+          <div>
+            <div class="hero-eyebrow">Fluxo Visual</div>
+            <h2 style="margin:2px 0 0;font-size:24px;letter-spacing:-0.025em;">Quadro Kanban</h2>
+          </div>
+        </div>
+        <div class="kanban-lanes" style="${isMobile ? 'grid-template-columns:1fr;' : ''}">
+          <div class="kanban-lane">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700;">
+              <span>A Fazer</span><span class="rail-count">2</span>
+            </div>
+            <div class="focus-card">
+              <div>
+                <div style="font-size:13px;font-weight:600;">Tokens CSS Glass</div>
+                <div style="font-size:11.5px;color:var(--fg-muted);margin-top:4px;">src/styles/app.css</div>
+              </div>
+            </div>
+            <div class="focus-card">
+              <div>
+                <div style="font-size:13px;font-weight:600;">Refinar modais e popovers</div>
+                <div style="font-size:11.5px;color:var(--fg-muted);margin-top:4px;">blur(36px) + borda especular</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="kanban-lane">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700;color:var(--apple-blue);">
+              <span>Em Progresso</span><span class="rail-count">2</span>
+            </div>
+            <div class="focus-card">
+              <div style="width:100%;">
+                <div style="font-size:13px;font-weight:600;">Bottom Menu Liquid Glass</div>
+                <div style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+                  <div class="progress-glass"><span style="width:80%"></span></div>
+                  <span style="font-size:11px;font-family:var(--font-mono);">80%</span>
+                </div>
+              </div>
+            </div>
+            <div class="focus-card">
+              <div>
+                <div style="font-size:13px;font-weight:600;">Header flutuante em cápsula</div>
+                <div style="font-size:11.5px;color:var(--fg-muted);margin-top:4px;">Desktop + Mobile</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="kanban-lane">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700;color:var(--apple-green);">
+              <span>Concluído</span><span class="rail-count">1</span>
+            </div>
+            <div class="focus-card">
+              <div>
+                <div style="font-size:13px;font-weight:600;">Referência Apple.com</div>
+                <div style="font-size:11.5px;color:var(--fg-muted);margin-top:4px;">Bento + Pills #0071e3</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderViews() {
+      const htmlDesktop = STATE.view === 'home' ? renderHome(false)
+        : STATE.view === 'calendar' ? renderCalendar(false)
+        : STATE.view === 'tasks' ? renderTasks(false)
+        : renderKanban(false);
+
+      const htmlMobile = STATE.view === 'home' ? renderHome(true)
+        : STATE.view === 'calendar' ? renderCalendar(true)
+        : STATE.view === 'tasks' ? renderTasks(true)
+        : renderKanban(true);
+
+      document.getElementById('deskMain').innerHTML = htmlDesktop;
+      document.getElementById('mobScroll').innerHTML = htmlMobile;
+      document.getElementById('mobHeaderTitle').textContent = VIEW_TITLES[STATE.view];
+
+      document.querySelectorAll('[data-view-btn]').forEach((el) => {
+        el.classList.toggle('active', el.getAttribute('data-view-btn') === STATE.view);
+      });
+    }
+
+    function setView(view) {
+      STATE.view = view;
+      renderViews();
+    }
+
+    function setTheme(theme) {
+      STATE.theme = theme;
+      document.documentElement.setAttribute('data-theme', theme);
+      document.querySelectorAll('[data-theme-btn]').forEach((el) => {
+        el.classList.toggle('active', el.getAttribute('data-theme-btn') === theme);
+      });
+      document.getElementById('themeQuickLabel').textContent = theme === 'light' ? 'Escuro' : 'Claro';
+    }
+
+    function toggleThemeQuick() {
+      setTheme(STATE.theme === 'light' ? 'dark' : 'light');
+    }
+
+    function setLayout(layout) {
+      STATE.layout = layout;
+      document.getElementById('stageWrap').setAttribute('data-layout', layout);
+      document.querySelectorAll('[data-layout-btn]').forEach((el) => {
+        el.classList.toggle('active', el.getAttribute('data-layout-btn') === layout);
+      });
+    }
+
+    function toggleDropdown(force) {
+      STATE.dropdownOpen = typeof force === 'boolean' ? force : !STATE.dropdownOpen;
+      document.getElementById('deskDropdown').classList.toggle('open', STATE.dropdownOpen);
+    }
+
+    function toggleCmd(open) {
+      document.getElementById('cmdOverlay').classList.toggle('open', open);
+    }
+
+    document.addEventListener('click', (e) => {
+      if (STATE.dropdownOpen && !e.target.closest('#deskDropdown') && !e.target.closest('.brand-pill')) {
+        toggleDropdown(false);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        toggleDropdown(false);
+        toggleCmd(false);
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        toggleCmd(!document.getElementById('cmdOverlay').classList.contains('open'));
+      }
+    });
+
+    renderViews();
+  </script>
+</body>
+</html>

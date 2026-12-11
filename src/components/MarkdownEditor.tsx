@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import {
   Bold,
   Code,
@@ -38,6 +38,8 @@ export interface MarkdownEditorProps {
   interactiveCheckboxes?: boolean;
   emptyPreviewText?: string;
   showPreviewToggle?: boolean;
+  collapsible?: boolean;
+  footer?: ReactNode;
   onSubmitShortcut?: () => void;
   onEscape?: () => void;
 }
@@ -82,11 +84,40 @@ export function MarkdownEditor({
   interactiveCheckboxes = true,
   emptyPreviewText = 'Sem descrição ainda.',
   showPreviewToggle = true,
+  collapsible = false,
+  footer,
   onSubmitShortcut,
   onEscape
 }: MarkdownEditorProps) {
   const [mode, setMode] = useState<'edit' | 'preview'>(defaultMode);
+  const [expanded, setExpanded] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const isCollapsed = Boolean(collapsible && !expanded && !value.trim() && mode === 'edit');
+
+  const expandEditor = () => {
+    setExpanded(true);
+    setMode('edit');
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (ta) {
+        ta.focus();
+        const len = ta.value.length;
+        ta.setSelectionRange(len, len);
+      }
+    });
+  };
+
+  const handleContainerBlur = (e: FocusEvent<HTMLDivElement>) => {
+    if (!collapsible) return;
+    const nextFocused = e.relatedTarget as Node | null;
+    if (nextFocused && containerRef.current?.contains(nextFocused)) return;
+    if (!value.trim()) {
+      setExpanded(false);
+      setMode('edit');
+    }
+  };
 
   useEffect(() => {
     setMode(defaultMode);
@@ -177,13 +208,17 @@ export function MarkdownEditor({
   const hasHeaderBar = Boolean(label);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: hasHeaderBar ? 8 : 0 }}>
+    <div
+      ref={containerRef}
+      onBlur={handleContainerBlur}
+      style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+    >
       {hasHeaderBar && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <label htmlFor={id} className="item-field-label" style={{ marginBottom: 0 }}>
             {label}
           </label>
-          {showPreviewToggle && (
+          {showPreviewToggle && !isCollapsed && (
             <div className="segmented" role="tablist" aria-label={`Modo de edição de ${label}`}>
               {(['edit', 'preview'] as const).map((tab) => (
                 <button
@@ -195,6 +230,7 @@ export function MarkdownEditor({
                   onClick={() => {
                     setMode(tab);
                     if (tab === 'edit') {
+                      setExpanded(true);
                       setTimeout(() => textareaRef.current?.focus(), 0);
                     }
                   }}
@@ -207,7 +243,19 @@ export function MarkdownEditor({
         </div>
       )}
 
-      <div className={`md-editor-shell ${compact ? 'compact' : ''}`}>
+      {isCollapsed ? (
+        <button
+          id={id}
+          type="button"
+          className={`md-collapsed-trigger ${compact ? 'compact' : ''}`}
+          aria-label={!label ? ariaLabel : undefined}
+          onClick={expandEditor}
+        >
+          {placeholder || 'Escrever…'}
+        </button>
+      ) : (
+        <>
+          <div className={`md-editor-shell ${compact ? 'compact' : ''}`}>
         {(mode === 'edit' || (!hasHeaderBar && showPreviewToggle)) && (
           <div className="md-toolbar" role="toolbar" aria-label="Formatação de texto">
             {mode === 'edit' ? (
@@ -293,6 +341,9 @@ export function MarkdownEditor({
           )}
         </div>
       </div>
+      {footer}
+      </>
+      )}
     </div>
   );
 }

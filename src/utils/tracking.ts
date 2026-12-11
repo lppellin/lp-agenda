@@ -1,5 +1,5 @@
 import type { KanbanColumn, TaskItem } from '../../shared/types.ts';
-import { isOverdue } from './dates.ts';
+import { getReminderSortTimestamp, isOverdue } from './dates.ts';
 
 export interface TrackingColumnGroup {
   column: KanbanColumn;
@@ -27,13 +27,9 @@ export function normalizeKanbanColumnTracking(
 }
 
 function compareTrackedItems(a: TaskItem, b: TaskItem): number {
-  const aHasReminder = Boolean(a.reminderEnabled && a.reminderAt);
-  const bHasReminder = Boolean(b.reminderEnabled && b.reminderAt);
-  if (aHasReminder && bHasReminder) {
-    return new Date(a.reminderAt).getTime() - new Date(b.reminderAt).getTime();
-  }
-  if (aHasReminder) return -1;
-  if (bHasReminder) return 1;
+  const aTs = getReminderSortTimestamp(a);
+  const bTs = getReminderSortTimestamp(b);
+  if (aTs !== bTs) return aTs - bTs;
   if (a.isProject !== b.isProject) {
     return (b.isProject ? 1 : 0) - (a.isProject ? 1 : 0);
   }
@@ -43,7 +39,7 @@ function compareTrackedItems(a: TaskItem, b: TaskItem): number {
 export function buildTrackingData(items: TaskItem[], kanbanColumns: KanbanColumn[]): TrackingData {
   const overdueItems = items
     .filter((i) => isOverdue(i))
-    .sort((a, b) => new Date(a.reminderAt).getTime() - new Date(b.reminderAt).getTime());
+    .sort((a, b) => getReminderSortTimestamp(a) - getReminderSortTimestamp(b));
 
   const overdueIds = new Set(overdueItems.map((i) => i.id));
   const openNonOverdue = items.filter((i) => !i.completed && !overdueIds.has(i.id));

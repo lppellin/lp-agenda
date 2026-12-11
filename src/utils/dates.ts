@@ -81,6 +81,9 @@ export function getReminderStatus(item: TaskItem, now = new Date()): ReminderSta
   if (!item || item.completed || !item.reminderEnabled || !item.reminderAt) return 'none';
   const dt = new Date(item.reminderAt);
   if (Number.isNaN(dt.getTime())) return 'none';
+  if (item.reminderAllDay) {
+    return item.reminderAt.slice(0, 10) < toDateStr(now) ? 'overdue' : 'none';
+  }
   if (toDateStr(dt) < toDateStr(now)) return 'overdue';
   if (dt.getTime() < now.getTime()) return 'past-time';
   return 'none';
@@ -94,7 +97,16 @@ export function isPastReminderTime(item: TaskItem): boolean {
   return getReminderStatus(item) === 'past-time';
 }
 
-export function formatReminderShort(isoStr: string): string {
+export function getReminderSortTimestamp(
+  item: Pick<TaskItem, 'reminderEnabled' | 'reminderAt' | 'reminderAllDay'>
+): number {
+  if (!item?.reminderEnabled || !item.reminderAt) return Number.POSITIVE_INFINITY;
+  const iso = item.reminderAllDay ? `${item.reminderAt.slice(0, 10)}T00:00` : item.reminderAt;
+  const time = new Date(iso).getTime();
+  return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
+}
+
+export function formatReminderShort(isoStr: string, allDay = false): string {
   if (!isoStr) return '';
   const dt = new Date(isoStr);
   if (Number.isNaN(dt.getTime())) return '';
@@ -103,10 +115,18 @@ export function formatReminderShort(isoStr: string): string {
   const today = toDateStr(new Date());
   const tomorrow = offsetDateStr(1);
   const yesterday = offsetDateStr(-1);
-  if (dStr === today) return `Hoje, ${time}`;
-  if (dStr === tomorrow) return `Amanhã, ${time}`;
-  if (dStr === yesterday) return `Ontem, ${time}`;
-  return `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)} ${time}`;
+  const dayLabel =
+    dStr === today
+      ? 'Hoje'
+      : dStr === tomorrow
+        ? 'Amanhã'
+        : dStr === yesterday
+          ? 'Ontem'
+          : `${pad(dt.getDate())}/${pad(dt.getMonth() + 1)}`;
+  if (allDay) return `${dayLabel} · Dia inteiro`;
+  return dStr === today || dStr === tomorrow || dStr === yesterday
+    ? `${dayLabel}, ${time}`
+    : `${dayLabel} ${time}`;
 }
 
 export function formatRelativeOverdue(isoStr: string): string {

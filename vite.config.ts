@@ -1,8 +1,12 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const apiTarget = (env.VITE_API_TARGET || 'http://127.0.0.1:8787').replace(/\/+$/, '');
+
+  return {
   plugins: [
     react(),
     VitePWA({
@@ -59,13 +63,15 @@ export default defineConfig({
       }
     })
   ],
-  server: {
-    port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:8787',
-        changeOrigin: true
+    server: {
+      port: 5173,
+      proxy: {
+        '/api': {
+          target: apiTarget,
+          changeOrigin: true,
+          secure: true
+        }
       }
     }
-  }
+  };
 });

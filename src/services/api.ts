@@ -1,17 +1,29 @@
 import type { CalendarEvent, KanbanColumn, TaskItem, TaskList, WorkspaceSnapshot } from '../../shared/types';
-import { createDemoSnapshot } from '../../shared/demoData';
-import { offsetDateStr, offsetDateTimeISO } from '../utils/dates';
-import { normalizeKanbanColumnTracking } from '../utils/tracking';
+import { createDemoSnapshot } from '../../shared/demoData.ts';
+import { offsetDateStr, offsetDateTimeISO } from '../utils/dates.ts';
+import { normalizeKanbanColumnTracking } from '../utils/tracking.ts';
 
 const LOCAL_STORAGE_KEY = 'lp_agenda_local_v1';
 const DEMO_LOCAL_STORAGE_KEY = 'lp_agenda_demo_v1';
 
 let backendMode: 'd1' | 'local' | 'demo' = 'd1';
 let runtimeDemoMode = false;
+let lastBootstrapError: string | null = null;
+let bootstrapAuthRequired = false;
+
+class AccessAuthError extends Error {
+  constructor(message = 'Sessão do Cloudflare Access expirada ou não autenticada.') {
+    super(message);
+    this.name = 'AccessAuthError';
+  }
+}
+
+const BOOTSTRAP_MAX_ATTEMPTS = 3;
+const BOOTSTRAP_RETRY_DELAY_MS = 150;
 
 export function isDemoModeClient(): boolean {
   if (runtimeDemoMode) return true;
-  if (import.meta.env.VITE_DEMO_MODE === 'true') return true;
+  if (import.meta.env?.VITE_DEMO_MODE === 'true') return true;
   if (typeof window !== 'undefined') {
     const param = new URLSearchParams(window.location.search).get('demo');
     if (param === '1' || param === 'true') return true;
@@ -21,6 +33,14 @@ export function isDemoModeClient(): boolean {
 
 export function getBackendMode(): 'd1' | 'local' | 'demo' {
   return backendMode;
+}
+
+export function getLastBootstrapError(): string | null {
+  return lastBootstrapError;
+}
+
+export function isBootstrapAuthRequired(): boolean {
+  return bootstrapAuthRequired;
 }
 
 export function createSeedSnapshot(): WorkspaceSnapshot {
@@ -166,14 +186,23 @@ export function writeLocal(snapshot: WorkspaceSnapshot): void {
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
+    cache: 'no-store',
+    redirect: 'manual',
     ...init,
     headers: {
       'Content-Type': 'application/json',
       ...(init?.headers || {})
     }
   });
+  if (res.type === 'opaqueredirect') {
+    throw new AccessAuthError();
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json()) as T;
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export const api = {
@@ -181,26 +210,48 @@ export const api = {
     if (isDemoModeClient()) {
       runtimeDemoMode = true;
       backendMode = 'demo';
+      lastBootstrapError = null;
+      bootstrapAuthRequired = false;
       return readDemoLocal();
     }
-    try {
-      const data = await apiRequest<WorkspaceSnapshot & { demoMode?: boolean }>('/api/bootstrap');
-      if (data.demoMode) {
-        runtimeDemoMode = true;
-        backendMode = 'demo';
-        return readDemoLocal();
+
+    let lastErr: unknown = null;
+    for (let attempt = 1; attempt <= BOOTSTRAP_MAX_ATTEMPTS; attempt++) {
+      try {
+        const data = await apiRequest<WorkspaceSnapshot & { demoMode?: boolean }>('/api/bootstrap');
+        if (data.demoMode) {
+          runtimeDemoMode = true;
+          backendMode = 'demo';
+          lastBootstrapError = null;
+          bootstrapAuthRequired = false;
+          return readDemoLocal();
+        }
+        backendMode = 'd1';
+        lastBootstrapError = null;
+        bootstrapAuthRequired = false;
+        return data;
+      } catch (err) {
+        lastErr = err;
+        if (err instanceof AccessAuthError) {
+          break;
+        }
+        if (attempt < BOOTSTRAP_MAX_ATTEMPTS) {
+          await waitMs(BOOTSTRAP_RETRY_DELAY_MS * attempt);
+        }
       }
-      backendMode = 'd1';
-      return data;
-    } catch {
-      if (isDemoModeClient()) {
-        runtimeDemoMode = true;
-        backendMode = 'demo';
-        return readDemoLocal();
-      }
-      backendMode = 'local';
-      return readLocal();
     }
+
+    if (isDemoModeClient()) {
+      runtimeDemoMode = true;
+      backendMode = 'demo';
+      lastBootstrapError = null;
+      bootstrapAuthRequired = false;
+      return readDemoLocal();
+    }
+    backendMode = 'local';
+    bootstrapAuthRequired = lastErr instanceof AccessAuthError;
+    lastBootstrapError = lastErr instanceof Error ? lastErr.message : 'Falha ao conectar ao Cloudflare D1';
+    return readLocal();
   },
 
   async createItem(item: TaskItem): Promise<void> {

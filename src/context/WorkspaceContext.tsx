@@ -1,6 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { CalendarEvent, KanbanColumn, RecurrenceEditScope, TaskItem, TaskList, WorkspaceSnapshot } from '../../shared/types';
-import { api, getBackendMode, isDemoModeClient, resetDemoLocal, writeLocal } from '../services/api';
+import {
+  api,
+  getBackendMode,
+  getLastBootstrapError,
+  isBootstrapAuthRequired,
+  isDemoModeClient,
+  resetDemoLocal,
+  writeLocal
+} from '../services/api';
 import { uid } from '../utils/dates';
 import { addDaysToDateStr, diffDaysBetween } from '../utils/recurrence';
 import { syncBrazilHolidaysFromGoogle } from '../utils/brazilHolidays';
@@ -175,6 +183,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [isDemoMode, setIsDemoMode] = useState<boolean>(() => isDemoModeClient());
+  const [backendMode, setBackendMode] = useState<'d1' | 'local' | 'demo'>(() => getBackendMode());
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot>({
     lists: [],
     kanbanColumns: [],
@@ -265,6 +274,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const undoStackRef = useRef<HistoryEntry[]>([]);
   const redoStackRef = useRef<HistoryEntry[]>([]);
   const isReplayingRef = useRef(false);
+  const reconnectingRef = useRef(false);
 
   const anyModalOpen =
     searchOpen ||
@@ -362,18 +372,93 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  const notifyLocalFallback = useCallback(
+    (isRetry = false) => {
+      if (isBootstrapAuthRequired()) {
+        notify('Autenticação necessária', 'Faça login no Cloudflare Access para usar o banco D1.', 'error', {
+          label: 'Entrar no Access',
+          onClick: () => {
+            window.location.assign('/api/login');
+          }
+        });
+        return;
+      }
+      notify(
+        isRetry ? 'Ainda sem conexão com o D1' : 'Sem conexão com o Cloudflare D1',
+        getLastBootstrapError() || 'Exibindo dados salvos no navegador.',
+        'error',
+        {
+          label: 'Tentar D1',
+          onClick: () => {
+            void reconnectD1Ref.current?.(true);
+          }
+        }
+      );
+    },
+    [notify]
+  );
+
+  const reconnectD1Ref = useRef<((manual?: boolean) => Promise<void>) | null>(null);
+
+  const reconnectD1 = useCallback(
+    async (manual = false) => {
+      if (reconnectingRef.current) return;
+      reconnectingRef.current = true;
+      try {
+        const data = await api.bootstrap();
+        const mode = getBackendMode();
+        setIsDemoMode(isDemoModeClient());
+        setBackendMode(mode);
+        if (mode === 'd1') {
+          setSnapshot(data);
+          notify('Conectado ao Cloudflare D1', 'Dados sincronizados com a nuvem.', 'success');
+        } else if (manual && mode === 'local') {
+          notifyLocalFallback(true);
+        }
+      } finally {
+        reconnectingRef.current = false;
+      }
+    },
+    [notify, notifyLocalFallback]
+  );
+  reconnectD1Ref.current = reconnectD1;
+
   useEffect(() => {
     let active = true;
     api.bootstrap().then((data) => {
       if (!active) return;
-      setIsDemoMode(isDemoModeClient());
+      const demo = isDemoModeClient();
+      const mode = getBackendMode();
+      setIsDemoMode(demo);
+      setBackendMode(mode);
       setSnapshot(data);
       setLoading(false);
+      if (!demo && mode === 'local') {
+        notifyLocalFallback(false);
+      }
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [notifyLocalFallback]);
+
+  useEffect(() => {
+    if (loading || isDemoMode || backendMode !== 'local') return;
+    const onOnline = () => {
+      void reconnectD1(false);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void reconnectD1(false);
+      }
+    };
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [loading, isDemoMode, backendMode, reconnectD1]);
 
   // Persist local cache whenever snapshot changes
   useEffect(() => {
@@ -1474,7 +1559,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       loading,
       isDemoMode,
       resetDemoData,
-      backendMode: getBackendMode(),
+      backendMode,
       lists: snapshot.lists,
       kanbanColumns: snapshot.kanbanColumns,
       items: snapshot.items,
@@ -1547,7 +1632,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       dismissToast
     }),
     [
-      loading, isDemoMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, calendarLayers, updateCalendarLayer, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen,
+      loading, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, calendarLayers, updateCalendarLayer, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, editingEventOccurrenceDate, newEventDate, openEventModal, openNewEventModal, closeEventModal,
       saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, reorderKanbanColumnItems, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,

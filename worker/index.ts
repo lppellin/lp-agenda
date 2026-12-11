@@ -33,6 +33,7 @@ function isDemoEnv(env: Env): boolean {
 }
 
 app.use('/api/*', async (c, next) => {
+  c.header('Cache-Control', 'no-store');
   if (!isDemoEnv(c.env)) {
     return next();
   }
@@ -213,6 +214,9 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
 // ROUTES
 // ============================================================================
 app.get('/api/health', (c) => c.json({ ok: true, service: 'lp-agenda', demoMode: isDemoEnv(c.env) }));
+
+// Top-level navigation target to trigger/refresh Cloudflare Access login bypassing SW cache
+app.get('/api/login', (c) => c.redirect('/'));
 
 app.get('/api/bootstrap', async (c) => {
   if (isDemoEnv(c.env)) {

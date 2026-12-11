@@ -1842,6 +1842,33 @@ button, a {
   margin-bottom: 5px;
 }
 
+.md-collapsed-trigger {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--border-control) 50%, var(--border));
+  background: var(--bg);
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-align: left;
+  cursor: text;
+  transition: border-color 140ms ease-out, background 140ms ease-out;
+}
+
+.md-collapsed-trigger.compact {
+  min-height: 36px;
+  padding: 7px 11px;
+  font-size: 0.8125rem;
+}
+
+.md-collapsed-trigger:focus-visible {
+  outline: none;
+  border-color: var(--primary-text);
+}
+
 .md-editor-shell {
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--border-control) 50%, var(--border));

@@ -496,6 +496,7 @@ export function EventModal() {
           value={draft.description}
           onChange={(next) => setDraft({ ...draft, description: next })}
           rows={4}
+          collapsible
           defaultMode={descDefaultMode}
           placeholder="Detalhes, pauta ou link…"
           emptyPreviewText="Sem descrição ainda."

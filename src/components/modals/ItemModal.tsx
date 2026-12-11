@@ -374,6 +374,7 @@ export function ItemModal() {
             value={draft.description}
             onChange={(next) => setDraft({ ...draft, description: next })}
             rows={5}
+            collapsible
             defaultMode={mdDefaultMode}
             placeholder="Adicione notas, contexto ou links…"
             emptyPreviewText="Sem descrição ainda."
@@ -614,19 +615,22 @@ export function ItemModal() {
                     onChange={setNewComment}
                     rows={3}
                     compact
+                    collapsible
                     interactiveCheckboxes={false}
-                    placeholder="Registre uma atualização ou decisão…"
+                    placeholder="Escreva um comentário…"
                     emptyPreviewText="Nada para visualizar ainda."
                     onSubmitShortcut={handleAddComment}
+                    footer={
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
+                          Suporta Markdown • Ctrl+Enter envia
+                        </span>
+                        <button type="button" className="btn btn-sm" onClick={handleAddComment}>
+                          Comentar
+                        </button>
+                      </div>
+                    }
                   />
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
-                      Suporta Markdown • Ctrl+Enter envia
-                    </span>
-                    <button type="button" className="btn btn-sm" onClick={handleAddComment}>
-                      Comentar
-                    </button>
-                  </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {draft.comments.length === 0 ? (

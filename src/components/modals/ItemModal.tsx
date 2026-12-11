@@ -21,9 +21,9 @@ import { ModalDialog } from './ModalDialog';
 import { usePresence } from '../../utils/usePresence';
 import { MarkdownEditor } from '../MarkdownEditor';
 import { CustomSelect } from '../ui/CustomSelect';
-import { DatePicker } from '../ui/DatePicker';
-import { TimePicker } from '../ui/TimePicker';
-import { formatRelativeTime, getTimeSuggestionChips, offsetDateTimeISO, toDateStr, uid } from '../../utils/dates';
+import { DateTimePicker } from '../ui/DateTimePicker';
+import { formatRelativeTime, offsetDateTimeISO, toDateStr, uid } from '../../utils/dates';
+import { QuickTimeChips } from '../ui/QuickTimeChips';
 import { renderMarkdownToHtml } from '../../utils/markdown';
 import { RECURRENCE_OPTIONS } from '../../utils/recurrence';
 
@@ -46,6 +46,7 @@ export function ItemModal() {
   const [draft, setDraft] = useState<TaskItem | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [kanbanTouched, setKanbanTouched] = useState(false);
+  const [remAutoOpen, setRemAutoOpen] = useState(false);
   const [mdDefaultMode, setMdDefaultMode] = useState<'edit' | 'preview'>('edit');
   const [checklistsOpen, setChecklistsOpen] = useState<boolean>(() => {
     return localStorage.getItem('lp_agenda_item_checklists_open') !== 'false';
@@ -128,7 +129,6 @@ export function ItemModal() {
 
   const remDate = draft.reminderAt ? draft.reminderAt.slice(0, 10) : toDateStr(new Date());
   const remTime = draft.reminderAt && draft.reminderAt.length >= 16 ? draft.reminderAt.slice(11, 16) : '12:00';
-  const timeChips = getTimeSuggestionChips();
 
   const handleToggleProject = (isProject: boolean) => {
     setDraft((prev) =>
@@ -761,7 +761,11 @@ export function ItemModal() {
                 className="item-switch"
                 aria-checked={draft.reminderEnabled}
                 aria-label="Ativar lembrete de data e hora"
-                onClick={() => handleToggleReminder(!draft.reminderEnabled)}
+                onClick={() => {
+                  const next = !draft.reminderEnabled;
+                  setRemAutoOpen(next);
+                  handleToggleReminder(next);
+                }}
               >
                 <span className="item-switch-thumb" aria-hidden="true" />
               </button>
@@ -794,47 +798,35 @@ export function ItemModal() {
                   </button>
                 </label>
 
-                <div
-                  className="item-rem-grid"
-                  style={{ gridTemplateColumns: draft.reminderAllDay ? '1fr' : undefined }}
-                >
-                  <div>
-                    <label htmlFor="item-rem-date" className="item-field-label">Data</label>
-                    <DatePicker
-                      id="item-rem-date"
-                      value={remDate}
-                      onChange={(nextDate) => setDraft({ ...draft, reminderAt: `${nextDate}T${remTime}` })}
-                    />
-                  </div>
-                  {!draft.reminderAllDay && (
-                    <div>
-                      <label htmlFor="item-rem-time" className="item-field-label">Hora</label>
-                      <TimePicker
-                        id="item-rem-time"
-                        value={remTime}
-                        onChange={(nextTime) => setDraft({ ...draft, reminderAt: `${remDate}T${nextTime || '09:00'}` })}
-                      />
-                    </div>
-                  )}
+                <div>
+                  <label htmlFor="item-rem-date" className="item-field-label">
+                    {draft.reminderAllDay ? 'Data' : 'Data e hora'}
+                  </label>
+                  <DateTimePicker
+                    id="item-rem-date"
+                    defaultOpen={remAutoOpen}
+                    onOpenChange={(isOpen) => {
+                      if (!isOpen) setRemAutoOpen(false);
+                    }}
+                    mode={draft.reminderAllDay ? 'date' : 'datetime'}
+                    value={draft.reminderAllDay ? remDate : `${remDate}T${remTime}`}
+                    onChange={(next) =>
+                      setDraft({
+                        ...draft,
+                        reminderAt: draft.reminderAllDay ? `${next}T${remTime}` : next
+                      })
+                    }
+                  />
                 </div>
 
-                <div className="item-chips-wrap" role="group" aria-label="Sugestões rápidas de horário">
-                  {timeChips.map((chip) => {
-                    const active = !draft.reminderAllDay && draft.reminderAt === chip.iso;
-                    return (
-                      <button
-                        key={chip.id}
-                        type="button"
-                        className={`time-chip ${active ? 'active' : ''}`}
-                        aria-pressed={active}
-                        title={chip.title}
-                        onClick={() => setDraft({ ...draft, reminderAllDay: false, reminderAt: chip.iso })}
-                      >
-                        {chip.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                <QuickTimeChips
+                  selectedDate={remDate}
+                  selectedTime={remTime}
+                  allDay={draft.reminderAllDay}
+                  onSelect={(sel) =>
+                    setDraft({ ...draft, reminderAllDay: false, reminderAt: sel.iso })
+                  }
+                />
 
                 {!draft.isProject && (
                   <div
@@ -886,8 +878,9 @@ export function ItemModal() {
                             </button>
                           )}
                         </div>
-                        <DatePicker
+                        <DateTimePicker
                           id="item-recurrence-end"
+                          mode="date"
                           clearable
                           min={remDate}
                           value={draft.recurrenceEnd || ''}
@@ -899,12 +892,12 @@ export function ItemModal() {
                 )}
 
                 <p style={{ margin: 0, fontSize: '0.75rem', lineHeight: 1.45, color: 'var(--muted)' }}>
-                  Aparece no Calendário e entra em &ldquo;A Fazer&rdquo; no Kanban.
+                  Aparece no Calendário e entra em &ldquo;A Fazer&rdquo; no Quadro.
                 </p>
               </>
             ) : (
               <p style={{ margin: 0, fontSize: '0.75rem', lineHeight: 1.45, color: 'var(--muted)' }}>
-                Ative para agendar no Calendário e incluir no Kanban.
+                Ative para agendar no Calendário e incluir no Quadro.
               </p>
             )}
           </div>
@@ -928,17 +921,17 @@ export function ItemModal() {
             </div>
 
             <div>
-              <label htmlFor="item-kanban-select" className="item-field-label">Quadro Kanban</label>
+              <label htmlFor="item-kanban-select" className="item-field-label">Quadro</label>
               <CustomSelect
                 id="item-kanban-select"
-                ariaLabel="Quadro Kanban"
+                ariaLabel="Quadro"
                 value={draft.kanbanColumnId}
                 onChange={(val) => {
                   setKanbanTouched(true);
                   setDraft({ ...draft, kanbanColumnId: val });
                 }}
                 options={[
-                  { value: '', label: 'Não exibir no Kanban' },
+                  { value: '', label: 'Não exibir no Quadro' },
                   ...kanbanColumns.map((c) => ({ value: c.id, label: c.name, dotColor: c.color }))
                 ]}
               />

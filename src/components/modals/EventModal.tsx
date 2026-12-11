@@ -6,9 +6,9 @@ import { ModalDialog } from './ModalDialog';
 import { usePresence } from '../../utils/usePresence';
 import { MarkdownEditor } from '../MarkdownEditor';
 import { CustomSelect } from '../ui/CustomSelect';
-import { DatePicker } from '../ui/DatePicker';
-import { TimePicker } from '../ui/TimePicker';
-import { addHoursToTime, getTimeSuggestionChips, uid } from '../../utils/dates';
+import { DateTimePicker } from '../ui/DateTimePicker';
+import { addHoursToTime, uid } from '../../utils/dates';
+import { QuickTimeChips } from '../ui/QuickTimeChips';
 import { addDaysToDateStr, diffDaysBetween, getEventSpanDays, isRecurringEvent, RECURRENCE_OPTIONS } from '../../utils/recurrence';
 
 function parseTimeToMinutes(timeStr: string): number | null {
@@ -126,7 +126,6 @@ export function EventModal() {
 
   if (!mounted || !draft) return null;
 
-  const timeChips = getTimeSuggestionChips();
   const spanDays = getEventSpanDays(draft);
   const isMultiDay = spanDays > 1;
   const durationLabel = isMultiDay
@@ -136,21 +135,32 @@ export function EventModal() {
       : null;
   const selectedColor = COLOR_PALETTE.find((c) => c.hex === draft.color);
 
-  const handleStartTimeChange = (nextStart: string) => {
-    const nextEnd = nextStart ? addHoursToTime(nextStart, 1) : draft.endTime;
+  const handleStartDateTimeChange = (next: string) => {
+    const [nextDate, nextTime = draft.startTime] = next.split('T');
+    const nextEndDate = draft.endDate && draft.endDate < nextDate ? nextDate : draft.endDate;
+    const nextEndTime =
+      nextTime !== draft.startTime && nextTime ? addHoursToTime(nextTime, 1) : draft.endTime;
     setDraft({
       ...draft,
-      startTime: nextStart,
-      endTime: nextEnd
+      date: nextDate,
+      endDate: nextEndDate,
+      startTime: nextTime,
+      endTime: nextEndTime
     });
     setTimeError(null);
   };
 
-  const handleEndTimeChange = (nextEnd: string) => {
-    setDraft({ ...draft, endTime: nextEnd });
-    if (!isMultiDay) {
+  const handleEndDateTimeChange = (next: string) => {
+    const [nextEndDate, nextEndTime = draft.endTime] = next.split('T');
+    const normalizedEndDate = nextEndDate && nextEndDate > draft.date ? nextEndDate : '';
+    setDraft({
+      ...draft,
+      endDate: normalizedEndDate,
+      endTime: nextEndTime
+    });
+    if (!normalizedEndDate) {
       const startMins = parseTimeToMinutes(draft.startTime);
-      const endMins = parseTimeToMinutes(nextEnd);
+      const endMins = parseTimeToMinutes(nextEndTime);
       if (startMins !== null && endMins !== null && endMins <= startMins) {
         setTimeError('O horário final precisa ser posterior ao início.');
         return;
@@ -318,54 +328,51 @@ export function EventModal() {
 
           <div className="form-grid-2">
             <div>
-              <label htmlFor="event-date-input" className="item-field-label">Data início</label>
-              <DatePicker
+              <label htmlFor="event-date-input" className="item-field-label">
+                {draft.allDay ? 'Data início' : 'Início'}
+              </label>
+              <DateTimePicker
                 id="event-date-input"
-                value={draft.date}
-                onChange={(nextStart) => {
-                  const nextEnd = draft.endDate && draft.endDate < nextStart ? nextStart : draft.endDate;
-                  setDraft({ ...draft, date: nextStart, endDate: nextEnd });
-                  setTimeError(null);
+                mode={draft.allDay ? 'date' : 'datetime'}
+                value={draft.allDay ? draft.date : `${draft.date}T${draft.startTime}`}
+                onChange={(next) => {
+                  if (draft.allDay) {
+                    const nextEnd = draft.endDate && draft.endDate < next ? next : draft.endDate;
+                    setDraft({ ...draft, date: next, endDate: nextEnd });
+                    setTimeError(null);
+                  } else {
+                    handleStartDateTimeChange(next);
+                  }
                 }}
               />
             </div>
             <div>
-              <label htmlFor="event-end-date-input" className="item-field-label">Data fim</label>
-              <DatePicker
-                id="event-end-date-input"
+              <label htmlFor="event-end-input" className="item-field-label">
+                {draft.allDay ? 'Data fim' : 'Fim'}
+              </label>
+              <DateTimePicker
+                id="event-end-input"
+                ref={endTimeRef}
+                mode={draft.allDay ? 'date' : 'datetime'}
                 min={draft.date}
-                value={draft.endDate || draft.date}
-                onChange={(nextEnd) => {
-                  setDraft({ ...draft, endDate: nextEnd && nextEnd > draft.date ? nextEnd : '' });
-                  setTimeError(null);
+                ariaInvalid={Boolean(timeError)}
+                ariaDescribedBy={timeError ? 'event-time-error' : undefined}
+                value={
+                  draft.allDay
+                    ? draft.endDate || draft.date
+                    : `${draft.endDate || draft.date}T${draft.endTime}`
+                }
+                onChange={(next) => {
+                  if (draft.allDay) {
+                    setDraft({ ...draft, endDate: next && next > draft.date ? next : '' });
+                    setTimeError(null);
+                  } else {
+                    handleEndDateTimeChange(next);
+                  }
                 }}
               />
             </div>
           </div>
-
-          {!draft.allDay && (
-            <div className="form-grid-2">
-              <div>
-                <label htmlFor="event-start-input" className="item-field-label">Início</label>
-                <TimePicker
-                  id="event-start-input"
-                  value={draft.startTime}
-                  onChange={(nextStart) => handleStartTimeChange(nextStart)}
-                />
-              </div>
-              <div>
-                <label htmlFor="event-end-input" className="item-field-label">Fim</label>
-                <TimePicker
-                  id="event-end-input"
-                  ref={endTimeRef}
-                  ariaInvalid={Boolean(timeError)}
-                  ariaDescribedBy={timeError ? 'event-time-error' : undefined}
-                  value={draft.endTime}
-                  onChange={(nextEnd) => handleEndTimeChange(nextEnd)}
-                />
-              </div>
-            </div>
-          )}
 
           {timeError && (
             <p id="event-time-error" style={{ margin: 0, fontSize: '0.75rem', color: 'var(--error-text)' }} role="alert">
@@ -373,32 +380,21 @@ export function EventModal() {
             </p>
           )}
 
-          <div className="item-chips-wrap" role="group" aria-label="Sugestões rápidas de horário">
-            {timeChips.map((chip) => {
-              const active = !draft.allDay && draft.date === chip.date && draft.startTime === chip.time;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  className={`time-chip ${active ? 'active' : ''}`}
-                  aria-pressed={active}
-                  title={chip.title}
-                  onClick={() => {
-                    setDraft({
-                      ...draft,
-                      date: chip.date,
-                      startTime: chip.time,
-                      endTime: chip.endTime,
-                      allDay: false
-                    });
-                    setTimeError(null);
-                  }}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
-          </div>
+          <QuickTimeChips
+            selectedDate={draft.date}
+            selectedTime={draft.startTime}
+            allDay={draft.allDay}
+            onSelect={(sel) => {
+              setDraft({
+                ...draft,
+                date: sel.date,
+                startTime: sel.time,
+                endTime: sel.endTime,
+                allDay: false
+              });
+              setTimeError(null);
+            }}
+          />
 
           <div
             style={{
@@ -450,8 +446,9 @@ export function EventModal() {
                     </button>
                   )}
                 </div>
-                <DatePicker
+                <DateTimePicker
                   id="event-recurrence-end"
+                  mode="date"
                   clearable
                   min={draft.date}
                   value={draft.recurrenceEnd || ''}

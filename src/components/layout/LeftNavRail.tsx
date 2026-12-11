@@ -561,32 +561,35 @@ export function LeftNavRail() {
 
 export function MobileBottomNav() {
   const { pathname } = useLocation();
+  const { openNewItemModal } = useWorkspace();
   return (
-    <nav className="mobile-nav" aria-label="Navegação mobile">
-      {MOBILE_NAV_ITEMS.map((item) => {
-        const Icon = item.icon;
-        const active = item.match(pathname);
-        return (
-          <Link
-            key={item.to}
-            to={item.to}
-            aria-current={active ? 'page' : undefined}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 3,
-              fontSize: 11,
-              fontWeight: active ? 600 : 500,
-              color: active ? 'var(--fg)' : 'var(--muted)'
-            }}
-          >
-            <Icon size={18} strokeWidth={active ? 2 : 1.75} aria-hidden="true" />
-            <span>{item.mobileLabel}</span>
-          </Link>
-        );
-      })}
-    </nav>
+    <div className="mobile-nav-dock">
+      <nav className="mobile-nav" aria-label="Navegação mobile">
+        {MOBILE_NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = item.match(pathname);
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              aria-current={active ? 'page' : undefined}
+              className={`mobile-nav-item ${active ? 'active' : ''}`}
+            >
+              <Icon size={19} strokeWidth={active ? 2.1 : 1.75} aria-hidden="true" />
+              <span>{item.mobileLabel}</span>
+            </Link>
+          );
+        })}
+      </nav>
+      <button
+        type="button"
+        className="mobile-nav-fab"
+        aria-label="Nova tarefa"
+        title="Nova tarefa"
+        onClick={() => openNewItemModal({ isProject: false })}
+      >
+        <Plus size={22} strokeWidth={2.25} aria-hidden="true" />
+      </button>
+    </div>
   );
 }

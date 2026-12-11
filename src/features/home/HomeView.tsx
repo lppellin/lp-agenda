@@ -95,8 +95,6 @@ export function HomeView() {
   const month = now.getMonth();
   const day = now.getDate();
   const todayStr = toDateStr(now);
-  const hour = now.getHours();
-  const greeting = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
   const fullDateLabel = `${WEEKDAYS_SHORT[now.getDay()]}, ${day} de ${MONTHS_PT[month]} de ${year}`;
 
   const entries = useMemo(
@@ -296,10 +294,7 @@ export function HomeView() {
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="view-header">
-        <div>
-          <h1 className="view-title-lg">{greeting}</h1>
-          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{fullDateLabel}</div>
-        </div>
+        <h1 className="view-title-lg">{fullDateLabel}</h1>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
             <CalendarPlus size={14} aria-hidden="true" />

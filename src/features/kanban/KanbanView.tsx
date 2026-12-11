@@ -153,7 +153,7 @@ export function KanbanView() {
 
           <label
             className="btn btn-sm"
-            style={{ minHeight: 30, gap: 6, fontWeight: 500, background: 'var(--bg)' }}
+            style={{ minHeight: 30, gap: 6, fontWeight: 500 }}
           >
             <input
               type="checkbox"

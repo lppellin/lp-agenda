@@ -238,7 +238,7 @@ export function TasksView() {
               </button>
             </div>
           ) : (
-            <div className="item-list">
+            <div className="item-list tasks-card-list">
               {filtered.map((item) => {
                 const reminderStatus = getReminderStatus(item);
                 const statusClass = reminderStatus !== 'none' ? reminderStatus : '';

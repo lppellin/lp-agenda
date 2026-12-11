@@ -145,7 +145,18 @@ export async function getPushClientStatus(): Promise<PushClientStatus> {
   };
 }
 
-export async function subscribeToPush(): Promise<{ endpoint: string }> {
+async function getReadyServiceWorker(): Promise<ServiceWorkerRegistration> {
+  let reg = await navigator.serviceWorker.getRegistration();
+  if (!reg) {
+    reg = await navigator.serviceWorker.register('/sw.js');
+  }
+  const timeout = new Promise<never>((_, reject) =>
+    setTimeout(() => reject(new Error('Service Worker não respondeu. Recarregue o app e tente novamente.')), 8000)
+  );
+  return Promise.race([navigator.serviceWorker.ready, timeout]);
+}
+
+export async function subscribeToPush(cachedPublicKey?: string): Promise<{ endpoint: string }> {
   if (!isPushSupported()) {
     throw new Error('Este navegador não suporta notificações Web Push.');
   }
@@ -154,14 +165,7 @@ export async function subscribeToPush(): Promise<{ endpoint: string }> {
     throw new Error('No iPhone/iPad, adicione o LP Agenda à Tela de Início primeiro e abra pelo ícone instalado.');
   }
 
-  const server = await fetchPushServerStatus();
-  if (!server.reachable) {
-    throw new Error('API Cloudflare Workers indisponível. Conecte o backend para ativar Web Push.');
-  }
-  if (!server.configured || !server.publicKey) {
-    throw new Error('Chaves VAPID ainda não configuradas no Worker (VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY).');
-  }
-
+  // Must run BEFORE any `await fetch(...)` so iOS Safari preserves the user gesture token
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
     throw new Error(
@@ -171,13 +175,25 @@ export async function subscribeToPush(): Promise<{ endpoint: string }> {
     );
   }
 
-  const registration = await navigator.serviceWorker.ready;
+  let publicKey = cachedPublicKey?.trim() || '';
+  if (!publicKey) {
+    const server = await fetchPushServerStatus();
+    if (!server.reachable) {
+      throw new Error('API Cloudflare Workers indisponível. Conecte o backend para ativar Web Push.');
+    }
+    if (!server.configured || !server.publicKey) {
+      throw new Error('Chaves VAPID ainda não configuradas no Worker (VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY).');
+    }
+    publicKey = server.publicKey;
+  }
+
+  const registration = await getReadyServiceWorker();
   let subscription = await registration.pushManager.getSubscription();
 
   if (!subscription) {
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(server.publicKey)
+      applicationServerKey: urlBase64ToUint8Array(publicKey)
     });
   }
 

@@ -39,7 +39,7 @@ export function PushNotificationsModal() {
   const handleEnable = async () => {
     setBusy('subscribe');
     try {
-      await subscribeToPush();
+      await subscribeToPush(status?.server.publicKey);
       notify('Notificações push ativadas', 'Você receberá alertas mesmo com o app fechado.', 'success');
       await refreshStatus();
     } catch (err) {

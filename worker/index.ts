@@ -887,10 +887,11 @@ app.post('/api/push/test', async (c) => {
     c.env.DB,
     c.env,
     {
-      title: 'LP Agenda — Teste de notificação',
-      body: 'Notificações push ativas! Você receberá alertas dos seus lembretes.',
+      title: 'Teste de notificação',
+      body: 'Notificações push ativas!',
       url: '/',
-      tag: 'lp-agenda-test'
+      tag: 'lp-agenda-test',
+      badgeCount: 1
     },
     targetEndpoint
   );
@@ -938,12 +939,33 @@ export default {
     }
 
     if (due.results && due.results.length > 0) {
+      let badgeCount = due.results.length;
+      try {
+        const overdueRow = await env.DB.prepare(
+          `SELECT COUNT(*) as cnt FROM items
+           WHERE completed = 0 AND reminder_enabled = 1
+             AND reminder_at IS NOT NULL AND reminder_at != ''
+             AND (
+               (COALESCE(reminder_all_day, 0) = 0 AND reminder_at <= ?)
+               OR (COALESCE(reminder_all_day, 0) = 1 AND (substr(reminder_at, 1, 10) || 'T09:00') <= ?)
+             )`
+        )
+          .bind(nowLocalIso, nowLocalIso)
+          .first<{ cnt: number }>();
+        if (overdueRow && typeof overdueRow.cnt === 'number') {
+          badgeCount = Math.max(due.results.length, overdueRow.cnt);
+        }
+      } catch {
+        // ignore if migration 0007 not applied
+      }
+
       for (const row of due.results) {
         await broadcastPush(env.DB, env, {
-          title: 'Lembrete — LP Agenda',
-          body: row.title,
+          title: row.title,
+          body: '',
           url: `/?item=${encodeURIComponent(row.id)}`,
-          tag: `reminder-${row.id}`
+          tag: `reminder-${row.id}`,
+          badgeCount
         });
       }
 

@@ -71,12 +71,13 @@ interface PushPayload {
   tag?: string;
   icon?: string;
   badge?: string;
+  badgeCount?: number;
 }
 
 sw.addEventListener('push', (event: SwPushEvent) => {
   let payload: PushPayload = {
-    title: 'LP Agenda',
-    body: 'Você tem um lembrete agendado.',
+    title: 'Lembrete',
+    body: '',
     url: '/'
   };
 
@@ -86,13 +87,13 @@ sw.addEventListener('push', (event: SwPushEvent) => {
       payload = { ...payload, ...parsed };
     } catch {
       const text = event.data.text();
-      if (text) payload.body = text;
+      if (text) payload.title = text;
     }
   }
 
-  const title = payload.title || 'LP Agenda';
+  const title = payload.title || 'Lembrete';
   const options: NotificationOptions = {
-    body: payload.body || 'Lembrete agendado',
+    ...(payload.body ? { body: payload.body } : {}),
     icon: payload.icon || '/icons/icon-192.png',
     badge: payload.badge || '/icons/icon-192.png',
     tag: payload.tag || 'lp-agenda-reminder',
@@ -101,7 +102,16 @@ sw.addEventListener('push', (event: SwPushEvent) => {
     }
   };
 
-  event.waitUntil(sw.registration.showNotification(title, options));
+  const nav = (self as unknown as {
+    navigator?: { setAppBadge?: (count?: number) => Promise<void> };
+  }).navigator;
+
+  const badgePromise =
+    nav?.setAppBadge
+      ? nav.setAppBadge(typeof payload.badgeCount === 'number' ? Math.max(1, payload.badgeCount) : 1).catch(() => {})
+      : Promise.resolve();
+
+  event.waitUntil(Promise.all([sw.registration.showNotification(title, options), badgePromise]));
 });
 
 sw.addEventListener('notificationclick', (event: SwNotificationEvent) => {

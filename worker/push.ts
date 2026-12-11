@@ -17,11 +17,12 @@ export interface StoredPushSubscription {
 
 export interface PushNotificationPayload {
   title: string;
-  body: string;
+  body?: string;
   url?: string;
   tag?: string;
   icon?: string;
   badge?: string;
+  badgeCount?: number;
 }
 
 export interface PushSendSummary {
@@ -86,11 +87,12 @@ async function sendToSubscription(
     {
       data: JSON.stringify({
         title: payload.title,
-        body: payload.body,
+        body: payload.body ?? '',
         url: payload.url || '/',
         tag: payload.tag || 'lp-agenda-reminder',
         icon: payload.icon || '/icons/icon-192.png',
-        badge: payload.badge || '/icons/icon-192.png'
+        badge: payload.badge || '/icons/icon-192.png',
+        ...(typeof payload.badgeCount === 'number' ? { badgeCount: payload.badgeCount } : {})
       }),
       options: {
         ttl: 60 * 60 * 12,

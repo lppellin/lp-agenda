@@ -9,7 +9,7 @@ import {
   resetDemoLocal,
   writeLocal
 } from '../services/api';
-import { uid } from '../utils/dates';
+import { isOverdue, uid } from '../utils/dates';
 import { addDaysToDateStr, diffDaysBetween, resolveTaskCompletion } from '../utils/recurrence';
 import { syncBrazilHolidaysFromGoogle } from '../utils/brazilHolidays';
 import { installGlobalTextUndoRedo } from '../utils/textHistory';
@@ -484,9 +484,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           firedRemindersRef.current.add(reminderKey);
           notify(`Lembrete: ${item.title}`, 'Horário agendado atingido', 'success');
           if ('Notification' in window && Notification.permission === 'granted') {
-            const title = `LP Agenda — ${item.title}`;
+            const title = item.title;
             const options: NotificationOptions = {
-              body: 'Lembrete agendado',
               icon: '/icons/icon-192.png',
               tag: `reminder-${item.id}`,
               data: { url: `/?item=${encodeURIComponent(item.id)}` }
@@ -515,6 +514,22 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     const timer = setInterval(checkDue, 30000);
     return () => clearInterval(timer);
   }, [snapshot.items, notify]);
+
+  // Sync PWA app icon badge with overdue reminders count (iOS 16.4+ / Android / Desktop)
+  useEffect(() => {
+    if (loading) return;
+    const nav = navigator as Navigator & {
+      setAppBadge?: (contents?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    if (!nav.setAppBadge && !nav.clearAppBadge) return;
+    const overdueCount = snapshot.items.filter((i) => isOverdue(i)).length;
+    if (overdueCount > 0 && nav.setAppBadge) {
+      void nav.setAppBadge(overdueCount).catch(() => {});
+    } else if (overdueCount === 0 && nav.clearAppBadge) {
+      void nav.clearAppBadge().catch(() => {});
+    }
+  }, [loading, snapshot.items]);
 
   const undo = useCallback(async () => {
     if (isReplayingRef.current) return;

@@ -12,7 +12,7 @@ import { ModalDialog } from './ModalDialog';
 import { usePresence } from '../../utils/usePresence';
 
 export function PushNotificationsModal() {
-  const { pushModalOpen, setPushModalOpen, setPwaModalOpen, notify } = useWorkspace();
+  const { pushModalOpen, setPushModalOpen, setPwaModalOpen, notify, refreshNotifications } = useWorkspace();
   const [status, setStatus] = useState<PushClientStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<'subscribe' | 'unsubscribe' | 'test' | null>(null);
@@ -68,6 +68,7 @@ export function PushNotificationsModal() {
       const result = await sendTestPush(status?.endpoint);
       if (result.sent > 0) {
         notify('Notificação de teste enviada', 'Verifique a bandeja de notificações do seu dispositivo.', 'success');
+        void refreshNotifications();
       } else {
         notify('Nenhum dispositivo recebeu o teste', 'Verifique se as permissões estão liberadas no sistema.', 'error');
       }

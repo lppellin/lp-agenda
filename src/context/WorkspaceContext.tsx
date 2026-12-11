@@ -1,5 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { CalendarEvent, KanbanColumn, RecurrenceEditScope, RecurrenceFreq, TaskItem, TaskList, WorkspaceSnapshot } from '../../shared/types';
+import type {
+  CalendarEvent,
+  KanbanColumn,
+  NotificationHistoryEntry,
+  NotificationSource,
+  RecurrenceEditScope,
+  RecurrenceFreq,
+  TaskItem,
+  TaskList,
+  WorkspaceSnapshot
+} from '../../shared/types';
 import {
   api,
   getBackendMode,
@@ -183,6 +193,21 @@ interface WorkspaceContextValue {
   toasts: ToastItem[];
   notify: (title: string, subtitle?: string, tone?: ToastItem['tone'], action?: ToastAction) => void;
   dismissToast: (id: string) => void;
+  notifications: NotificationHistoryEntry[];
+  unreadNotificationCount: number;
+  refreshNotifications: () => Promise<void>;
+  recordNotification: (input: {
+    id?: string;
+    title: string;
+    body?: string;
+    source?: NotificationSource;
+    itemId?: string | null;
+    url?: string;
+  }) => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  deleteNotificationEntry: (id: string) => Promise<void>;
+  clearNotificationHistory: () => Promise<void>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -278,6 +303,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [editingEventOccurrenceDate, setEditingEventOccurrenceDate] = useState<string | null>(null);
   const [newEventDate, setNewEventDate] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [notifications, setNotifications] = useState<NotificationHistoryEntry[]>(() => api.readLocalNotifications());
 
   const firedRemindersRef = useRef<Set<string>>(new Set());
   const undoStackRef = useRef<HistoryEntry[]>([]);
@@ -304,6 +330,58 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       undoStackRef.current.shift();
     }
     redoStackRef.current = [];
+  }, []);
+
+  const unreadNotificationCount = useMemo(
+    () => notifications.reduce((acc, n) => (n.read ? acc : acc + 1), 0),
+    [notifications]
+  );
+
+  useEffect(() => {
+    api.writeLocalNotifications(notifications);
+  }, [notifications]);
+
+  const refreshNotifications = useCallback(async () => {
+    const list = await api.listNotifications();
+    setNotifications(list);
+  }, []);
+
+  const recordNotification = useCallback(
+    async (input: {
+      id?: string;
+      title: string;
+      body?: string;
+      source?: NotificationSource;
+      itemId?: string | null;
+      url?: string;
+    }) => {
+      const created = await api.createNotificationEntry(input);
+      setNotifications((prev) => {
+        if (prev.some((n) => n.id === created.id)) return prev;
+        return [created, ...prev].slice(0, 60);
+      });
+    },
+    []
+  );
+
+  const markNotificationRead = useCallback(async (id: string) => {
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    await api.markNotificationRead(id).catch(() => {});
+  }, []);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    setNotifications((prev) => prev.map((n) => (n.read ? n : { ...n, read: true })));
+    await api.markAllNotificationsRead().catch(() => {});
+  }, []);
+
+  const deleteNotificationEntry = useCallback(async (id: string) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+    await api.deleteNotificationEntry(id).catch(() => {});
+  }, []);
+
+  const clearNotificationHistory = useCallback(async () => {
+    setNotifications([]);
+    await api.clearNotificationHistory().catch(() => {});
   }, []);
 
   const dismissToast = useCallback((id: string) => {
@@ -424,6 +502,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         if (mode === 'd1' || mode === 'demo') {
           lastSyncAtRef.current = Date.now();
           setSnapshot(data);
+          void refreshNotifications();
           if (!options?.silent) {
             notify('Dados atualizados', mode === 'd1' ? 'Sincronizado com a nuvem.' : 'Modo demonstração atualizado.', 'success');
           }
@@ -457,6 +536,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setSnapshot(data);
       lastSyncAtRef.current = Date.now();
       setLoading(false);
+      void refreshNotifications();
       if (!demo && mode === 'local') {
         notifyLocalFallback(false);
       }
@@ -525,6 +605,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         if (!Number.isNaN(ts) && ts <= now && now - ts < 60000 * 5) {
           firedRemindersRef.current.add(reminderKey);
           notify(`Lembrete: ${item.title}`, 'Horário agendado atingido', 'success');
+          void recordNotification({
+            title: item.title,
+            body: 'Horário agendado atingido',
+            source: 'reminder',
+            itemId: item.id,
+            url: `/?item=${encodeURIComponent(item.id)}`
+          });
           if ('Notification' in window && Notification.permission === 'granted') {
             const title = item.title;
             const options: NotificationOptions = {
@@ -1718,7 +1805,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       redo,
       toasts,
       notify,
-      dismissToast
+      dismissToast,
+      notifications,
+      unreadNotificationCount,
+      refreshNotifications,
+      recordNotification,
+      markNotificationRead,
+      markAllNotificationsRead,
+      deleteNotificationEntry,
+      clearNotificationHistory
     }),
     [
       loading, refreshing, refreshWorkspace, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, calendarLayers, updateCalendarLayer, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen, syncModalOpen,
@@ -1726,7 +1821,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       editingEventId, editingEventOccurrenceDate, newEventDate, openEventModal, openNewEventModal, closeEventModal,
       saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, reorderKanbanColumnItems, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,
       clearAllItemsAndEvents,
-      createList, updateList, reorderLists, deleteList, createColumn, updateColumn, deleteColumn, undo, redo, toasts, notify, dismissToast
+      createList, updateList, reorderLists, deleteList, createColumn, updateColumn, deleteColumn, undo, redo, toasts, notify, dismissToast,
+      notifications, unreadNotificationCount, refreshNotifications, recordNotification, markNotificationRead, markAllNotificationsRead, deleteNotificationEntry, clearNotificationHistory
     ]
   );
 

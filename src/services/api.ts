@@ -1,10 +1,21 @@
-import type { CalendarEvent, KanbanColumn, TaskItem, TaskList, WorkspaceSnapshot } from '../../shared/types';
+import type {
+  CalendarEvent,
+  KanbanColumn,
+  NotificationHistoryEntry,
+  NotificationSource,
+  TaskItem,
+  TaskList,
+  WorkspaceSnapshot
+} from '../../shared/types';
 import { createDemoSnapshot } from '../../shared/demoData.ts';
 import { offsetDateStr, offsetDateTimeISO } from '../utils/dates.ts';
 import { normalizeKanbanColumnTracking } from '../utils/tracking.ts';
 
 const LOCAL_STORAGE_KEY = 'lp_agenda_local_v1';
 const DEMO_LOCAL_STORAGE_KEY = 'lp_agenda_demo_v1';
+const NOTIF_LOCAL_STORAGE_KEY = 'lp_agenda_notifications_local_v1';
+const NOTIF_DEMO_STORAGE_KEY = 'lp_agenda_notifications_demo_v1';
+const MAX_LOCAL_NOTIFICATIONS = 60;
 
 let backendMode: 'd1' | 'local' | 'demo' = 'd1';
 let runtimeDemoMode = false;
@@ -341,6 +352,98 @@ export const api = {
   async deleteColumn(id: string): Promise<void> {
     if (backendMode === 'd1') {
       await apiRequest(`/api/columns/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    }
+  },
+
+  readLocalNotifications(): NotificationHistoryEntry[] {
+    const key = isDemoModeClient() ? NOTIF_DEMO_STORAGE_KEY : NOTIF_LOCAL_STORAGE_KEY;
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as NotificationHistoryEntry[];
+      return Array.isArray(parsed) ? parsed.slice(0, MAX_LOCAL_NOTIFICATIONS) : [];
+    } catch {
+      return [];
+    }
+  },
+
+  writeLocalNotifications(entries: NotificationHistoryEntry[]): void {
+    const key = isDemoModeClient() ? NOTIF_DEMO_STORAGE_KEY : NOTIF_LOCAL_STORAGE_KEY;
+    try {
+      localStorage.setItem(key, JSON.stringify(entries.slice(0, MAX_LOCAL_NOTIFICATIONS)));
+    } catch {
+      // ignore
+    }
+  },
+
+  async listNotifications(): Promise<NotificationHistoryEntry[]> {
+    if (backendMode === 'd1') {
+      try {
+        const res = await apiRequest<{ notifications: NotificationHistoryEntry[] }>('/api/notifications');
+        const list = Array.isArray(res.notifications) ? res.notifications : [];
+        this.writeLocalNotifications(list);
+        return list;
+      } catch {
+        return this.readLocalNotifications();
+      }
+    }
+    return this.readLocalNotifications();
+  },
+
+  async createNotificationEntry(input: {
+    id?: string;
+    title: string;
+    body?: string;
+    source?: NotificationSource;
+    itemId?: string | null;
+    url?: string;
+  }): Promise<NotificationHistoryEntry> {
+    const fallback: NotificationHistoryEntry = {
+      id: input.id || `notif_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      title: input.title,
+      body: input.body || '',
+      source: input.source === 'push_test' ? 'push_test' : 'reminder',
+      itemId: input.itemId ?? null,
+      url: input.url || (input.itemId ? `/?item=${encodeURIComponent(input.itemId)}` : '/'),
+      read: false,
+      createdAt: new Date().toISOString()
+    };
+
+    if (backendMode === 'd1') {
+      try {
+        const res = await apiRequest<{ notification: NotificationHistoryEntry | null }>('/api/notifications', {
+          method: 'POST',
+          body: JSON.stringify(input)
+        });
+        if (res.notification) return res.notification;
+      } catch {
+        // fallback to local entry
+      }
+    }
+    return fallback;
+  },
+
+  async markNotificationRead(id: string): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest('/api/notifications/read', { method: 'POST', body: JSON.stringify({ id }) });
+    }
+  },
+
+  async markAllNotificationsRead(): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest('/api/notifications/read', { method: 'POST', body: JSON.stringify({ all: true }) });
+    }
+  },
+
+  async deleteNotificationEntry(id: string): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest(`/api/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    }
+  },
+
+  async clearNotificationHistory(): Promise<void> {
+    if (backendMode === 'd1') {
+      await apiRequest('/api/notifications', { method: 'DELETE' });
     }
   }
 };

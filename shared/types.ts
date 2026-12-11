@@ -88,6 +88,19 @@ export interface SearchHit {
   overdue?: boolean;
 }
 
+export type NotificationSource = 'reminder' | 'push_test';
+
+export interface NotificationHistoryEntry {
+  id: string;
+  title: string;
+  body: string;
+  source: NotificationSource;
+  itemId?: string | null;
+  url: string;
+  read: boolean;
+  createdAt: string;
+}
+
 export const COLOR_PALETTE = [
   { id: 'blue', name: 'Azul', hex: '#2563eb' },
   { id: 'indigo', name: 'Índigo', hex: '#4f46e5' },

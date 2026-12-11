@@ -4,6 +4,8 @@ import type {
   Checklist,
   ItemComment,
   KanbanColumn,
+  NotificationHistoryEntry,
+  NotificationSource,
   RecurrenceFreq,
   TaskItem,
   TaskList,
@@ -805,6 +807,179 @@ app.get('/api/search', async (c) => {
   }
 });
 
+async function recordNotificationHistory(
+  db: D1Database,
+  entry: {
+    id?: string;
+    title: string;
+    body?: string;
+    source?: NotificationSource;
+    itemId?: string | null;
+    url?: string;
+  }
+): Promise<NotificationHistoryEntry | null> {
+  const title = (entry.title || '').trim();
+  if (!title) return null;
+  const source: NotificationSource = entry.source === 'push_test' ? 'push_test' : 'reminder';
+  const body = (entry.body || '').trim();
+  const itemId = entry.itemId ?? null;
+  const url = entry.url || (itemId ? `/?item=${encodeURIComponent(itemId)}` : '/');
+  const nowIso = new Date().toISOString();
+  const id = entry.id || `notif_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+
+  try {
+    if (itemId && source === 'reminder') {
+      const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+      const existing = await db
+        .prepare(
+          `SELECT id, title, body, source, item_id, url, read, created_at
+           FROM notification_history
+           WHERE source = 'reminder' AND item_id = ? AND created_at >= ?
+           ORDER BY created_at DESC LIMIT 1`
+        )
+        .bind(itemId, tenMinutesAgo)
+        .first<{
+          id: string;
+          title: string;
+          body: string;
+          source: NotificationSource;
+          item_id: string | null;
+          url: string;
+          read: number;
+          created_at: string;
+        }>();
+      if (existing) {
+        return {
+          id: existing.id,
+          title: existing.title,
+          body: existing.body,
+          source: existing.source,
+          itemId: existing.item_id,
+          url: existing.url,
+          read: Boolean(existing.read),
+          createdAt: existing.created_at
+        };
+      }
+    }
+
+    await db
+      .prepare(
+        `INSERT INTO notification_history (id, title, body, source, item_id, url, read, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?)`
+      )
+      .bind(id, title, body, source, itemId, url, nowIso)
+      .run();
+
+    return {
+      id,
+      title,
+      body,
+      source,
+      itemId,
+      url,
+      read: false,
+      createdAt: nowIso
+    };
+  } catch {
+    // Migration 0008 might not have been applied yet
+    return null;
+  }
+}
+
+// --- NOTIFICATION HISTORY ---
+app.get('/api/notifications', async (c) => {
+  if (isDemoEnv(c.env)) {
+    return c.json({ notifications: [] });
+  }
+  try {
+    const res = await c.env.DB.prepare(
+      `SELECT id, title, body, source, item_id, url, read, created_at
+       FROM notification_history
+       ORDER BY created_at DESC
+       LIMIT 60`
+    ).all<{
+      id: string;
+      title: string;
+      body: string;
+      source: NotificationSource;
+      item_id: string | null;
+      url: string;
+      read: number;
+      created_at: string;
+    }>();
+
+    const notifications: NotificationHistoryEntry[] = (res.results || []).map((r) => ({
+      id: r.id,
+      title: r.title,
+      body: r.body || '',
+      source: r.source === 'push_test' ? 'push_test' : 'reminder',
+      itemId: r.item_id,
+      url: r.url || '/',
+      read: Boolean(r.read),
+      createdAt: r.created_at
+    }));
+    return c.json({ notifications });
+  } catch {
+    return c.json({ notifications: [] });
+  }
+});
+
+app.post('/api/notifications', async (c) => {
+  const body = await c.req.json<{
+    id?: string;
+    title?: string;
+    body?: string;
+    source?: NotificationSource;
+    itemId?: string | null;
+    url?: string;
+  }>();
+  if (!body.title?.trim()) {
+    return c.json({ error: 'Título da notificação é obrigatório' }, 400);
+  }
+  const created = await recordNotificationHistory(c.env.DB, {
+    id: body.id,
+    title: body.title,
+    body: body.body,
+    source: body.source,
+    itemId: body.itemId,
+    url: body.url
+  });
+  return c.json({ notification: created });
+});
+
+app.post('/api/notifications/read', async (c) => {
+  const body = await c.req.json<{ id?: string; all?: boolean }>().catch(() => ({} as { id?: string; all?: boolean }));
+  try {
+    if (body.all) {
+      await c.env.DB.prepare('UPDATE notification_history SET read = 1 WHERE read = 0').run();
+    } else if (body.id) {
+      await c.env.DB.prepare('UPDATE notification_history SET read = 1 WHERE id = ?').bind(body.id).run();
+    }
+  } catch {
+    // Migration 0008 might not have been applied yet
+  }
+  return c.json({ ok: true });
+});
+
+app.delete('/api/notifications/:id', async (c) => {
+  const id = c.req.param('id');
+  try {
+    await c.env.DB.prepare('DELETE FROM notification_history WHERE id = ?').bind(id).run();
+  } catch {
+    // ignore
+  }
+  return c.json({ ok: true });
+});
+
+app.delete('/api/notifications', async (c) => {
+  try {
+    await c.env.DB.prepare('DELETE FROM notification_history').run();
+  } catch {
+    // ignore
+  }
+  return c.json({ ok: true });
+});
+
 // --- WEB PUSH SUBSCRIPTION ---
 app.get('/api/push/public-key', async (c) => {
   if (isDemoEnv(c.env)) {
@@ -901,6 +1076,13 @@ app.post('/api/push/test', async (c) => {
   if (!summary.configured) {
     return c.json({ ...summary, error: 'Chaves VAPID não configuradas no Worker.' }, 503);
   }
+
+  await recordNotificationHistory(c.env.DB, {
+    title: 'Teste de notificação',
+    body: 'Notificações push ativas!',
+    source: 'push_test',
+    url: '/'
+  });
 
   return c.json(summary);
 });
@@ -1010,6 +1192,13 @@ export default {
           url: `/?item=${encodeURIComponent(row.id)}`,
           tag: `reminder-${row.id}`,
           badgeCount
+        });
+        await recordNotificationHistory(env.DB, {
+          title: row.title,
+          body: 'Horário agendado atingido',
+          source: 'reminder',
+          itemId: row.id,
+          url: `/?item=${encodeURIComponent(row.id)}`
         });
       }
 

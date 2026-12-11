@@ -228,11 +228,11 @@ export function HomeView() {
             }}
           >
             <span
-              className="cal-agenda-title"
+              className={`cal-agenda-title ${task.starred ? 'important' : ''}`}
               style={{
                 textDecoration: task.completed ? 'line-through' : 'none',
                 opacity: task.completed ? 0.6 : 1,
-                color: statusAccentText || 'var(--fg)'
+                color: 'var(--fg)'
               }}
             >
               {task.title}

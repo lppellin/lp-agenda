@@ -42,17 +42,17 @@ function TrackingCard({
   const hasMeta = Boolean(hasTimeMeta || col);
 
   return (
-    <div className={`item-card ${statusClass}`}>
+    <div className="tracking-row">
       <button
         type="button"
         className={`check-circle ${statusClass} ${item.completed ? 'done' : ''}`}
-        style={{ marginTop: 2 }}
+        style={{ width: 15, height: 15, marginTop: 2 }}
         onClick={() => toggleItemCompleted(item.id)}
         aria-label={item.completed ? `Reabrir ${item.title}` : `Concluir ${item.title}`}
         aria-pressed={item.completed}
         title={item.completed ? 'Reabrir' : 'Concluir'}
       >
-        {item.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
+        {item.completed && <Check size={9} strokeWidth={3} aria-hidden="true" />}
       </button>
 
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -66,12 +66,22 @@ function TrackingCard({
           }}
           style={{ display: 'block' }}
         >
-          <div style={{ fontSize: '0.8125rem', fontWeight: 500, lineHeight: 1.35, wordBreak: 'break-word' }}>
+          <div
+            style={{
+              fontSize: '0.8125rem',
+              fontWeight: item.starred ? 500 : 400,
+              lineHeight: 1.35,
+              wordBreak: 'break-word',
+              textDecoration: item.completed ? 'line-through' : 'none',
+              opacity: item.completed ? 0.6 : 1,
+              color: 'var(--fg)'
+            }}
+          >
             {item.title}
           </div>
         </Link>
         {hasMeta && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 6px', marginTop: 3 }}>
             {overdue ? (
               <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--error-text)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                 {formatRelativeOverdue(item.reminderAt)}
@@ -99,7 +109,7 @@ function TrackingCard({
                 <Link
                   to="/kanban"
                   className="kanban-col-link"
-                  title={`Abrir "${col.name}" no Quadro Kanban`}
+                  title={`Abrir "${col.name}" no Quadro`}
                 >
                   {col.name}
                 </Link>
@@ -176,7 +186,7 @@ function TrackingConfigButton({ open, onToggle, onClose }: TrackingConfigButtonP
         aria-label="Configurar colunas acompanhadas"
         aria-expanded={open}
         aria-haspopup="dialog"
-        title="Escolher colunas do Kanban para acompanhar"
+        title="Escolher colunas do Quadro para acompanhar"
         onClick={(e) => {
           e.stopPropagation();
           onToggle();
@@ -190,13 +200,13 @@ function TrackingConfigButton({ open, onToggle, onClose }: TrackingConfigButtonP
           className="tracking-config-popover"
           data-state={state}
           role="dialog"
-          aria-label="Colunas acompanhadas do Kanban"
+          aria-label="Colunas acompanhadas do Quadro"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="tracking-config-title">Colunas no Acompanhamento</div>
           {kanbanColumns.length === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--muted)', padding: '6px 4px' }}>
-              Nenhuma coluna no Kanban.
+              Nenhuma coluna no Quadro.
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -246,7 +256,6 @@ function TrackingGroupSection({
   items,
   overdue,
   showColumnTag = false,
-  badgeClass = '',
   open,
   onToggleOpen,
   showAll,
@@ -286,7 +295,6 @@ function TrackingGroupSection({
           <span className="dot" aria-hidden="true" style={{ background: dotColor, flexShrink: 0 }} />
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
         </span>
-        <span className={`badge ${overdue && items.length ? 'badge-error' : badgeClass}`}>{items.length}</span>
       </button>
 
       <div className={`collapsible-grid ${open ? 'open' : ''}`} inert={!open}>
@@ -294,7 +302,7 @@ function TrackingGroupSection({
           <div style={{ marginTop: 8 }}>
             {items.length ? (
               <>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div className="tracking-list-wrap">
                   {visibleItems.map((i) => (
                     <TrackingCard key={i.id} item={i} overdue={overdue} showColumnTag={showColumnTag} />
                   ))}
@@ -392,7 +400,7 @@ function TrackingSectionsList({ onOpenConfig }: { onOpenConfig?: () => void }) {
             gap: 8
           }}
         >
-          <span>Nenhuma coluna do Kanban selecionada para acompanhar.</span>
+          <span>Nenhuma coluna do Quadro selecionada para acompanhar.</span>
           {onOpenConfig && (
             <button type="button" className="btn btn-sm" onClick={onOpenConfig}>
               <SlidersHorizontal size={12} aria-hidden="true" />

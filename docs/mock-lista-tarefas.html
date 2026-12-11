@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Mock — Lista de tarefas</title>
+<style>
+  :root{--bg:#0b0b0d;--fg:#f4f4f5;--muted:#a1a1aa;--border:rgba(255,255,255,.08);--surface:rgba(255,255,255,.02);--hover:rgba(255,255,255,.05);
+    --err:#ff453a;--err-t:#ff6961;--warn:#c93400;--warn-t:#ff9f0a;--star:#ff9f0a}
+  *{box-sizing:border-box}
+  body{margin:0;padding:32px;background:var(--bg);color:var(--fg);font:14px/1.5 Inter,system-ui,sans-serif}
+  h1{font-size:16px;margin:0 0 4px} p.sub{color:var(--muted);margin:0 0 24px;font-size:13px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(560px,1fr));gap:24px}
+  h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 10px}
+  .wrap{border:1px solid var(--border);border-radius:20px;background:var(--surface);padding:8px 10px}
+  .items{display:flex;flex-direction:column}
+  .row{display:flex;align-items:center;gap:12px;border-radius:8px;transition:background .12s}
+  .row:hover{background:var(--hover)}
+  .dot{width:10px;height:10px;border-radius:99px;flex-shrink:0}
+  .time{width:112px;flex-shrink:0;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .content{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
+  .check{width:15px;height:15px;border-radius:99px;border:1.5px solid var(--muted);flex-shrink:0}
+  .title{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .meta{font-size:11px;color:var(--muted);flex-shrink:0}
+  .badge{font-size:11px;font-weight:500;padding:1px 8px;border-radius:6px;background:rgba(255,255,255,.08);color:var(--muted);flex-shrink:0}
+  .star{color:var(--muted);opacity:.5;flex-shrink:0;width:14px;text-align:center}
+  .star.on{color:var(--star);opacity:1}
+  .spacer{flex:1}
+  /* ANTES */
+  .before .row{padding:6px 10px;min-height:36px;gap:12px}
+  .before .items{gap:6px}
+  .before .title{font-weight:500}
+  /* DEPOIS */
+  .after .row{padding:9px 10px;min-height:44px}
+  .after .items{gap:2px}
+  .after .title{font-weight:400;color:var(--fg)}
+  .after .title.imp{font-weight:500}
+  .after .row+.row{box-shadow:0 -1px 0 var(--border)} /* opcional: divisor sutil */
+  .s-err .dot{background:var(--err)} .s-err .check{border-color:var(--err-t)} .s-err .time{color:var(--err-t)}
+  .s-warn .dot{background:var(--warn)} .s-warn .check{border-color:var(--warn-t)} .s-warn .time{color:var(--warn-t)}
+  .before .s-err .title{color:var(--err-t)} .before .s-warn .title{color:var(--warn-t)}
+  .before .s-err .time,.before .s-warn .time{font-weight:400}
+  .note{margin-top:12px;font-size:12px;color:var(--muted)}
+  ul.n{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<h1>Mock — Lista de tarefas</h1>
+<p class="sub">Esquerda: atual. Direita: proposta (título em cor neutra, peso 400, linhas de 44px com gap de 2px). Passe o mouse para ver o hover.</p>
+
+<div class="grid">
+  <section class="before">
+    <h2>Antes</h2>
+    <div class="wrap"><div class="items" id="b"></div></div>
+  </section>
+  <section class="after">
+    <h2>Depois</h2>
+    <div class="wrap"><div class="items" id="a"></div></div>
+    <ul class="n">
+      <li>Status só no ponto, horário e anel do check; título sempre em <code>--fg</code></li>
+      <li>Peso 400 (500 apenas em favoritas) — texto deixa de parecer "grosso"</li>
+      <li>Altura mínima 44px, gap 2px e divisor sutil entre linhas</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+const data=[
+ ['err','09/12 10:00','Renovar certificado e DNSSEC do domínio','A Fazer',0,''],
+ ['err','Ontem, 16:30','Enviar proposta comercial — Acme Corp','Em Revisão',1,''],
+ ['warn','Hoje, 08:30','Revisar PR #142 — Autenticação OAuth','Em Revisão',1,''],
+ ['warn','Hoje, 10:00','Lançamento Portal do Cliente v2.4','Em Andamento',1,'☑ 3/6  ▢ 2'],
+ ['warn','Hoje, 11:00','Comprar café em grãos e filtro V60','',0,''],
+ ['warn','Hoje, 13:35','Revisar faturas e boletos do mês','A Fazer',1,'']
+];
+function render(id){
+  document.getElementById(id).innerHTML=data.map(([s,t,title,col,st,meta])=>`
+  <div class="row s-${s}">
+    <span class="dot"></span><span class="time">${t}</span>
+    <div class="content"><span class="check"></span>
+      <span class="title ${st?'imp':''}">${title}</span>${meta?`<span class="meta">${meta}</span>`:''}
+      <span class="spacer"></span>${col?`<span class="badge">${col}</span>`:''}
+      <span class="star ${st?'on':''}">${st?'★':'☆'}</span>
+    </div>
+  </div>`).join('');
+}
+render('b');render('a');
+</script>
+</body>
+</html>

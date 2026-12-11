@@ -835,11 +835,11 @@ export function CalendarView() {
             }}
           >
             <span
-              className="cal-agenda-title"
+              className={`cal-agenda-title ${task.starred ? 'important' : ''}`}
               style={{
                 textDecoration: task.completed ? 'line-through' : 'none',
                 opacity: task.completed ? 0.6 : 1,
-                color: statusAccentText || 'var(--fg)'
+                color: 'var(--fg)'
               }}
             >
               {task.title}
@@ -1162,7 +1162,7 @@ export function CalendarView() {
                 }}
               >
                 <strong style={{ fontSize: '0.8125rem' }}>Novo projeto com lembrete</strong>
-                <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Checklists, comentários e Kanban</span>
+                <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Checklists, comentários e Quadro</span>
               </button>
             </div>
           </>

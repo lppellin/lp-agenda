@@ -49,7 +49,6 @@ export function TasksView() {
   } = useWorkspace();
 
   const activeFilter = listId || 'all';
-  const [subFilter, setSubFilter] = useState<'all' | 'projects' | 'reminders'>('all');
   const [sortBy, setSortBy] = useState<'default' | 'newest' | 'oldest' | 'title' | 'starred'>('default');
   const [quickTitle, setQuickTitle] = useState('');
   const [editListOpen, setEditListOpen] = useState(false);
@@ -116,11 +115,6 @@ export function TasksView() {
       if (activeFilter === 'projects') return !i.completed && i.isProject;
       if (activeFilter === 'completed') return i.completed;
       return !i.completed && i.listId === activeFilter;
-    })
-    .filter((i) => {
-      if (subFilter === 'projects') return i.isProject;
-      if (subFilter === 'reminders') return i.reminderEnabled && Boolean(i.reminderAt);
-      return true;
     })
     .sort((a, b) => {
       if (sortBy === 'newest') {
@@ -315,18 +309,6 @@ export function TasksView() {
               { value: 'starred', label: 'Favoritos primeiro' }
             ]}
           />
-          <CustomSelect
-            size="sm"
-            ariaLabel="Filtrar por tipo de item"
-            value={subFilter}
-            onChange={(val) => setSubFilter(val as 'all' | 'projects' | 'reminders')}
-            style={{ minWidth: 148 }}
-            options={[
-              { value: 'all', label: 'Todos os tipos' },
-              { value: 'projects', label: 'Somente projetos' },
-              { value: 'reminders', label: 'Com lembrete' }
-            ]}
-          />
           <button
             type="button"
             className="btn btn-primary btn-sm"
@@ -408,123 +390,105 @@ export function TasksView() {
               </button>
             </div>
           ) : (
-            <div className="item-list tasks-card-list">
-              {filtered.map((item) => {
-                const reminderStatus = getReminderStatus(item);
-                const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
-                const col = kanbanColumns.find((c) => c.id === item.kanbanColumnId);
-                const stats = getChecklistStats(item);
-                const snippet = stripMarkdown(item.description);
-                const itemHref = `/tarefas${listId ? `/${encodeURIComponent(listId)}` : ''}?item=${encodeURIComponent(item.id)}`;
-                const hasMeta = Boolean(
-                  (item.reminderEnabled && item.reminderAt) ||
-                  col ||
-                  (item.isProject && stats.total > 0) ||
-                  (item.isProject && item.comments.length > 0)
-                );
+            <div className="cal-agenda-wrap cal-agenda-inline" style={{ padding: '8px 10px' }}>
+              <div className="cal-agenda-items">
+                {filtered.map((item) => {
+                  const reminderStatus = getReminderStatus(item);
+                  const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
+                  const accent =
+                    reminderStatus === 'overdue'
+                      ? 'var(--error-text)'
+                      : reminderStatus === 'past-time'
+                        ? 'var(--warning-text)'
+                        : null;
+                  const dotColor =
+                    reminderStatus === 'overdue'
+                      ? 'var(--error)'
+                      : reminderStatus === 'past-time'
+                        ? 'var(--warning-solid)'
+                        : 'var(--border-control)';
+                  const col = kanbanColumns.find((c) => c.id === item.kanbanColumnId);
+                  const stats = getChecklistStats(item);
+                  const snippet = stripMarkdown(item.description);
+                  const itemHref = `/tarefas${listId ? `/${encodeURIComponent(listId)}` : ''}?item=${encodeURIComponent(item.id)}`;
+                  const hasReminder = Boolean(item.reminderEnabled && item.reminderAt);
 
-                return (
-                  <div key={item.id} className="item-row">
-                    <button
-                      type="button"
-                      className={`check-circle ${statusClass} ${item.completed ? 'done' : ''}`}
-                      style={{ marginTop: 2 }}
-                      aria-label={item.completed ? `Reabrir ${item.title}` : `Concluir ${item.title}`}
-                      aria-pressed={item.completed}
-                      onClick={() => toggleItemCompleted(item.id)}
-                    >
-                      {item.completed && <Check size={11} strokeWidth={3} aria-hidden="true" />}
-                    </button>
-
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <Link
-                        to={itemHref}
-                        onClick={(e) => {
-                          if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-                            e.preventDefault();
-                            openItemModal(item.id);
-                          }
-                        }}
-                        style={{ display: 'block' }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  return (
+                    <div key={item.id} className="cal-agenda-row" title={snippet || item.title}>
+                      <span className="cal-agenda-dot" style={{ background: dotColor }} aria-hidden="true" />
+                      <span className="cal-agenda-time" style={{ color: accent || 'var(--muted)', width: 112 }}>
+                        {hasReminder ? formatReminderShort(item.reminderAt, item.reminderAllDay) : 'Sem prazo'}
+                      </span>
+                      <div className="cal-agenda-content">
+                        <button
+                          type="button"
+                          className={`check-circle ${statusClass} ${item.completed ? 'done' : ''}`}
+                          style={{ width: 15, height: 15, flexShrink: 0 }}
+                          aria-label={item.completed ? `Reabrir ${item.title}` : `Concluir ${item.title}`}
+                          aria-pressed={item.completed}
+                          onClick={() => toggleItemCompleted(item.id)}
+                        >
+                          {item.completed && <Check size={9} strokeWidth={3} aria-hidden="true" />}
+                        </button>
+                        <Link
+                          to={itemHref}
+                          onClick={(e) => {
+                            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                              e.preventDefault();
+                              openItemModal(item.id);
+                            }
+                          }}
+                          style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}
+                        >
                           <span
+                            className={`cal-agenda-title ${item.starred ? 'important' : ''}`}
                             style={{
-                              fontSize: '0.875rem',
-                              fontWeight: 500,
                               textDecoration: item.completed ? 'line-through' : 'none',
-                              color: item.completed ? 'var(--muted)' : 'var(--fg)'
+                              opacity: item.completed ? 0.6 : 1,
+                              color: 'var(--fg)'
                             }}
                           >
                             {item.title}
                           </span>
-                        </div>
-
-                        {snippet && (
-                          <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {snippet}
-                          </div>
-                        )}
-                      </Link>
-
-                      {hasMeta && (
-                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 6, fontSize: '0.75rem' }}>
-                          {item.reminderEnabled && item.reminderAt && (
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                color:
-                                  reminderStatus === 'overdue'
-                                    ? 'var(--error-text)'
-                                    : reminderStatus === 'past-time'
-                                      ? 'var(--warning-text)'
-                                      : 'var(--muted)',
-                                fontWeight: reminderStatus !== 'none' ? 600 : 400
-                              }}
-                              className="mono"
-                            >
-                              <Bell size={12} aria-hidden="true" /> {formatReminderShort(item.reminderAt, item.reminderAllDay)}
-                              {isRecurringTask(item) && <Repeat size={11} aria-hidden="true" />}
-                            </span>
-                          )}
-                          {col && (
-                            <Link
-                              to="/kanban"
-                              className="kanban-col-link"
-                              title={`Abrir "${col.name}" no Quadro Kanban`}
-                            >
-                              {col.name}
-                            </Link>
+                          {isRecurringTask(item) && (
+                            <Repeat size={12} color="var(--muted)" style={{ flexShrink: 0 }} aria-hidden="true" />
                           )}
                           {item.isProject && stats.total > 0 && (
-                            <span className="mono" style={{ color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                              <CheckSquare size={12} aria-hidden="true" /> {stats.done}/{stats.total}
+                            <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+                              <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}
                             </span>
                           )}
                           {item.isProject && item.comments.length > 0 && (
-                            <span style={{ color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                              <MessageSquare size={12} aria-hidden="true" /> {item.comments.length}
+                            <span style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+                              <MessageSquare size={11} aria-hidden="true" /> {item.comments.length}
                             </span>
                           )}
-                        </div>
-                      )}
+                        </Link>
+                        {col && (
+                          <Link
+                            to="/kanban"
+                            className="badge kanban-col-link"
+                            style={{ flexShrink: 0 }}
+                            title={`Abrir "${col.name}" no Quadro`}
+                          >
+                            {col.name}
+                          </Link>
+                        )}
+                        <button
+                          type="button"
+                          className={`star-btn star-btn-compact ${item.starred ? 'active' : ''}`}
+                          aria-label={item.starred ? `Remover ${item.title} dos favoritos` : `Marcar ${item.title} como favorito`}
+                          aria-pressed={item.starred}
+                          title={item.starred ? 'Remover dos favoritos' : 'Favoritar'}
+                          onClick={() => toggleItemStarred(item.id)}
+                        >
+                          <Star size={13} fill={item.starred ? 'currentColor' : 'none'} aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
-
-                    <button
-                      type="button"
-                      className={`star-btn star-btn-compact ${item.starred ? 'active' : ''}`}
-                      aria-label={item.starred ? `Remover ${item.title} dos favoritos` : `Marcar ${item.title} como favorito`}
-                      aria-pressed={item.starred}
-                      title={item.starred ? 'Remover dos favoritos' : 'Favoritar'}
-                      onClick={() => toggleItemStarred(item.id)}
-                    >
-                      <Star size={14} fill={item.starred ? 'currentColor' : 'none'} aria-hidden="true" />
-                    </button>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

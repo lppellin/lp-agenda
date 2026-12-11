@@ -39,6 +39,17 @@ export function CalendarView() {
   } = useWorkspace();
 
   const holidayColor = calendarLayers.holidays.color;
+  const reminderColor = calendarLayers.reminders.color;
+
+  const getContrastText = (hex: string): string => {
+    const clean = hex.replace('#', '');
+    if (clean.length !== 6) return '#ffffff';
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return luminance > 0.62 ? '#111827' : '#ffffff';
+  };
 
   const [quickDate, setQuickDate] = useState<string | null>(null);
   const [dayDetailDate, setDayDetailDate] = useState<string | null>(null);
@@ -300,26 +311,26 @@ export function CalendarView() {
                             key={h.id}
                             style={{
                               padding: '2px 6px',
-                              borderRadius: 5,
+                              borderRadius: 6,
                               fontSize: 11,
                               display: 'flex',
                               alignItems: 'center',
                               gap: 4,
                               overflow: 'hidden',
                               whiteSpace: 'nowrap',
-                              background: `color-mix(in srgb, ${holidayColor} 16%, transparent)`,
-                              borderLeft: `3px solid ${holidayColor}`,
-                              color: 'var(--fg)'
+                              background: holidayColor,
+                              color: getContrastText(holidayColor)
                             }}
                             title={`${h.name} — ${h.description}`}
                           >
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 500 }}>{h.name}</span>
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 600 }}>{h.name}</span>
                           </div>
                         );
                       }
 
                       if (entry.kind === 'event') {
                         const ev = entry.raw;
+                        const isSolidAllDay = ev.allDay;
                         return (
                           <Link
                             key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
@@ -331,29 +342,45 @@ export function CalendarView() {
                                 openEventModal(ev.sourceId, ev.occurrenceDate);
                               }
                             }}
-                            style={{
-                              padding: '2px 6px',
-                              borderRadius: 5,
-                              fontSize: 11,
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              overflow: 'hidden',
-                              whiteSpace: 'nowrap',
-                              background: `color-mix(in srgb, ${ev.color} 18%, transparent)`,
-                              borderLeft: `3px solid ${ev.color}`
-                            }}
+                            style={
+                              isSolidAllDay
+                                ? {
+                                    padding: '2px 6px',
+                                    borderRadius: 6,
+                                    fontSize: 11,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    overflow: 'hidden',
+                                    whiteSpace: 'nowrap',
+                                    background: ev.color,
+                                    color: getContrastText(ev.color)
+                                  }
+                                : {
+                                    padding: '2px 6px',
+                                    borderRadius: 6,
+                                    fontSize: 11,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    overflow: 'hidden',
+                                    whiteSpace: 'nowrap',
+                                    background: 'color-mix(in srgb, var(--muted) 20%, var(--card-elevated))',
+                                    borderLeft: `3px solid ${ev.color}`,
+                                    color: 'var(--fg)'
+                                  }
+                            }
                             title={ev.title}
                           >
                             {ev.spanTotalDays > 1 ? (
-                              <span className="mono" style={{ opacity: 0.75, fontSize: 10 }}>
+                              <span className="mono" style={{ opacity: 0.8, fontSize: 10 }}>
                                 {ev.spanDayIndex}/{ev.spanTotalDays}
                               </span>
                             ) : (
-                              !ev.allDay && <span className="mono" style={{ opacity: 0.75 }}>{ev.startTime}</span>
+                              !ev.allDay && <span className="mono" style={{ opacity: 0.78 }}>{ev.startTime}</span>
                             )}
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 500 }}>{ev.title}</span>
-                            {ev.isRecurringInstance && <Repeat size={10} style={{ flexShrink: 0, opacity: 0.7 }} aria-hidden="true" />}
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 600 }}>{ev.title}</span>
+                            {ev.isRecurringInstance && <Repeat size={10} style={{ flexShrink: 0, opacity: 0.75 }} aria-hidden="true" />}
                           </Link>
                         );
                       }
@@ -361,12 +388,12 @@ export function CalendarView() {
                       const task = entry.raw;
                       const reminderStatus = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
                       const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
-                      const statusBorder =
+                      const taskAccent =
                         reminderStatus === 'overdue'
                           ? 'var(--error)'
                           : reminderStatus === 'past-time'
                             ? 'var(--warning-solid)'
-                            : 'var(--border)';
+                            : reminderColor;
                       const statusText =
                         reminderStatus === 'overdue'
                           ? 'var(--error-text)'
@@ -378,21 +405,25 @@ export function CalendarView() {
                           key={`it_${task.id}_${entry.occurrenceDate}`}
                           onClick={(e) => e.stopPropagation()}
                           style={{
-                            padding: '2px 5px',
-                            borderRadius: 5,
+                            padding: '2px 6px',
+                            borderRadius: 6,
                             fontSize: 11,
                             display: 'flex',
                             alignItems: 'center',
-                            gap: 4,
-                            border: `1px solid ${statusBorder}`,
-                            background: 'var(--bg)'
+                            gap: 5,
+                            background: `color-mix(in srgb, ${taskAccent} 18%, var(--card-elevated))`,
+                            border: `1px solid color-mix(in srgb, ${taskAccent} 35%, transparent)`
                           }}
                         >
                           {!entry.isProjectedOccurrence && (
                             <button
                               type="button"
                               className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
-                              style={{ width: 14, height: 14 }}
+                              style={{
+                                width: 13,
+                                height: 13,
+                                borderColor: task.completed ? undefined : taskAccent
+                              }}
                               aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
                               aria-pressed={task.completed}
                               onClick={() => toggleItemCompleted(task.id)}
@@ -418,12 +449,13 @@ export function CalendarView() {
                               whiteSpace: 'nowrap',
                               textDecoration: task.completed ? 'line-through' : 'none',
                               opacity: task.completed ? 0.6 : 1,
-                              color: statusText
+                              color: statusText,
+                              fontWeight: 500
                             }}
                           >
-                            {!entry.allDay && <span className="mono" style={{ opacity: 0.75 }}>{entry.time}</span>}
+                            {!entry.allDay && <span className="mono" style={{ opacity: 0.78 }}>{entry.time}</span>}
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{task.title}</span>
-                            {entry.isRecurring && <Repeat size={10} style={{ flexShrink: 0, opacity: 0.7 }} aria-hidden="true" />}
+                            {entry.isRecurring && <Repeat size={10} style={{ flexShrink: 0, opacity: 0.75 }} aria-hidden="true" />}
                           </Link>
                         </div>
                       );
@@ -521,7 +553,7 @@ export function CalendarView() {
                 </div>
 
                 <div
-                  style={{ flex: 1, overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 8, cursor: 'pointer' }}
+                  style={{ flex: 1, overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 6, cursor: 'pointer' }}
                   onClick={() => handleDayClick(day.str)}
                 >
                   {entries.length === 0 ? (
@@ -536,21 +568,21 @@ export function CalendarView() {
                           <div
                             key={h.id}
                             style={{
-                              borderRadius: 10,
-                              padding: 8,
-                              border: '1px solid var(--border)',
-                              borderLeft: `3px solid ${holidayColor}`,
-                              background: `color-mix(in srgb, ${holidayColor} 14%, var(--bg))`,
+                              borderRadius: 6,
+                              padding: '5px 8px',
+                              background: holidayColor,
+                              color: getContrastText(holidayColor),
                               display: 'flex',
                               flexDirection: 'column',
-                              gap: 3
+                              gap: 2
                             }}
+                            title={h.description}
                           >
-                            <span className="mono" style={{ fontSize: 10, color: 'var(--muted)' }}>
-                              {h.kind === 'national' ? 'Feriado BR' : 'Ponto facultativo'}
-                            </span>
-                            <span style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.35, wordBreak: 'break-word' }}>
+                            <span style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.3, wordBreak: 'break-word' }}>
                               {h.name}
+                            </span>
+                            <span className="mono" style={{ fontSize: 10, opacity: 0.82 }}>
+                              {h.kind === 'national' ? 'Feriado BR' : 'Ponto facultativo'}
                             </span>
                           </div>
                         );
@@ -558,6 +590,42 @@ export function CalendarView() {
 
                       if (entry.kind === 'event') {
                         const ev = entry.raw;
+                        if (ev.allDay) {
+                          return (
+                            <Link
+                              key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
+                              to={`/calendario?event=${encodeURIComponent(ev.sourceId)}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                                  e.preventDefault();
+                                  openEventModal(ev.sourceId, ev.occurrenceDate);
+                                }
+                              }}
+                              style={{
+                                borderRadius: 6,
+                                padding: '5px 8px',
+                                background: ev.color,
+                                color: getContrastText(ev.color),
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 6
+                              }}
+                            >
+                              <span style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.3, wordBreak: 'break-word' }}>
+                                {ev.title}
+                              </span>
+                              {(ev.isRecurringInstance || ev.spanTotalDays > 1) && (
+                                <span className="mono" style={{ fontSize: 10, opacity: 0.85, display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+                                  {ev.spanTotalDays > 1 && `${ev.spanDayIndex}/${ev.spanTotalDays}`}
+                                  {ev.isRecurringInstance && <Repeat size={10} aria-hidden="true" />}
+                                </span>
+                              )}
+                            </Link>
+                          );
+                        }
+
                         return (
                           <Link
                             key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
@@ -570,22 +638,22 @@ export function CalendarView() {
                               }
                             }}
                             style={{
-                              borderRadius: 10,
-                              padding: 8,
-                              border: '1px solid var(--border)',
-                              borderLeft: `3px solid ${ev.color}`,
-                              background: `color-mix(in srgb, ${ev.color} 15%, var(--bg))`,
+                              borderRadius: 6,
+                              padding: '6px 8px',
+                              borderLeft: `4px solid ${ev.color}`,
+                              background: 'color-mix(in srgb, var(--muted) 20%, var(--card-elevated))',
+                              color: 'var(--fg)',
                               display: 'flex',
                               flexDirection: 'column',
-                              gap: 3
+                              gap: 2
                             }}
                           >
+                            <span style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.3, wordBreak: 'break-word' }}>
+                              {ev.title}
+                            </span>
                             <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                               <span>{formatExpandedEventTime(ev)}</span>
                               {ev.isRecurringInstance && <Repeat size={10} aria-hidden="true" />}
-                            </span>
-                            <span style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.35, wordBreak: 'break-word' }}>
-                              {ev.title}
                             </span>
                           </Link>
                         );
@@ -594,44 +662,44 @@ export function CalendarView() {
                       const task = entry.raw;
                       const reminderStatus = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
                       const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
-                      const statusBorder =
+                      const taskAccent =
                         reminderStatus === 'overdue'
                           ? 'var(--error)'
                           : reminderStatus === 'past-time'
                             ? 'var(--warning-solid)'
-                            : 'var(--border)';
+                            : reminderColor;
                       const statusAccentText =
                         reminderStatus === 'overdue'
                           ? 'var(--error-text)'
                           : reminderStatus === 'past-time'
                             ? 'var(--warning-text)'
                             : null;
+                      const stats = task.isProject ? getChecklistStats(task) : null;
                       return (
                         <div
                           key={`it_${task.id}_${entry.occurrenceDate}`}
                           onClick={(e) => e.stopPropagation()}
                           style={{
-                            borderRadius: 10,
-                            padding: 8,
-                            border: `1px solid ${statusBorder}`,
-                            background: 'var(--bg)',
+                            borderRadius: 6,
+                            padding: '5px 8px',
+                            background: `color-mix(in srgb, ${taskAccent} 18%, var(--card-elevated))`,
+                            border: `1px solid color-mix(in srgb, ${taskAccent} 35%, transparent)`,
                             display: 'flex',
                             flexDirection: 'column',
-                            gap: 5
+                            gap: 3
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-                            <span className="mono" style={{ fontSize: 11, color: statusAccentText || 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                              <Bell size={11} aria-hidden="true" /> {entry.allDay ? 'Dia todo' : entry.time}
-                              {entry.isRecurring && <Repeat size={10} aria-hidden="true" />}
-                            </span>
-                          </div>
                           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
                             {!entry.isProjectedOccurrence && (
                               <button
                                 type="button"
                                 className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
-                                style={{ width: 15, height: 15, marginTop: 1 }}
+                                style={{
+                                  width: 15,
+                                  height: 15,
+                                  marginTop: 1,
+                                  borderColor: task.completed ? undefined : taskAccent
+                                }}
                                 aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
                                 aria-pressed={task.completed}
                                 onClick={() => toggleItemCompleted(task.id)}
@@ -662,6 +730,23 @@ export function CalendarView() {
                               {task.title}
                             </Link>
                           </div>
+                          {(!entry.allDay || entry.isRecurring || (stats && stats.total > 0)) && (
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingLeft: entry.isProjectedOccurrence ? 0 : 21 }}>
+                              <span className="mono" style={{ fontSize: 10, color: statusAccentText || 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                {!entry.allDay && (
+                                  <>
+                                    <Bell size={10} aria-hidden="true" /> {entry.time}
+                                  </>
+                                )}
+                                {entry.isRecurring && <Repeat size={10} aria-hidden="true" />}
+                              </span>
+                              {stats && stats.total > 0 && (
+                                <span className="mono" style={{ fontSize: 10, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                                  <CheckSquare size={10} aria-hidden="true" /> {stats.done}/{stats.total}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       );
                     })

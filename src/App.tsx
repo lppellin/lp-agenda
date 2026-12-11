@@ -6,6 +6,7 @@ import { shouldIgnoreSingleKeyShortcut } from './utils/shortcuts';
 import { TopSearchBar } from './components/layout/TopSearchBar';
 import { LeftNavRail, MobileBottomNav } from './components/layout/LeftNavRail';
 import { RightFocusPanel } from './components/layout/RightFocusPanel';
+import { PullToRefresh } from './components/layout/PullToRefresh';
 import { ItemModal } from './components/modals/ItemModal';
 import { EventModal } from './components/modals/EventModal';
 import { CommandSearch } from './components/modals/CommandSearch';
@@ -260,7 +261,9 @@ function AppShell() {
         <LeftNavRail />
 
         <main id="main-content" tabIndex={-1} className="main-panel">
-          <AnimatedRoutes />
+          <PullToRefresh>
+            <AnimatedRoutes />
+          </PullToRefresh>
         </main>
 
         <RightFocusPanel />

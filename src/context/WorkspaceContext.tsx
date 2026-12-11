@@ -93,6 +93,8 @@ export interface ItemModalDefaults {
 
 interface WorkspaceContextValue {
   loading: boolean;
+  refreshing: boolean;
+  refreshWorkspace: (options?: { silent?: boolean }) => Promise<void>;
   isDemoMode: boolean;
   resetDemoData: () => void;
   backendMode: 'd1' | 'local' | 'demo';
@@ -187,6 +189,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [isDemoMode, setIsDemoMode] = useState<boolean>(() => isDemoModeClient());
   const [backendMode, setBackendMode] = useState<'d1' | 'local' | 'demo'>(() => getBackendMode());
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot>({
@@ -405,27 +408,41 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const reconnectD1Ref = useRef<((manual?: boolean) => Promise<void>) | null>(null);
+  const lastSyncAtRef = useRef<number>(0);
 
-  const reconnectD1 = useCallback(
-    async (manual = false) => {
+  const refreshWorkspace = useCallback(
+    async (options?: { silent?: boolean }) => {
       if (reconnectingRef.current) return;
       reconnectingRef.current = true;
+      if (!options?.silent) setRefreshing(true);
       try {
         const data = await api.bootstrap();
+        const demo = isDemoModeClient();
         const mode = getBackendMode();
-        setIsDemoMode(isDemoModeClient());
+        setIsDemoMode(demo);
         setBackendMode(mode);
-        if (mode === 'd1') {
+        if (mode === 'd1' || mode === 'demo') {
+          lastSyncAtRef.current = Date.now();
           setSnapshot(data);
-          notify('Conectado ao Cloudflare D1', 'Dados sincronizados com a nuvem.', 'success');
-        } else if (manual && mode === 'local') {
+          if (!options?.silent) {
+            notify('Dados atualizados', mode === 'd1' ? 'Sincronizado com a nuvem.' : 'Modo demonstração atualizado.', 'success');
+          }
+        } else if (!options?.silent && mode === 'local') {
           notifyLocalFallback(true);
         }
       } finally {
         reconnectingRef.current = false;
+        if (!options?.silent) setRefreshing(false);
       }
     },
     [notify, notifyLocalFallback]
+  );
+
+  const reconnectD1 = useCallback(
+    async (manual = false) => {
+      await refreshWorkspace({ silent: !manual });
+    },
+    [refreshWorkspace]
   );
   reconnectD1Ref.current = reconnectD1;
 
@@ -438,6 +455,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setIsDemoMode(demo);
       setBackendMode(mode);
       setSnapshot(data);
+      lastSyncAtRef.current = Date.now();
       setLoading(false);
       if (!demo && mode === 'local') {
         notifyLocalFallback(false);
@@ -449,22 +467,43 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, [notifyLocalFallback]);
 
   useEffect(() => {
-    if (loading || isDemoMode || backendMode !== 'local') return;
+    if (loading || isDemoMode) return;
+    const AUTO_SYNC_COOLDOWN_MS = 8000;
+
+    const triggerSync = (force = false) => {
+      if (backendMode === 'local') {
+        void reconnectD1(false);
+        return;
+      }
+      if (document.querySelector('.modal-backdrop')) return;
+      const now = Date.now();
+      if (!force && now - lastSyncAtRef.current < AUTO_SYNC_COOLDOWN_MS) return;
+      void refreshWorkspace({ silent: true });
+    };
+
     const onOnline = () => {
-      void reconnectD1(false);
+      triggerSync(true);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        void reconnectD1(false);
+        triggerSync(false);
       }
     };
+    const onFocus = () => {
+      if (backendMode === 'd1') {
+        triggerSync(false);
+      }
+    };
+
     window.addEventListener('online', onOnline);
+    window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [loading, isDemoMode, backendMode, reconnectD1]);
+  }, [loading, isDemoMode, backendMode, reconnectD1, refreshWorkspace]);
 
   // Persist local cache whenever snapshot changes
   useEffect(() => {
@@ -1603,6 +1642,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       loading,
+      refreshing,
+      refreshWorkspace,
       isDemoMode,
       resetDemoData,
       backendMode,
@@ -1680,7 +1721,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       dismissToast
     }),
     [
-      loading, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, calendarLayers, updateCalendarLayer, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen, syncModalOpen,
+      loading, refreshing, refreshWorkspace, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, calendarLayers, updateCalendarLayer, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen, syncModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, editingEventOccurrenceDate, newEventDate, openEventModal, openNewEventModal, closeEventModal,
       saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, reorderKanbanColumnItems, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,

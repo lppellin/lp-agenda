@@ -3116,3 +3116,55 @@ button, a {
     grid-template-columns: 1fr;
   }
 }
+
+/* Pull-to-refresh (mobile touch) */
+.ptr-container {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ptr-pill {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border-outer);
+  background: var(--glass-bg);
+  backdrop-filter: var(--blur-bar);
+  -webkit-backdrop-filter: var(--blur-bar);
+  box-shadow: var(--glass-specular), var(--glass-shadow);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.ptr-pill.visible {
+  transition: opacity 120ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.ptr-pill.ready,
+.ptr-pill.refreshing {
+  color: var(--text);
+  border-color: var(--primary);
+}
+
+.ptr-spin {
+  animation: ptr-rotate 0.8s linear infinite;
+}
+
+@keyframes ptr-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}

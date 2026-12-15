@@ -40,7 +40,14 @@ export function ItemModal() {
     notify
   } = useWorkspace();
 
-  const isOpen = editingItemId !== null || newItemDefaults !== null;
+  const [isDesktop, setIsDesktop] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 960 : true));
+  useEffect(() => {
+    const onResize = () => setIsDesktop(window.innerWidth >= 960);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const isOpen = newItemDefaults !== null || (editingItemId !== null && !isDesktop);
   const isNew = editingItemId === null && newItemDefaults !== null;
 
   const [draft, setDraft] = useState<TaskItem | null>(null);

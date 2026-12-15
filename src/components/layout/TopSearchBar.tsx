@@ -440,7 +440,7 @@ export function TopSearchBar() {
       <div className="top-actions">
         {isDemoMode && (
           <span
-            className="badge"
+            className="badge hide-mobile"
             title="Modo Demonstração — suas alterações ficam salvas apenas no seu navegador"
             style={{
               background: 'color-mix(in srgb, var(--primary) 14%, transparent)',

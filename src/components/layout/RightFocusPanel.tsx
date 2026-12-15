@@ -21,7 +21,7 @@ function useTrackingData() {
   return useMemo(() => buildTrackingData(items, kanbanColumns), [items, kanbanColumns]);
 }
 
-function TrackingCard({
+export function TrackingCard({
   item,
   overdue,
   showColumnTag = false
@@ -415,7 +415,7 @@ function TrackingSectionsList({ onOpenConfig }: { onOpenConfig?: () => void }) {
 
 export function MobileHomeTrackingBlock() {
   const { overdueItems, columnGroups, totalTrackedItems } = useTrackingData();
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const hasPastTimeAny = columnGroups.some((g) => g.items.some((i) => isPastReminderTime(i)));
 

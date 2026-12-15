@@ -3,9 +3,8 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useSe
 import { X } from 'lucide-react';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { shouldIgnoreSingleKeyShortcut } from './utils/shortcuts';
-import { TopSearchBar } from './components/layout/TopSearchBar';
 import { LeftNavRail, MobileBottomNav } from './components/layout/LeftNavRail';
-import { RightFocusPanel } from './components/layout/RightFocusPanel';
+import { TaskDetailPanel } from './components/layout/TaskDetailPanel';
 import { PullToRefresh } from './components/layout/PullToRefresh';
 import { ItemModal } from './components/modals/ItemModal';
 import { EventModal } from './components/modals/EventModal';
@@ -255,7 +254,6 @@ function AppShell() {
       <RouteTitleSync />
       <DeepLinkSync />
       <GlobalShortcuts />
-      <TopSearchBar />
 
       <div className="workspace-body">
         <LeftNavRail />
@@ -266,7 +264,7 @@ function AppShell() {
           </PullToRefresh>
         </main>
 
-        <RightFocusPanel />
+        <TaskDetailPanel />
       </div>
 
       <MobileBottomNav />

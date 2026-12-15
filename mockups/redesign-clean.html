@@ -1,0 +1,1557 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light" data-accent="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LP Agenda: proposta de interface clean</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============ TOKENS ============ */
+:root{
+  --bg:#ffffff; --bg-subtle:#f7f7f8; --bg-hover:#f0f0f2; --bg-active:#e9e9ec;
+  --line:#ececef; --line-strong:#dcdce1;
+  --fg:#18181b; --fg-2:#52525b; --fg-3:#71717a;
+  --accent:#2563eb; --accent-fg:#ffffff; --accent-soft:#edf2fe; --accent-text:#1d4ed8;
+  --danger:#dc2626; --danger-soft:#fdeeee; --warn:#b45309; --ok:#15803d;
+  --p-high:#dc2626; --p-med:#d97706; --p-low:#2563eb; --p-none:#a1a1aa;
+  --c-blue:#3b82f6; --c-violet:#8b5cf6; --c-green:#10b981; --c-orange:#f59e0b; --c-pink:#ec4899; --c-teal:#14b8a6;
+  --page:#f2f2f4;
+  --shadow-frame:0 1px 2px rgba(0,0,0,.04),0 18px 48px rgba(15,15,20,.09);
+  --shadow-pop:0 10px 30px rgba(15,15,20,.14),0 1px 3px rgba(15,15,20,.08);
+  --r-sm:6px; --r-md:10px; --r-lg:14px;
+  --font:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+[data-theme="dark"]{
+  --bg:#111113; --bg-subtle:#17171a; --bg-hover:#1f1f23; --bg-active:#27272c;
+  --line:#25252a; --line-strong:#34343b;
+  --fg:#ededf0; --fg-2:#a9a9b2; --fg-3:#8c8c95;
+  --accent:#2f62e9; --accent-soft:rgba(79,127,255,.15); --accent-text:#93b0ff;
+  --danger:#f87171; --danger-soft:rgba(248,113,113,.12); --warn:#fbbf24; --ok:#4ade80;
+  --p-high:#f87171; --p-med:#fbbf24; --p-low:#7aa2ff; --p-none:#6b6b74;
+  --page:#0a0a0b;
+  --shadow-frame:0 0 0 1px #232328,0 24px 60px rgba(0,0,0,.55);
+  --shadow-pop:0 12px 32px rgba(0,0,0,.5),0 0 0 1px #2a2a30;
+}
+[data-accent="teal"]{ --accent:#0f766e; --accent-soft:#e7f5f3; --accent-text:#0f766e; }
+[data-theme="dark"][data-accent="teal"]{ --accent:#0f766e; --accent-soft:rgba(20,184,166,.15); --accent-text:#5eead4; }
+
+/* ============ BASE ============ */
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{font-family:var(--font);background:var(--page);color:var(--fg);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;transition:background .2s}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;text-align:inherit}
+input{font:inherit;color:inherit}
+a{color:var(--accent-text)}
+.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.i.sm{width:15px;height:15px}
+.i.xs{width:13px;height:13px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+/* ============ DOC CHROME ============ */
+.doc-top{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:20px;height:60px;padding:0 24px;background:color-mix(in srgb,var(--page) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.doc-brand{display:flex;align-items:center;gap:10px;font-weight:600;white-space:nowrap}
+.doc-brand .logo{width:26px;height:26px;border-radius:7px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700}
+.doc-brand small{color:var(--fg-3);font-weight:500}
+.doc-nav{display:flex;gap:4px;margin-left:8px;overflow-x:auto}
+.doc-nav a{color:var(--fg-2);text-decoration:none;padding:6px 12px;border-radius:8px;font-weight:500;white-space:nowrap}
+.doc-nav a:hover{background:var(--bg-hover);color:var(--fg)}
+.doc-ctrl{margin-left:auto;display:flex;gap:8px;align-items:center}
+.seg{display:inline-flex;padding:3px;border-radius:9px;background:var(--bg-active);gap:2px}
+.seg button{padding:5px 10px;border-radius:7px;font-size:12.5px;font-weight:500;color:var(--fg-2);white-space:nowrap;min-height:28px}
+.seg button[aria-pressed="true"]{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.switch{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:500;color:var(--fg-2);cursor:pointer;white-space:nowrap}
+.switch input{appearance:none;width:30px;height:18px;border-radius:9px;background:var(--line-strong);position:relative;cursor:pointer;margin:0;transition:background .2s}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .2s var(--ease);box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.switch input:checked{background:var(--accent)}
+.switch input:checked::after{transform:translateX(12px)}
+
+.doc-sec{max-width:1400px;margin:0 auto;padding:64px 24px 24px}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--accent-text);margin:0 0 8px}
+.doc-sec h2{font-size:30px;line-height:1.2;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+.lead{font-size:16px;color:var(--fg-2);max-width:760px;margin:0 0 32px;text-wrap:pretty}
+.doc-sec h3{font-size:17px;margin:0 0 12px;letter-spacing:-.01em}
+
+.hero{max-width:1400px;margin:0 auto;padding:72px 24px 8px}
+.hero h1{font-size:44px;line-height:1.08;letter-spacing:-.035em;margin:0 0 16px;max-width:900px;text-wrap:balance}
+.hero .eyebrow{font-size:12px;margin-bottom:12px}
+.hero p:not(.eyebrow){font-size:18px;color:var(--fg-2);max-width:720px;margin:0;text-wrap:pretty}
+.hero-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--bg);border:1px solid var(--line);font-size:13px;color:var(--fg-2)}
+.pill b{color:var(--fg);font-weight:600}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-lg);padding:24px}
+.card h3{display:flex;align-items:center;gap:10px}
+.card .ref-logo{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700}
+.card ul{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+.card li{display:grid;grid-template-columns:18px 1fr;gap:8px;color:var(--fg-2);font-size:14px}
+.card li b{color:var(--fg);font-weight:600}
+.card li .i{margin-top:2px;color:var(--ok)}
+.card li.no .i{color:var(--fg-3)}
+.card .sub-h{font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--fg-3);margin:18px 0 10px}
+
+.tbl-wrap{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-lg);overflow:auto;margin-top:16px}
+table{border-collapse:collapse;width:100%;min-width:860px;font-size:14px}
+th,td{text-align:left;padding:14px 18px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--fg-3);background:var(--bg-subtle)}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600;white-space:nowrap}
+td .tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--danger-soft);color:var(--danger)}
+td .tag.mid{background:color-mix(in srgb,var(--p-med) 14%,transparent);color:var(--warn)}
+td .tag.low{background:var(--accent-soft);color:var(--accent-text)}
+
+.before-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:16px}
+.before-row figure{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.before-row img{display:block;width:100%;height:auto;border-bottom:1px solid var(--line)}
+.before-row figcaption{padding:10px 14px;font-size:13px;color:var(--fg-2)}
+
+/* Notes / annotations list */
+#desktop{max-width:1680px}
+.frame-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
+@media (max-width:1460px){.frame-layout{grid-template-columns:1fr}.notes{position:static;max-height:none}.notes ol{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}}
+.notes{position:sticky;top:84px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-lg);padding:20px;max-height:calc(100vh - 110px);overflow:auto}
+.notes h3{font-size:14px;margin:0 0 4px}
+.notes p.hint{font-size:12.5px;color:var(--fg-3);margin:0 0 14px}
+.notes ol{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.notes li{display:grid;grid-template-columns:22px 1fr;gap:10px;font-size:13.5px;color:var(--fg-2)}
+.notes li b{color:var(--fg);font-weight:600;display:block}
+.notes .n{width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
+.notes .grp{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-3);margin:18px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
+.notes .grp:first-of-type{border-top:0;padding-top:0;margin-top:6px}
+.note-v{display:none}
+.note-v.on{display:block}
+
+.pin{position:absolute;z-index:6;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent);pointer-events:none;font-style:normal;line-height:1}
+body.hide-pins .pin{display:none}
+.rel{position:relative}
+
+/* ============ DESKTOP FRAME ============ */
+.frame-scroll{overflow-x:auto;padding:2px;border-radius:16px}
+.browser{min-width:1080px;border-radius:14px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow-frame)}
+.browser-bar{height:38px;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--bg-subtle);border-bottom:1px solid var(--line)}
+.browser-bar .dots{display:flex;gap:6px}
+.browser-bar .dots i{width:11px;height:11px;border-radius:50%;background:var(--line-strong)}
+.browser-bar .url{flex:0 1 420px;margin:0 auto;height:24px;border-radius:7px;background:var(--bg);border:1px solid var(--line);font-size:12px;color:var(--fg-3);display:flex;align-items:center;justify-content:center}
+
+.d-app{display:grid;grid-template-columns:244px minmax(0,1fr) 0px;height:780px;transition:grid-template-columns .28s var(--ease)}
+.d-app.detail-open{grid-template-columns:244px minmax(0,1fr) 380px}
+
+/* sidebar */
+.d-side{background:var(--bg-subtle);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:12px 10px;gap:2px;overflow-y:auto;min-width:0}
+.ws{display:flex;align-items:center;gap:10px;padding:6px 8px 10px}
+.ws-logo{width:26px;height:26px;border-radius:7px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700}
+.ws-name{font-weight:600;flex:1}
+.icon-btn{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--fg-3)}
+.icon-btn:hover{background:var(--bg-hover);color:var(--fg)}
+.side-search{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border-radius:8px;color:var(--fg-3);background:var(--bg);border:1px solid var(--line);margin-bottom:10px}
+.side-search kbd{margin-left:auto;font-family:inherit;font-size:11px;color:var(--fg-3);border:1px solid var(--line);border-radius:5px;padding:0 5px;background:var(--bg-subtle)}
+.nav-item{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;color:var(--fg-2);font-weight:500;width:100%}
+.nav-item:hover{background:var(--bg-hover);color:var(--fg)}
+.nav-item.active{background:var(--bg-active);color:var(--fg)}
+.nav-item.active .i{color:var(--accent-text)}
+.nav-item .count{margin-left:auto;font-size:12px;color:var(--fg-3);font-weight:500;font-variant-numeric:tabular-nums}
+.side-label{display:flex;align-items:center;justify-content:space-between;padding:16px 10px 6px;font-size:12px;font-weight:600;color:var(--fg-3)}
+.side-label .icon-btn{width:22px;height:22px}
+.ldot{width:8px;height:8px;border-radius:50%;background:var(--c);flex-shrink:0;display:inline-block}
+.nav-item .ldot{margin:0 3px}
+.cal-check{display:flex;align-items:center;gap:10px;height:30px;padding:0 10px;border-radius:8px;color:var(--fg-2);font-size:13.5px;width:100%}
+.cal-check:hover{background:var(--bg-hover)}
+.cal-check .box{width:14px;height:14px;border-radius:4px;background:var(--c);display:grid;place-items:center;color:#fff}
+.side-foot{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px 8px 2px;border-top:1px solid var(--line)}
+.avatar{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#94a3b8,#64748b);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:600;flex-shrink:0}
+.side-foot .who{flex:1;min-width:0;font-size:13px;font-weight:500;line-height:1.2}
+.side-foot .who small{display:block;color:var(--fg-3);font-weight:400;font-size:12px}
+.ctx-cal{display:none}
+.d-app[data-view="cal"] .ctx-cal{display:block}
+.d-app[data-view="cal"] .ctx-filters{display:none}
+
+/* mini month */
+.mini{padding:4px 6px 6px}
+.mini-h{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 6px;font-size:13px;font-weight:600}
+.mini-h div{display:flex}
+.mini-h .icon-btn{width:24px;height:24px}
+.mini-g{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11.5px;row-gap:2px}
+.mini-g span{height:26px;display:grid;place-items:center;border-radius:50%;color:var(--fg-2);font-variant-numeric:tabular-nums}
+.mini-g .wd{color:var(--fg-3);font-weight:600;font-size:10.5px}
+.mini-g .out{color:var(--fg-3);opacity:.55}
+.mini-g .today{background:var(--accent);color:#fff;font-weight:600}
+.mini-g .wk{background:var(--accent-soft);border-radius:0}
+.mini-g .wk.first{border-radius:13px 0 0 13px}.mini-g .wk.last{border-radius:0 13px 13px 0}
+
+/* main */
+.d-main{min-width:0;overflow:hidden;display:flex;flex-direction:column;background:var(--bg)}
+.d-view{display:none;flex-direction:column;min-height:0;flex:1}
+.d-app[data-view="home"] .d-view[data-v="home"],
+.d-app[data-view="cal"] .d-view[data-v="cal"],
+.d-app[data-view="tasks"] .d-view[data-v="tasks"],
+.d-app[data-view="board"] .d-view[data-v="board"]{display:flex}
+.v-head{display:flex;align-items:center;gap:12px;padding:20px 32px 16px;min-height:76px}
+.v-head h1{font-size:22px;letter-spacing:-.02em;margin:0;line-height:1.2}
+.v-head .sub{margin:2px 0 0;color:var(--fg-3);font-size:13px}
+.v-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:8px;font-weight:500;font-size:13.5px;color:var(--fg-2);white-space:nowrap}
+.btn:hover{background:var(--bg-hover);color:var(--fg)}
+.btn.outline{border:1px solid var(--line-strong);color:var(--fg)}
+.btn.primary{background:var(--accent);color:var(--accent-fg);padding:0 14px}
+.btn.primary:hover{filter:brightness(1.08);background:var(--accent);color:var(--accent-fg)}
+.btn kbd{font-family:inherit;font-size:11px;opacity:.75;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:4px;padding:0 4px;margin-left:2px}
+.v-body{flex:1;overflow-y:auto;padding:0 32px 40px}
+.narrow{max-width:760px;width:100%;margin:0 auto}
+
+/* quick add */
+.qa{position:relative;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line-strong);background:var(--bg);transition:border-color .15s,box-shadow .15s}
+.qa:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.qa .i{color:var(--fg-3)}
+.qa input{flex:1;border:0;outline:0;background:transparent;height:42px;font-size:14px;min-width:0}
+.qa input::placeholder{color:var(--fg-3)}
+.qa-chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:500;background:var(--accent-soft);color:var(--accent-text);white-space:nowrap}
+.chip.red{background:var(--danger-soft);color:var(--danger)}
+.chip.neutral{background:var(--bg-active);color:var(--fg-2)}
+.qa-hint{font-size:12px;color:var(--fg-3);margin:6px 2px 0}
+.qa-hint code{font-family:inherit;background:var(--bg-active);border-radius:4px;padding:0 4px;color:var(--fg-2)}
+
+/* week strip */
+.wstrip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:20px 0 8px}
+.wstrip button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 6px;border-radius:10px;color:var(--fg-2)}
+.wstrip button:hover{background:var(--bg-hover)}
+.wstrip .wd{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--fg-3)}
+.wstrip .dn{font-size:15px;font-weight:600;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;font-variant-numeric:tabular-nums;color:var(--fg)}
+.wstrip .sel .dn{background:var(--accent);color:#fff}
+.wstrip .dots{display:flex;gap:3px;height:5px}
+.wstrip .dots i{width:5px;height:5px;border-radius:50%;background:var(--c)}
+
+/* groups & rows */
+.group{margin-top:22px}
+.group-h{display:flex;align-items:center;gap:8px;width:100%;height:32px;font-size:13px;font-weight:600;color:var(--fg)}
+.group-h .chev{color:var(--fg-3);transition:transform .2s var(--ease)}
+.group.collapsed .chev{transform:rotate(-90deg)}
+.group.collapsed .rows{display:none}
+.group-h .cnt{font-size:12px;font-weight:500;color:var(--fg-3);font-variant-numeric:tabular-nums}
+.group-h .cnt.danger{color:var(--danger)}
+.group-h .act{margin-left:auto;font-size:12.5px;font-weight:500;color:var(--accent-text);padding:4px 8px;border-radius:6px}
+.group-h .act:hover{background:var(--accent-soft)}
+.rows{border-top:1px solid var(--line)}
+.row{position:relative;display:grid;grid-template-columns:52px 20px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:48px;padding:6px 8px;border-bottom:1px solid var(--line);border-radius:0;transition:background .12s}
+.rows.no-time .row{grid-template-columns:20px minmax(0,1fr) auto}
+.row:hover{background:var(--bg-subtle)}
+.row .time{font-size:12.5px;color:var(--fg-3);font-variant-numeric:tabular-nums;font-weight:500}
+.row .time.danger{color:var(--danger)}
+.ev-bar{width:4px;height:28px;border-radius:2px;background:var(--c);justify-self:center}
+.chk{width:18px;height:18px;border-radius:50%;border:1.75px solid var(--pc,var(--p-none));display:grid;place-items:center;justify-self:center;transition:background .15s,border-color .15s;position:relative}
+.chk::after{content:"";width:9px;height:5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translate(1px,-1px);opacity:0}
+.chk:hover{background:color-mix(in srgb,var(--pc,var(--p-none)) 14%,transparent)}
+.chk.p-high{--pc:var(--p-high)}.chk.p-med{--pc:var(--p-med)}.chk.p-low{--pc:var(--p-low)}
+.row.done .chk{background:var(--pc,var(--p-none));border-color:var(--pc,var(--p-none))}
+.row.done .chk::after{opacity:1}
+.row.done .r-title{color:var(--fg-3);text-decoration:line-through}
+.r-main{display:flex;flex-direction:column;min-width:0;gap:1px;text-align:left}
+.r-title{font-size:14px;font-weight:500;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-meta{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--fg-3);white-space:nowrap;overflow:hidden}
+.r-meta span{display:inline-flex;align-items:center;gap:4px}
+.r-right{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fg-3);font-variant-numeric:tabular-nums}
+.r-right .danger{color:var(--danger);font-weight:500}
+.r-right .accent{color:var(--accent-text);font-weight:500}
+.hover-act{display:flex;gap:2px;opacity:0;transition:opacity .12s}
+.row:hover .hover-act,.row:focus-within .hover-act{opacity:1}
+.hover-act .icon-btn{width:26px;height:26px}
+.star-on{color:var(--p-med)!important}
+.star-on .i{fill:currentColor}
+.now-line{position:relative;height:0;border-top:1.5px solid var(--danger);margin:0 0 0 52px}
+.now-line::before{content:"";position:absolute;left:-5px;top:-5px;width:9px;height:9px;border-radius:50%;background:var(--danger)}
+.now-line span{position:absolute;left:-52px;top:-9px;font-size:11px;font-weight:600;color:var(--danger);background:var(--bg);padding-right:4px}
+
+/* calendar */
+.cal-head{display:flex;align-items:center;gap:6px;padding:16px 24px 12px}
+.cal-head h1{font-size:20px;letter-spacing:-.02em;margin:0 8px 0 6px}
+.month{flex:1;display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:28px repeat(6,1fr);border-top:1px solid var(--line);min-height:0}
+.month .wh{font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--fg-3);text-align:center;display:grid;place-items:center;border-left:1px solid var(--line)}
+.month .wh:first-child,.month .cell:nth-child(7n+1){border-left:0}
+.cell{border-left:1px solid var(--line);border-top:1px solid var(--line);padding:4px 0 2px;min-width:0;overflow:hidden;display:flex;flex-direction:column;gap:1px}
+.cell .dnum{align-self:center;font-size:12px;font-weight:500;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;margin-bottom:2px;font-variant-numeric:tabular-nums;color:var(--fg)}
+.cell.first .dnum{width:auto;padding:0 6px;border-radius:12px}
+.cell.out .dnum,.cell.out .ev{color:var(--fg-3)}
+.cell.out .ev{opacity:.7}
+.cell.today .dnum{background:var(--accent);color:#fff;font-weight:600}
+.cell.weekend{background:color-mix(in srgb,var(--bg-subtle) 60%,var(--bg))}
+.ev{display:flex;align-items:center;gap:5px;height:20px;padding:0 6px;margin:0 4px;border-radius:4px;font-size:12px;color:var(--fg);white-space:nowrap;overflow:hidden}
+.ev:hover{background:var(--bg-hover)}
+.ev .ldot{width:7px;height:7px}
+.ev .t{color:var(--fg-3);font-variant-numeric:tabular-nums;flex-shrink:0}
+.ev .n{overflow:hidden;text-overflow:ellipsis}
+.ev .tk{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--fg-3);flex-shrink:0}
+.ev.late .tk{border-color:var(--danger)}
+.ev.late .t{color:var(--danger)}
+.ev.all{background:color-mix(in srgb,var(--c) 18%,var(--bg));font-weight:500}
+.ev.all.mid,.ev.all.end{margin-left:-1px;border-top-left-radius:0;border-bottom-left-radius:0}
+.ev.all.mid,.ev.all.start{margin-right:-1px;border-top-right-radius:0;border-bottom-right-radius:0}
+.ev.all.cont-l{border-top-left-radius:4px;border-bottom-left-radius:4px;margin-left:4px}
+.ev.all.cont-r{border-top-right-radius:4px;border-bottom-right-radius:4px;margin-right:4px}
+.ev.all.ghost .n{visibility:hidden}
+.ev.more{color:var(--fg-3);font-weight:500}
+
+/* week grid */
+.week{flex:1;display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--line)}
+.wk-head,.wk-all{display:grid;grid-template-columns:56px repeat(7,1fr)}
+.wk-head div{display:flex;flex-direction:column;align-items:center;padding:8px 0 6px;border-left:1px solid var(--line)}
+.wk-head div:first-child{border-left:0}
+.wk-head small{font-size:11px;font-weight:600;letter-spacing:.05em;color:var(--fg-3)}
+.wk-head b{font-size:20px;font-weight:500;width:36px;height:36px;display:grid;place-items:center;border-radius:50%}
+.wk-head .today small{color:var(--accent-text)}
+.wk-head .today b{background:var(--accent);color:#fff}
+.wk-all{border-bottom:1px solid var(--line);min-height:28px;align-items:center;padding:3px 0}
+.wk-all .lbl{font-size:10.5px;color:var(--fg-3);text-align:right;padding-right:8px}
+.wk-all .ev{margin:0 3px}
+.wk-scroll{flex:1;overflow-y:auto;position:relative}
+.wk-grid{position:relative;display:grid;grid-template-columns:56px repeat(7,1fr)}
+.wk-hours div{height:48px;font-size:11px;color:var(--fg-3);text-align:right;padding-right:8px;transform:translateY(-7px);font-variant-numeric:tabular-nums}
+.wk-col{position:relative;border-left:1px solid var(--line);background-image:linear-gradient(var(--line) 1px,transparent 1px);background-size:100% 48px}
+.blk{position:absolute;left:3px;right:4px;border-radius:6px;padding:3px 7px;font-size:12px;line-height:1.3;overflow:hidden;background:color-mix(in srgb,var(--c) 16%,var(--bg));border-left:3px solid var(--c);color:var(--fg)}
+.blk b{font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blk span{color:var(--fg-2);font-size:11px}
+.blk.task{background:var(--bg);border:1px solid var(--line-strong);border-left:1px solid var(--line-strong);display:flex;align-items:center;gap:6px;height:22px!important;padding:0 6px}
+.blk.task i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--pc,var(--fg-3));flex-shrink:0}
+.blk.task b{font-weight:500}
+.wk-now{position:absolute;left:-1px;right:0;height:0;border-top:2px solid var(--danger);z-index:3}
+.wk-now::before{content:"";position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:50%;background:var(--danger)}
+
+/* tasks view */
+.tv-tools{display:flex;gap:6px}
+.tv-tools .btn{height:32px}
+
+/* board */
+.board{flex:1;display:flex;gap:16px;padding:4px 32px 32px;overflow-x:auto;align-items:flex-start}
+.col{flex:1 1 220px;min-width:210px;display:flex;flex-direction:column;gap:8px}
+.col-h{display:flex;align-items:center;gap:8px;height:32px;padding:0 4px;font-size:13px;font-weight:600}
+.col-h .cnt{color:var(--fg-3);font-weight:500;font-size:12px}
+.col-h .icon-btn{margin-left:auto;width:26px;height:26px}
+.kcard{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;text-align:left;width:100%;transition:border-color .15s,box-shadow .15s}
+.kcard:hover{border-color:var(--line-strong);box-shadow:0 2px 8px rgba(15,15,20,.05)}
+.kcard .r-title{white-space:normal;font-size:13.5px}
+.kcard .r-meta{gap:12px}
+.prog{height:3px;border-radius:2px;background:var(--bg-active);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--accent);border-radius:2px}
+.col-add{display:flex;align-items:center;gap:6px;height:34px;padding:0 8px;border-radius:8px;color:var(--fg-3);font-size:13px;width:100%}
+.col-add:hover{background:var(--bg-hover);color:var(--fg)}
+
+/* detail panel */
+.d-detail{border-left:1px solid var(--line);background:var(--bg);overflow:hidden;min-width:0;display:flex;flex-direction:column}
+.dt-inner{width:380px;display:flex;flex-direction:column;height:100%}
+.dt-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.dt-head .status{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:7px;background:var(--bg-active);font-size:12.5px;font-weight:500;color:var(--fg-2)}
+.dt-head .status .ldot{width:7px;height:7px}
+.dt-head .sp{flex:1}
+.dt-body{flex:1;overflow-y:auto;padding:18px 20px 24px}
+.dt-title{font-size:18px;font-weight:600;letter-spacing:-.01em;margin:0 0 16px;line-height:1.35;outline:0}
+.props{display:grid;grid-template-columns:112px 1fr;row-gap:2px;font-size:13.5px;margin-bottom:20px}
+.props dt{display:flex;align-items:center;gap:8px;color:var(--fg-3);height:34px}
+.props dd{margin:0;display:flex;align-items:center;gap:6px;height:34px;padding:0 8px;border-radius:6px;color:var(--fg)}
+.props dd:hover{background:var(--bg-hover)}
+.dt-sec{font-size:12px;font-weight:600;color:var(--fg-3);margin:20px 0 8px;display:flex;align-items:center;gap:8px}
+.dt-desc{font-size:14px;color:var(--fg-2);margin:0;line-height:1.6}
+.cl{display:grid;gap:2px}
+.cl label{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 6px;border-radius:6px;font-size:13.5px;cursor:pointer}
+.cl label:hover{background:var(--bg-hover)}
+.cl input{appearance:none;width:16px;height:16px;border-radius:4px;border:1.5px solid var(--line-strong);margin:0;display:grid;place-items:center;cursor:pointer}
+.cl input:checked{background:var(--accent);border-color:var(--accent)}
+.cl input:checked::after{content:"";width:8px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translate(1px,-1px)}
+.cl input:checked + span{color:var(--fg-3);text-decoration:line-through}
+.dt-foot{padding:12px 16px;border-top:1px solid var(--line)}
+.comment{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:9px;border:1px solid var(--line-strong);color:var(--fg-3);font-size:13.5px}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:13.5px;font-weight:500;box-shadow:var(--shadow-pop);transition:opacity .2s,transform .2s var(--ease);z-index:100;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ============ MOBILE ============ */
+.phones{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:40px 24px;justify-items:center}
+.ph-col{display:flex;flex-direction:column;align-items:center;gap:18px;width:360px}
+.ph-cap{width:100%}
+.ph-cap h3{font-size:15px;margin:0 0 10px}
+.ph-cap ol{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.ph-cap li{display:grid;grid-template-columns:22px 1fr;gap:10px;font-size:13.5px;color:var(--fg-2)}
+.ph-cap li b{color:var(--fg);display:block;font-weight:600}
+.ph-cap .n{width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:10.5px;font-weight:700;display:grid;place-items:center}
+.phone{width:360px;height:760px;border-radius:48px;padding:10px;background:#0c0c0e;box-shadow:var(--shadow-frame),inset 0 0 0 1.5px #2a2a2e}
+.screen{position:relative;width:100%;height:100%;border-radius:38px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column}
+.sbar{flex-shrink:0;height:44px;display:flex;justify-content:space-between;align-items:center;padding:4px 28px 0;font-size:14px;font-weight:600;position:relative}
+.sbar::after{content:"";position:absolute;left:50%;top:10px;transform:translateX(-50%);width:100px;height:28px;border-radius:14px;background:#0c0c0e}
+.sbar .ic{display:flex;gap:5px;align-items:center}
+.sbar .ic i{display:block;background:var(--fg);border-radius:2px}
+.m-scroll{flex:1;overflow-y:auto;padding-bottom:110px;scrollbar-width:none}
+.m-scroll::-webkit-scrollbar{display:none}
+.m-head{display:flex;align-items:center;gap:6px;padding:8px 16px 4px 20px}
+.m-head h1{font-size:26px;letter-spacing:-.025em;margin:0;line-height:1.15}
+.m-head .sub{font-size:13px;color:var(--fg-3);margin:2px 0 0}
+.m-head .sp{flex:1}
+.m-ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--fg-2)}
+.m-ib:active{background:var(--bg-hover)}
+.m-ib .i{width:21px;height:21px}
+.m-wstrip{display:grid;grid-template-columns:repeat(7,1fr);padding:8px 10px 6px;border-bottom:1px solid var(--line)}
+.m-wstrip button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 0;min-height:56px}
+.m-wstrip .wd{font-size:11px;font-weight:600;color:var(--fg-3)}
+.m-wstrip .dn{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.m-wstrip .sel .dn{background:var(--accent);color:#fff}
+.m-wstrip .dots{display:flex;gap:2px;height:4px}
+.m-wstrip .dots i{width:4px;height:4px;border-radius:50%;background:var(--c)}
+.m-sec{padding:0 20px}
+.m-sec-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--fg-2);padding:20px 0 6px}
+.m-sec-h .cnt{font-weight:500;color:var(--fg-3)}
+.m-alert{display:flex;align-items:center;gap:12px;margin:14px 16px 0;padding:12px 14px;border-radius:12px;background:var(--danger-soft);color:var(--danger);font-size:14px;font-weight:500;width:calc(100% - 32px)}
+.m-alert .sp{flex:1}
+.m-alert .lnk{font-weight:600}
+.m-row{display:grid;grid-template-columns:54px 20px minmax(0,1fr);align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--line)}
+.m-row.nt{grid-template-columns:20px minmax(0,1fr) auto}
+.m-row .time{white-space:nowrap;font-size:13px;color:var(--fg-3);font-variant-numeric:tabular-nums;font-weight:500}
+.m-row .r-title{font-size:15px;white-space:normal;line-height:1.3}
+.m-row .r-meta{font-size:12.5px}
+.m-row .chk{width:20px;height:20px}
+.m-row .ev-bar{height:32px}
+.m-now{position:relative;border-top:1.5px solid var(--danger);margin-left:66px}
+.m-now::before{content:"";position:absolute;left:-5px;top:-5px;width:9px;height:9px;border-radius:50%;background:var(--danger)}
+.fab{position:absolute;right:18px;bottom:96px;width:58px;height:58px;border-radius:18px;background:var(--accent);color:#fff;display:grid;place-items:center;box-shadow:var(--shadow-pop);z-index:4;transition:transform .15s var(--ease)}
+.fab:active{transform:scale(.94)}
+.fab .i{width:24px;height:24px;stroke-width:2.2}
+.m-nav{position:absolute;bottom:0;left:0;right:0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);padding:8px 8px 24px;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(12px);border-top:1px solid var(--line)}
+.m-nav button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11.5px;font-weight:500;color:var(--fg-3);min-height:52px}
+.m-nav .ind{width:58px;height:30px;border-radius:15px;display:grid;place-items:center}
+.m-nav .ind .i{width:20px;height:20px}
+.m-nav .on{color:var(--fg);font-weight:600}
+.m-nav .on .ind{background:var(--accent-soft);color:var(--accent-text)}
+
+/* mobile calendar */
+.m-month-btn{display:flex;align-items:center;gap:4px;font-size:24px;font-weight:700;letter-spacing:-.025em;min-height:44px}
+.m-month-btn .i{transition:transform .2s var(--ease);color:var(--fg-3)}
+.m-month-btn[aria-expanded="true"] .i{transform:rotate(180deg)}
+.m-mini{display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s var(--ease);border-bottom:1px solid var(--line)}
+.m-mini.open{grid-template-rows:1fr}
+.m-mini > div{overflow:hidden}
+.m-mini .mini-g{padding:4px 14px 12px;font-size:13px}
+.m-mini .mini-g span{height:38px;width:38px;margin:0 auto}
+.m-mini .mini-g .wk{border-radius:50%}
+.m-mini .mini-g .ev-dot{position:relative}
+.m-mini .mini-g .ev-dot::after{content:"";position:absolute;bottom:4px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--fg-3)}
+.m-mini .mini-g .today.ev-dot::after{background:#fff}
+.sched-day{display:grid;grid-template-columns:52px 1fr;gap:6px;padding:12px 16px 4px 12px}
+.sched-d{display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:2px}
+.sched-d small{font-size:11px;font-weight:600;color:var(--fg-3);letter-spacing:.03em}
+.sched-d b{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;font-size:17px;font-weight:600}
+.sched-day.today .sched-d small{color:var(--accent-text)}
+.sched-day.today .sched-d b{background:var(--accent);color:#fff}
+.sched-list{display:grid;gap:6px}
+.sb{display:flex;flex-direction:column;justify-content:center;min-height:48px;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--c) 15%,var(--bg));text-align:left}
+.sb b{font-size:14.5px;font-weight:600;line-height:1.3}
+.sb span{font-size:12.5px;color:var(--fg-2)}
+.sb.all{min-height:34px;padding:6px 12px;background:color-mix(in srgb,var(--c) 24%,var(--bg))}
+.sb.all b{font-size:13.5px}
+.sb.task{background:transparent;border:1px solid var(--line-strong);flex-direction:row;align-items:center;gap:10px;justify-content:flex-start}
+.sb.task .chk{width:18px;height:18px;justify-self:auto}
+.sb.task div{display:flex;flex-direction:column}
+.sched-month{padding:20px 20px 4px 22px;font-size:13px;font-weight:600;color:var(--fg-3)}
+
+/* mobile tasks */
+.m-chips{display:flex;gap:8px;padding:10px 16px 6px;overflow-x:auto;scrollbar-width:none}
+.m-chips::-webkit-scrollbar{display:none}
+.m-chip{flex-shrink:0;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--line-strong);font-size:13.5px;font-weight:500;color:var(--fg-2)}
+.m-chip.on{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.m-chip .c{font-size:12px;opacity:.7}
+.swipe{position:relative;overflow:hidden;border-bottom:1px solid var(--line);margin:0 -20px}
+.swipe .acts{position:absolute;inset:0 0 0 auto;display:flex}
+.swipe .acts button{width:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#fff;font-size:12px;font-weight:600}
+.swipe .acts .later{background:#d97706}
+.swipe .acts .del{background:#dc2626}
+.swipe .m-row{background:var(--bg);transform:translateX(-152px);padding:0 20px;border-bottom:0}
+.swipe .r-title{white-space:nowrap}
+
+/* mobile sheet */
+.scrim{position:absolute;inset:0;background:rgba(10,10,12,.42);z-index:7}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:8;background:var(--bg);border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.18);display:flex;flex-direction:column}
+.grab{width:38px;height:5px;border-radius:3px;background:var(--line-strong);margin:8px auto 4px}
+.sheet .seg{margin:8px 16px 0;align-self:flex-start}
+.sheet .seg button{min-height:32px;padding:0 14px;font-size:13.5px}
+.nl{padding:14px 18px 8px;font-size:18px;line-height:1.45;font-weight:500}
+.nl mark{background:var(--accent-soft);color:var(--accent-text);border-radius:5px;padding:1px 3px}
+.nl mark.r{background:var(--danger-soft);color:var(--danger)}
+.nl .caret{display:inline-block;width:2px;height:22px;background:var(--accent);vertical-align:-4px;margin-left:1px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.nl-desc{padding:0 18px;font-size:14px;color:var(--fg-3)}
+.sheet .qa-chips{padding:12px 18px 6px}
+.sheet .chip{height:30px;font-size:13px;padding:0 10px;border-radius:8px}
+.tbar{display:flex;align-items:center;gap:2px;padding:6px 10px 8px;border-top:1px solid var(--line);margin-top:8px}
+.tbar .m-ib{color:var(--fg-3)}
+.tbar .send{margin-left:auto;width:40px;height:40px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center}
+.kbd{height:226px;background:var(--bg-active);display:grid;grid-template-rows:repeat(4,1fr);gap:9px;padding:10px 5px 30px}
+.kbd div{display:flex;gap:5px;justify-content:center}
+.kbd i{flex:0 0 30px;height:100%;border-radius:6px;background:var(--bg);box-shadow:0 1px 0 rgba(0,0,0,.12)}
+.kbd .w{flex-basis:170px}
+
+/* tokens section */
+.tok-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.sw{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.sw div{display:flex;flex-direction:column;gap:6px;font-size:11.5px;color:var(--fg-3)}
+.sw i{height:44px;border-radius:8px;border:1px solid var(--line)}
+.sw b{color:var(--fg);font-weight:600;font-size:12px}
+.scale{display:grid;gap:10px}
+.scale div{display:flex;align-items:baseline;gap:14px}
+.scale small{width:90px;flex-shrink:0;font-size:12px;color:var(--fg-3);font-variant-numeric:tabular-nums}
+.rules{margin:0;padding-left:18px;color:var(--fg-2);display:grid;gap:8px;font-size:14px}
+.rules b{color:var(--fg)}
+footer{max-width:1400px;margin:0 auto;padding:40px 24px 64px;color:var(--fg-3);font-size:13px}
+</style>
+</head>
+<body>
+
+<!-- ============ ICON SPRITE (Lucide) ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5"/></symbol>
+  <symbol id="i-hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/></symbol>
+  <symbol id="i-msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M3 6h18M7 12h10M10 18h4"/></symbol>
+  <symbol id="i-snooze" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol>
+</svg>
+
+<!-- ============ DOC TOP BAR ============ -->
+<header class="doc-top">
+  <div class="doc-brand"><span class="logo">LP</span>LP Agenda <small>· proposta clean</small></div>
+  <nav class="doc-nav" aria-label="Seções">
+    <a href="#pesquisa">Pesquisa</a>
+    <a href="#diagnostico">Diagnóstico</a>
+    <a href="#desktop">Desktop</a>
+    <a href="#mobile">Mobile</a>
+    <a href="#tokens">Tokens</a>
+  </nav>
+  <div class="doc-ctrl">
+    <div class="seg" role="group" aria-label="Tema">
+      <button type="button" data-theme-btn="light" aria-pressed="true">Claro</button>
+      <button type="button" data-theme-btn="dark" aria-pressed="false">Escuro</button>
+    </div>
+    <div class="seg" role="group" aria-label="Cor de destaque">
+      <button type="button" data-accent-btn="blue" aria-pressed="true">Azul</button>
+      <button type="button" data-accent-btn="teal" aria-pressed="false">Teal</button>
+    </div>
+    <label class="switch"><input type="checkbox" id="pinToggle" checked> Anotações</label>
+  </div>
+</header>
+
+<!-- ============ HERO ============ -->
+<section class="hero">
+  <p class="eyebrow">Proposta de redesign · Dezembro 2026</p>
+  <h1>Menos superfícies, um ponto de criação e o foco no que vem a seguir.</h1>
+  <p>Pesquisa de mercado com TickTick e Google Agenda como referências, diagnóstico da interface atual e um mock interativo das versões desktop e mobile. Use os controles no topo para alternar tema, cor de destaque e as anotações numeradas.</p>
+  <div class="hero-pills">
+    <span class="pill"><b>3 → 2</b> colunas no desktop</span>
+    <span class="pill"><b>3 → 1</b> botões de criar</span>
+    <span class="pill"><b>7 → 0</b> itens na barra superior</span>
+    <span class="pill"><b>0</b> badges de status na lista</span>
+  </div>
+</section>
+
+<!-- ============ PESQUISA ============ -->
+<section class="doc-sec" id="pesquisa">
+  <p class="eyebrow">01 · Pesquisa de mercado</p>
+  <h2>O que TickTick e Google Agenda fazem bem</h2>
+  <p class="lead">Os dois produtos resolvem partes do problema do LP Agenda: o TickTick é referência em captura rápida e listas de tarefas, e o Google Agenda em leitura de calendário. O LP Agenda une os dois mundos, então vale pegar o melhor de cada um.</p>
+
+  <div class="cards">
+    <article class="card">
+      <h3><span class="ref-logo" style="background:#4772fa">TT</span>TickTick</h3>
+      <ul>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Adição rápida com linguagem natural.</b> “Revisar PR amanhã 15h #Eng” vira data, hora e lista sem abrir nenhum modal.</span></li>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Prioridade no próprio checkbox.</b> A borda colorida (vermelho, âmbar, azul) substitui badges e etiquetas extras.</span></li>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Grupos por data.</b> Atrasadas, Hoje, Amanhã, Próximos 7 dias e Sem data: a lista se explica sozinha.</span></li>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Detalhes sob demanda.</b> Clicar numa tarefa abre um painel à direita; a lista continua visível.</span></li>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Navegação inferior configurável</b> e gestos de deslizar para adiar ou concluir.</span></li>
+      </ul>
+      <p class="sub-h">O que evitar</p>
+      <ul>
+        <li class="no"><svg class="i sm"><use href="#i-x"/></svg><span>Módulos demais disputando espaço (hábitos, pomodoro, contagem regressiva). Densidade alta para quem chega agora.</span></li>
+      </ul>
+    </article>
+
+    <article class="card">
+      <h3><span class="ref-logo" style="background:#1a73e8">GC</span>Google Agenda</h3>
+      <ul>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Grade de mês leve.</b> Eventos com horário aparecem como texto com um ponto colorido; só o dia inteiro ganha barra preenchida.</span></li>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Um único botão “Criar”</b> (FAB no mobile, botão grande no desktop).</span></li>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Visão Agenda no mobile.</b> Lista por dia com cabeçalho de mês; tocar no título abre o mini-calendário.</span></li>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Linha vermelha do “agora”</b> e mini-calendário na barra lateral para pular de data.</span></li>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Material 3 Expressive (2025):</b> blocos tonais com cantos arredondados no lugar de bordas, e cor dinâmica.</span></li>
+      </ul>
+      <p class="sub-h">O que evitar</p>
+      <ul>
+        <li class="no"><svg class="i sm"><use href="#i-x"/></svg><span>Com muitos calendários ativos, as cores competem. Cor deve marcar a <i>lista</i>, não decorar.</span></li>
+      </ul>
+    </article>
+
+    <article class="card">
+      <h3><span class="ref-logo" style="background:#52525b"><svg class="i sm" style="stroke:#fff"><use href="#i-layers"/></svg></span>Tendências 2025–26</h3>
+      <ul>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Superfícies planas no lugar de glassmorphism.</b> Divisores finos e espaçamento organizam melhor que cartões e desfoque.</span></li>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Uma única cor de destaque.</b> Cor fica reservada para ação, seleção e alerta.</span></li>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Paleta de comandos (Ctrl K)</b> como navegação principal no desktop (Linear, Things, Notion).</span></li>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Revelação progressiva.</b> Ações secundárias só no hover ou foco; metadados raros ficam no painel de detalhes.</span></li>
+        <li><svg class="i sm"><use href="#i-check"/></svg><span><b>Agenda unificada</b> com eventos e tarefas numa mesma linha do tempo (TickTick, Google Tasks, Akiflow).</span></li>
+      </ul>
+    </article>
+  </div>
+
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>Padrão</th><th>TickTick</th><th>Google Agenda</th><th>LP Agenda hoje</th><th>Proposta</th></tr></thead>
+      <tbody>
+        <tr><td>Criar item</td><td>Barra de adição rápida + “+”</td><td>FAB “Criar” único</td><td>“Novo”, “Evento”, “Tarefa” e “Nova tarefa/projeto”</td><td>Adição rápida com linguagem natural + 1 botão “Novo” (N)</td></tr>
+        <tr><td>Hierarquia de tarefas</td><td>Checkbox colorido por prioridade</td><td>n/a</td><td>Ponto + badge de status + estrela + horário</td><td>Checkbox por prioridade; status só no Quadro</td></tr>
+        <tr><td>Evento no mês</td><td>Barra colorida</td><td>Texto + ponto; dia inteiro preenchido</td><td>Chip com borda, fonte mono e ícone de repetição</td><td>Modelo do Google Agenda</td></tr>
+        <tr><td>Painel lateral direito</td><td>Detalhes ao clicar</td><td>Tarefas/Keep sob demanda</td><td>“Acompanhamento” fixo, repetindo a Home</td><td>Detalhes sob demanda</td></tr>
+        <tr><td>Busca</td><td>Na barra lateral</td><td>Ícone no topo</td><td>Barra superior própria</td><td>Na barra lateral + Ctrl K</td></tr>
+        <tr><td>Mobile: navegação</td><td>Barra inferior (até 5)</td><td>Menu + FAB</td><td>Barra inferior + busca fixa no topo</td><td>Barra inferior (4) + FAB + busca no cabeçalho</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ DIAGNÓSTICO ============ -->
+<section class="doc-sec" id="diagnostico">
+  <p class="eyebrow">02 · Diagnóstico</p>
+  <h2>Onde a interface atual pesa</h2>
+  <p class="lead">Capturas do modo demo atual (1440 × 900). O visual já é consistente; o ruído vem de redundância e de camadas demais: cartões dentro de cartões, três colunas sempre abertas e o mesmo conteúdo em dois lugares.</p>
+  <div class="before-row">
+    <figure><img src="assets/antes-home.png" alt="Home atual com três colunas: barra lateral, agenda e painel de acompanhamento" loading="lazy"><figcaption>Home: “Atrasados” aparece no centro e de novo no painel direito.</figcaption></figure>
+    <figure><img src="assets/antes-calendario.png" alt="Calendário mensal atual com eventos em chips coloridos com borda" loading="lazy"><figcaption>Calendário: chips com borda, fonte mono e “Daily…” truncado em todo dia útil.</figcaption></figure>
+    <figure><img src="assets/antes-tarefas.png" alt="Lista de tarefas atual com badges de status em cada linha" loading="lazy"><figcaption>Tarefas: ponto, horário, badge de status e estrela em cada linha.</figcaption></figure>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>Problema</th><th>Evidência</th><th>Impacto</th><th>Mudança proposta</th></tr></thead>
+      <tbody>
+        <tr><td>Conteúdo duplicado</td><td>Painel “Acompanhamento” repete Atrasadas e A Fazer da Home</td><td><span class="tag">Alto</span></td><td>Remover o painel fixo; o espaço vira painel de Detalhes</td></tr>
+        <tr><td>Ações de criar espalhadas</td><td>Novo (topo), Evento/Tarefa (cabeçalho), Nova tarefa (painel)</td><td><span class="tag">Alto</span></td><td>Adição rápida inline + 1 botão Novo</td></tr>
+        <tr><td>Camadas e bordas</td><td>Cartões flutuantes arredondados + linhas com borda dentro deles</td><td><span class="tag mid">Médio</span></td><td>Superfícies planas e divisores finos, agrupando por espaçamento</td></tr>
+        <tr><td>Linha de tarefa poluída</td><td>Ponto, data, badge de status, ícone de checklist e estrela</td><td><span class="tag mid">Médio</span></td><td>Checkbox por prioridade, uma linha de metadados e ações no hover</td></tr>
+        <tr><td>Barra superior lotada</td><td>Logo, busca, Modo Demo, Novo, sino, contador, alternador</td><td><span class="tag mid">Médio</span></td><td>Eliminar a barra; busca, conta e notificações vão para a lateral</td></tr>
+        <tr><td>Calendário denso</td><td>Mês com chips com borda e ícones de repetição</td><td><span class="tag mid">Médio</span></td><td>Texto + ponto; dia inteiro em barra contínua</td></tr>
+        <tr><td>Lateral com 4 grupos</td><td>Navegação, Categorias, Listas e Calendário, com ícones coloridos</td><td><span class="tag low">Baixo</span></td><td>Navegação + Filtros + Listas; ícones monocromáticos; mini-mês só no Calendário</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ DESKTOP ============ -->
+<section class="doc-sec" id="desktop">
+  <p class="eyebrow">03 · Desktop</p>
+  <h2>Duas colunas e detalhes sob demanda</h2>
+  <p class="lead">O mock é interativo: navegue pela barra lateral, alterne Mês/Semana no Calendário, marque tarefas, clique numa tarefa para abrir os detalhes e experimente a adição rápida (ex.: <i>Ligar para o contador amanhã 10h #Pessoal !alta</i>).</p>
+
+  <div class="frame-layout">
+    <div class="frame-scroll">
+      <div class="browser">
+        <div class="browser-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url" id="fakeUrl">agenda.lp.dev/hoje</span></div>
+        <div class="d-app" id="dApp" data-view="home">
+
+          <!-- SIDEBAR -->
+          <aside class="d-side rel" aria-label="Barra lateral">
+            <i class="pin" style="top:16px;right:46px">1</i>
+            <div class="ws"><span class="ws-logo">LP</span><span class="ws-name">LP Agenda</span><button class="icon-btn" type="button" aria-label="Recolher barra lateral"><svg class="i sm"><use href="#i-panel"/></svg></button></div>
+            <button class="side-search" type="button"><svg class="i sm"><use href="#i-search"/></svg>Buscar<kbd>Ctrl K</kbd></button>
+            <nav aria-label="Principal" class="rel">
+              <i class="pin" style="top:7px;right:30px">2</i>
+              <button class="nav-item active" type="button" data-go="home"><svg class="i"><use href="#i-sun"/></svg>Hoje<span class="count">7</span></button>
+              <button class="nav-item" type="button" data-go="cal"><svg class="i"><use href="#i-cal"/></svg>Calendário</button>
+              <button class="nav-item" type="button" data-go="tasks"><svg class="i"><use href="#i-inbox"/></svg>Tarefas<span class="count">11</span></button>
+              <button class="nav-item" type="button" data-go="board"><svg class="i"><use href="#i-board"/></svg>Quadro</button>
+            </nav>
+
+            <div class="ctx-cal rel">
+              <i class="pin" style="top:14px;right:-8px">11</i>
+              <div class="mini" id="miniMonth"></div>
+              <div class="side-label">Calendários</div>
+              <button class="cal-check" type="button" style="--c:var(--c-blue)"><span class="box"><svg class="i xs" style="stroke-width:3"><use href="#i-check"/></svg></span>Eventos</button>
+              <button class="cal-check" type="button" style="--c:var(--fg-3)"><span class="box"><svg class="i xs" style="stroke-width:3"><use href="#i-check"/></svg></span>Tarefas com data</button>
+              <button class="cal-check" type="button" style="--c:var(--c-green)"><span class="box"><svg class="i xs" style="stroke-width:3"><use href="#i-check"/></svg></span>Feriados (Brasil)</button>
+            </div>
+
+            <div class="ctx-filters">
+              <div class="side-label">Filtros</div>
+              <button class="nav-item" type="button" data-go="tasks"><svg class="i"><use href="#i-star"/></svg>Favoritos<span class="count">4</span></button>
+              <button class="nav-item" type="button" data-go="tasks"><svg class="i"><use href="#i-folder"/></svg>Projetos<span class="count">3</span></button>
+              <button class="nav-item" type="button" data-go="tasks"><svg class="i"><use href="#i-check-circle"/></svg>Concluídas</button>
+            </div>
+
+            <div class="side-label">Listas <button class="icon-btn" type="button" aria-label="Nova lista"><svg class="i sm"><use href="#i-plus"/></svg></button></div>
+            <button class="nav-item" type="button" data-go="tasks" style="--c:var(--c-blue)"><span class="ldot"></span>Trabalho &amp; Produto<span class="count">3</span></button>
+            <button class="nav-item" type="button" data-go="tasks" style="--c:var(--c-violet)"><span class="ldot"></span>Engenharia<span class="count">4</span></button>
+            <button class="nav-item" type="button" data-go="tasks" style="--c:var(--c-green)"><span class="ldot"></span>Pessoal &amp; Saúde<span class="count">2</span></button>
+            <button class="nav-item" type="button" data-go="tasks" style="--c:var(--c-orange)"><span class="ldot"></span>Estudos &amp; Leitura<span class="count">2</span></button>
+
+            <div class="side-foot">
+              <span class="avatar">LP</span>
+              <span class="who">Lucas<small>Modo demo</small></span>
+              <button class="icon-btn" type="button" aria-label="Notificações"><svg class="i sm"><use href="#i-bell"/></svg></button>
+              <button class="icon-btn" type="button" aria-label="Configurações"><svg class="i sm"><use href="#i-settings"/></svg></button>
+            </div>
+          </aside>
+
+          <!-- MAIN -->
+          <main class="d-main">
+
+            <!-- HOME -->
+            <section class="d-view" data-v="home" aria-label="Hoje">
+              <header class="v-head">
+                <div><h1>Hoje</h1><p class="sub">Terça-feira, 15 de dezembro</p></div>
+                <div class="v-actions"><button class="btn primary" type="button" data-focus-qa><svg class="i sm"><use href="#i-plus"/></svg>Novo<kbd>N</kbd></button></div>
+              </header>
+              <div class="v-body">
+                <div class="narrow">
+                  <div class="rel">
+                    <i class="pin" style="top:12px;left:-28px">3</i>
+                    <label class="qa" id="qaHome">
+                      <svg class="i"><use href="#i-plus"/></svg>
+                      <span class="sr-only">Adicionar tarefa</span>
+                      <input type="text" data-qa placeholder="Adicionar tarefa, ex.: Revisar PR amanhã 15h #Engenharia" autocomplete="off">
+                      <span class="qa-chips" data-qa-chips></span>
+                    </label>
+                    <p class="qa-hint">Entende <code>hoje</code>, <code>amanhã</code>, <code>sex</code>, <code>15h</code>, <code>#lista</code> e <code>!alta</code>. Pressione Enter para salvar.</p>
+                  </div>
+
+                  <div class="wstrip rel" role="group" aria-label="Semana">
+                    <i class="pin" style="top:-6px;left:-26px">4</i>
+                    <button type="button"><span class="wd">Dom</span><span class="dn">13</span><span class="dots"><i style="--c:var(--danger)"></i><i style="--c:var(--c-teal)"></i></span></button>
+                    <button type="button"><span class="wd">Seg</span><span class="dn">14</span><span class="dots"><i style="--c:var(--c-blue)"></i><i style="--c:var(--danger)"></i></span></button>
+                    <button type="button" class="sel" aria-current="date"><span class="wd">Ter</span><span class="dn">15</span><span class="dots"><i style="--c:var(--c-violet)"></i><i style="--c:var(--c-blue)"></i><i style="--c:var(--c-teal)"></i></span></button>
+                    <button type="button"><span class="wd">Qua</span><span class="dn">16</span><span class="dots"><i style="--c:var(--c-violet)"></i><i style="--c:var(--c-green)"></i></span></button>
+                    <button type="button"><span class="wd">Qui</span><span class="dn">17</span><span class="dots"><i style="--c:var(--c-blue)"></i><i style="--c:var(--c-orange)"></i></span></button>
+                    <button type="button"><span class="wd">Sex</span><span class="dn">18</span><span class="dots"><i style="--c:var(--c-blue)"></i></span></button>
+                    <button type="button"><span class="wd">Sáb</span><span class="dn">19</span><span class="dots"></span></button>
+                  </div>
+
+                  <section class="group rel" data-collapsible>
+                    <i class="pin" style="top:6px;left:-28px">5</i>
+                    <div class="group-h">
+                      <button type="button" class="group-h" style="width:auto" data-toggle aria-expanded="true"><svg class="i sm chev"><use href="#i-down"/></svg>Atrasadas <span class="cnt danger">2</span></button>
+                      <button type="button" class="act" data-reschedule>Reagendar para hoje</button>
+                    </div>
+                    <div class="rows" data-rows-overdue>
+                      <div class="row" data-task="Renovar certificado e DNSSEC do domínio"><span class="time danger">13 dez</span><button class="chk p-med" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Renovar certificado e DNSSEC do domínio</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-violet)"></i>Engenharia</span></span></button><span class="r-right"><span class="hover-act"><span class="icon-btn"><svg class="i sm"><use href="#i-star"/></svg></span></span></span></div>
+                      <div class="row" data-task="Enviar proposta comercial — Acme Corp"><span class="time danger">Ontem</span><button class="chk p-high" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Enviar proposta comercial — Acme Corp</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-blue)"></i>Trabalho &amp; Produto</span></span></button><span class="r-right"><span class="icon-btn star-on"><svg class="i sm"><use href="#i-star"/></svg></span></span></div>
+                    </div>
+                  </section>
+
+                  <section class="group rel">
+                    <i class="pin" style="top:6px;left:-28px">6</i>
+                    <div class="group-h">Agenda <span class="cnt">7</span><span class="act" style="color:var(--fg-3);font-weight:500;pointer-events:none">2 eventos restantes</span></div>
+                    <div class="rows">
+                      <div class="row"><span class="time">Dia todo</span><span class="ev-bar" style="--c:var(--c-violet)"></span><div class="r-main"><span class="r-title">Conferência DevCloud Brasil</span><span class="r-meta"><span>Dia 1 de 2</span></span></div><span></span></div>
+                      <div class="row done"><span class="time">09:30</span><span class="ev-bar" style="--c:var(--c-blue)"></span><div class="r-main"><span class="r-title" style="text-decoration:none;color:var(--fg-3)">Daily Standup — Produto</span><span class="r-meta"><span>09:30–09:50</span><span><svg class="i xs"><use href="#i-repeat"/></svg>Diário</span></span></div><span></span></div>
+                      <div class="row done"><span class="time">12:30</span><span class="ev-bar" style="--c:var(--c-teal)"></span><div class="r-main"><span class="r-title" style="text-decoration:none;color:var(--fg-3)">Almoço com time de Design</span><span class="r-meta"><span>12:30–13:30</span></span></div><span></span></div>
+                      <div class="row done"><span class="time">15:00</span><span class="ev-bar" style="--c:var(--c-violet)"></span><div class="r-main"><span class="r-title" style="text-decoration:none;color:var(--fg-3)">Review de Arquitetura</span><span class="r-meta"><span>15:00–16:00</span></span></div><span></span></div>
+                      <div class="row" data-task="Revisar PR #142 — Autenticação OAuth"><span class="time">15:30</span><button class="chk p-high" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Revisar PR #142 — Autenticação OAuth</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-violet)"></i>Engenharia</span></span></button><span class="r-right"><span class="icon-btn star-on"><svg class="i sm"><use href="#i-star"/></svg></span></span></div>
+                      <div class="now-line" aria-label="Agora, 16:39"><span>16:39</span></div>
+                      <div class="row" data-task="Lançamento Portal do Cliente v2.4"><span class="time">18:00</span><button class="chk p-high" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Lançamento Portal do Cliente v2.4</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-blue)"></i>Trabalho &amp; Produto</span><span><svg class="i xs"><use href="#i-list"/></svg>3/6</span></span></button><span class="r-right"><span class="icon-btn star-on"><svg class="i sm"><use href="#i-star"/></svg></span></span></div>
+                      <div class="row" data-task="Comprar café em grãos e filtro V60"><span class="time">19:00</span><button class="chk" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Comprar café em grãos e filtro V60</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-green)"></i>Pessoal &amp; Saúde</span></span></button><span class="r-right"><span class="hover-act"><span class="icon-btn"><svg class="i sm"><use href="#i-star"/></svg></span></span></span></div>
+                    </div>
+                  </section>
+
+                  <section class="group">
+                    <div class="group-h">Sem horário <span class="cnt" data-nt-count>1</span></div>
+                    <div class="rows no-time" data-rows-nt>
+                      <div class="row" data-task="Ler Designing Data-Intensive Applications (Cap. 7)"><button class="chk p-low" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Ler Designing Data-Intensive Applications (Cap. 7)</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-orange)"></i>Estudos &amp; Leitura</span></span></button><span class="r-right"><span class="hover-act"><span class="icon-btn"><svg class="i sm"><use href="#i-star"/></svg></span></span></span></div>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </section>
+
+            <!-- CALENDAR -->
+            <section class="d-view" data-v="cal" aria-label="Calendário">
+              <header class="cal-head rel">
+                <i class="pin" style="top:6px;left:8px">8</i>
+                <button class="btn outline" type="button">Hoje</button>
+                <button class="icon-btn" type="button" aria-label="Anterior"><svg class="i"><use href="#i-left"/></svg></button>
+                <button class="icon-btn" type="button" aria-label="Próximo"><svg class="i"><use href="#i-right"/></svg></button>
+                <h1 id="calTitle">Dezembro 2026</h1>
+                <div class="v-actions">
+                  <div class="seg" role="group" aria-label="Visualização">
+                    <button type="button" aria-pressed="false">Dia</button>
+                    <button type="button" data-calv="week" aria-pressed="false">Semana</button>
+                    <button type="button" data-calv="month" aria-pressed="true">Mês</button>
+                    <button type="button" aria-pressed="false">Agenda</button>
+                  </div>
+                  <button class="btn primary" type="button"><svg class="i sm"><use href="#i-plus"/></svg>Novo</button>
+                </div>
+              </header>
+              <div class="month rel" id="monthGrid"></div>
+              <div class="week" id="weekGrid" hidden></div>
+            </section>
+
+            <!-- TASKS -->
+            <section class="d-view" data-v="tasks" aria-label="Tarefas">
+              <header class="v-head">
+                <div><h1>Todas as tarefas</h1><p class="sub">11 abertas · 3 concluídas esta semana</p></div>
+                <div class="v-actions tv-tools">
+                  <button class="btn" type="button"><svg class="i sm"><use href="#i-layers"/></svg>Agrupar: Data</button>
+                  <button class="btn" type="button"><svg class="i sm"><use href="#i-sort"/></svg>Ordenar</button>
+                  <button class="btn primary" type="button" data-focus-qa><svg class="i sm"><use href="#i-plus"/></svg>Novo<kbd>N</kbd></button>
+                </div>
+              </header>
+              <div class="v-body">
+                <div class="narrow">
+                  <label class="qa">
+                    <svg class="i"><use href="#i-plus"/></svg>
+                    <span class="sr-only">Adicionar tarefa</span>
+                    <input type="text" data-qa placeholder="Adicionar em “Todas”, ex.: Pagar boleto sex #Pessoal" autocomplete="off">
+                    <span class="qa-chips" data-qa-chips></span>
+                  </label>
+
+                  <section class="group rel" data-collapsible>
+                    <i class="pin" style="top:6px;left:-28px">12</i>
+                    <button type="button" class="group-h" data-toggle aria-expanded="true"><svg class="i sm chev"><use href="#i-down"/></svg>Atrasadas <span class="cnt danger">2</span></button>
+                    <div class="rows no-time">
+                      <div class="row" data-task="Renovar certificado e DNSSEC do domínio"><button class="chk p-med" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Renovar certificado e DNSSEC do domínio</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-violet)"></i>Engenharia</span></span></button><span class="r-right"><span class="hover-act"><span class="icon-btn"><svg class="i sm"><use href="#i-star"/></svg></span><span class="icon-btn"><svg class="i sm"><use href="#i-more"/></svg></span></span><span class="danger">13 dez, 10:00</span></span></div>
+                      <div class="row" data-task="Enviar proposta comercial — Acme Corp"><button class="chk p-high" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Enviar proposta comercial — Acme Corp</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-blue)"></i>Trabalho &amp; Produto</span></span></button><span class="r-right"><span class="icon-btn star-on"><svg class="i sm"><use href="#i-star"/></svg></span><span class="danger">Ontem, 16:30</span></span></div>
+                    </div>
+                  </section>
+
+                  <section class="group rel" data-collapsible>
+                    <i class="pin" style="top:6px;left:-28px">13</i>
+                    <button type="button" class="group-h" data-toggle aria-expanded="true"><svg class="i sm chev"><use href="#i-down"/></svg>Hoje <span class="cnt">3</span></button>
+                    <div class="rows no-time">
+                      <div class="row" data-task="Revisar PR #142 — Autenticação OAuth"><button class="chk p-high" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Revisar PR #142 — Autenticação OAuth</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-violet)"></i>Engenharia</span></span></button><span class="r-right"><span class="icon-btn star-on"><svg class="i sm"><use href="#i-star"/></svg></span><span class="accent">15:30</span></span></div>
+                      <div class="row rel" data-task="Lançamento Portal do Cliente v2.4"><i class="pin" style="top:14px;right:-28px">14</i><button class="chk p-high" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Lançamento Portal do Cliente v2.4</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-blue)"></i>Trabalho &amp; Produto</span><span><svg class="i xs"><use href="#i-list"/></svg>3/6</span><span><svg class="i xs"><use href="#i-msg"/></svg>2</span></span></button><span class="r-right"><span class="hover-act"><span class="icon-btn"><svg class="i sm"><use href="#i-more"/></svg></span></span><span class="icon-btn star-on"><svg class="i sm"><use href="#i-star"/></svg></span><span class="accent">18:00</span></span></div>
+                      <div class="row" data-task="Comprar café em grãos e filtro V60"><button class="chk" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Comprar café em grãos e filtro V60</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-green)"></i>Pessoal &amp; Saúde</span></span></button><span class="r-right"><span class="hover-act"><span class="icon-btn"><svg class="i sm"><use href="#i-star"/></svg></span><span class="icon-btn"><svg class="i sm"><use href="#i-more"/></svg></span></span><span class="accent">19:00</span></span></div>
+                    </div>
+                  </section>
+
+                  <section class="group" data-collapsible>
+                    <button type="button" class="group-h" data-toggle aria-expanded="true"><svg class="i sm chev"><use href="#i-down"/></svg>Amanhã <span class="cnt">1</span></button>
+                    <div class="rows no-time">
+                      <div class="row" data-task="Preparar slides da Tech Talk: Edge SQLite"><button class="chk p-med" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Preparar slides da Tech Talk: Edge SQLite</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-violet)"></i>Engenharia</span></span></button><span class="r-right"><span class="hover-act"><span class="icon-btn"><svg class="i sm"><use href="#i-star"/></svg></span><span class="icon-btn"><svg class="i sm"><use href="#i-more"/></svg></span></span><span>15:00</span></span></div>
+                    </div>
+                  </section>
+
+                  <section class="group" data-collapsible>
+                    <button type="button" class="group-h" data-toggle aria-expanded="true"><svg class="i sm chev"><use href="#i-down"/></svg>Próximos 7 dias <span class="cnt">4</span></button>
+                    <div class="rows no-time">
+                      <div class="row" data-task="Migração para Edge Workers & D1"><button class="chk p-high" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Migração para Edge Workers &amp; D1</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-violet)"></i>Engenharia</span><span><svg class="i xs"><use href="#i-list"/></svg>2/3</span><span><svg class="i xs"><use href="#i-msg"/></svg>1</span></span></button><span class="r-right"><span class="icon-btn star-on"><svg class="i sm"><use href="#i-star"/></svg></span><span>Qui, 11:00</span></span></div>
+                      <div class="row" data-task="Consulta odontológica de rotina"><button class="chk" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Consulta odontológica de rotina</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-green)"></i>Pessoal &amp; Saúde</span></span></button><span class="r-right"><span class="hover-act"><span class="icon-btn"><svg class="i sm"><use href="#i-star"/></svg></span></span><span>Sex, 09:30</span></span></div>
+                      <div class="row" data-task="Design System & Tokens Acessíveis"><button class="chk p-low" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Design System &amp; Tokens Acessíveis</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-blue)"></i>Trabalho &amp; Produto</span><span><svg class="i xs"><use href="#i-list"/></svg>1/3</span></span></button><span class="r-right"><span class="hover-act"><span class="icon-btn"><svg class="i sm"><use href="#i-star"/></svg></span></span><span>Dom, 14:00</span></span></div>
+                      <div class="row" data-task="Backup mensal do servidor pessoal"><button class="chk" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Backup mensal do servidor pessoal</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-green)"></i>Pessoal &amp; Saúde</span><span><svg class="i xs"><use href="#i-repeat"/></svg>Mensal</span></span></button><span class="r-right"><span class="hover-act"><span class="icon-btn"><svg class="i sm"><use href="#i-star"/></svg></span></span><span>Seg, 20:00</span></span></div>
+                    </div>
+                  </section>
+
+                  <section class="group collapsed" data-collapsible>
+                    <button type="button" class="group-h" data-toggle aria-expanded="false"><svg class="i sm chev"><use href="#i-down"/></svg>Sem data <span class="cnt">1</span></button>
+                    <div class="rows no-time">
+                      <div class="row" data-task="Ler Designing Data-Intensive Applications (Cap. 7)"><button class="chk p-low" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title">Ler Designing Data-Intensive Applications (Cap. 7)</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-orange)"></i>Estudos &amp; Leitura</span></span></button><span class="r-right"></span></div>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </section>
+
+            <!-- BOARD -->
+            <section class="d-view" data-v="board" aria-label="Quadro">
+              <header class="v-head">
+                <div><h1>Quadro</h1><p class="sub">Projetos e tarefas por status</p></div>
+                <div class="v-actions"><button class="btn" type="button"><svg class="i sm"><use href="#i-layers"/></svg>Todas as listas</button><button class="btn primary" type="button"><svg class="i sm"><use href="#i-plus"/></svg>Novo</button></div>
+              </header>
+              <div class="board rel">
+                <i class="pin" style="top:0;left:24px">15</i>
+                <div class="col">
+                  <div class="col-h"><span class="ldot" style="--c:var(--fg-3)"></span>A fazer <span class="cnt">5</span><button class="icon-btn" type="button" aria-label="Adicionar em A fazer"><svg class="i sm"><use href="#i-plus"/></svg></button></div>
+                  <button class="kcard" type="button" data-open data-task="Renovar certificado e DNSSEC do domínio"><span class="r-title">Renovar certificado e DNSSEC do domínio</span><span class="r-meta"><span style="color:var(--danger)"><svg class="i xs"><use href="#i-clock"/></svg>13 dez</span><span><i class="ldot" style="--c:var(--c-violet)"></i>Engenharia</span></span></button>
+                  <button class="kcard" type="button" data-open data-task="Design System & Tokens Acessíveis"><span class="r-title">Design System &amp; Tokens Acessíveis</span><span class="prog"><i style="width:33%"></i></span><span class="r-meta"><span><svg class="i xs"><use href="#i-clock"/></svg>20 dez</span><span><svg class="i xs"><use href="#i-list"/></svg>1/3</span></span></button>
+                  <button class="kcard" type="button" data-open data-task="Backup mensal do servidor pessoal"><span class="r-title">Backup mensal do servidor pessoal</span><span class="r-meta"><span><svg class="i xs"><use href="#i-clock"/></svg>21 dez</span><span><i class="ldot" style="--c:var(--c-green)"></i>Pessoal</span></span></button>
+                  <button class="col-add" type="button"><svg class="i sm"><use href="#i-plus"/></svg>Adicionar</button>
+                </div>
+                <div class="col">
+                  <div class="col-h"><span class="ldot" style="--c:var(--c-blue)"></span>Em andamento <span class="cnt">2</span><button class="icon-btn" type="button" aria-label="Adicionar em Em andamento"><svg class="i sm"><use href="#i-plus"/></svg></button></div>
+                  <button class="kcard" type="button" data-open data-task="Lançamento Portal do Cliente v2.4"><span class="r-title">Lançamento Portal do Cliente v2.4</span><span class="prog"><i style="width:50%"></i></span><span class="r-meta"><span style="color:var(--accent-text)"><svg class="i xs"><use href="#i-clock"/></svg>Hoje, 18:00</span><span><svg class="i xs"><use href="#i-list"/></svg>3/6</span><span><svg class="i xs"><use href="#i-msg"/></svg>2</span></span></button>
+                  <button class="kcard" type="button" data-open data-task="Preparar slides da Tech Talk: Edge SQLite"><span class="r-title">Preparar slides da Tech Talk: Edge SQLite</span><span class="r-meta"><span><svg class="i xs"><use href="#i-clock"/></svg>Amanhã</span><span><i class="ldot" style="--c:var(--c-violet)"></i>Engenharia</span></span></button>
+                  <button class="col-add" type="button"><svg class="i sm"><use href="#i-plus"/></svg>Adicionar</button>
+                </div>
+                <div class="col">
+                  <div class="col-h"><span class="ldot" style="--c:var(--c-orange)"></span>Em revisão <span class="cnt">3</span><button class="icon-btn" type="button" aria-label="Adicionar em Em revisão"><svg class="i sm"><use href="#i-plus"/></svg></button></div>
+                  <button class="kcard" type="button" data-open data-task="Revisar PR #142 — Autenticação OAuth"><span class="r-title">Revisar PR #142 — Autenticação OAuth</span><span class="r-meta"><span style="color:var(--accent-text)"><svg class="i xs"><use href="#i-clock"/></svg>Hoje, 15:30</span><span><i class="ldot" style="--c:var(--c-violet)"></i>Engenharia</span></span></button>
+                  <button class="kcard" type="button" data-open data-task="Enviar proposta comercial — Acme Corp"><span class="r-title">Enviar proposta comercial — Acme Corp</span><span class="r-meta"><span style="color:var(--danger)"><svg class="i xs"><use href="#i-clock"/></svg>Ontem</span><span><i class="ldot" style="--c:var(--c-blue)"></i>Trabalho</span></span></button>
+                  <button class="kcard" type="button" data-open data-task="Migração para Edge Workers & D1"><span class="r-title">Migração para Edge Workers &amp; D1</span><span class="prog"><i style="width:66%"></i></span><span class="r-meta"><span><svg class="i xs"><use href="#i-clock"/></svg>17 dez</span><span><svg class="i xs"><use href="#i-list"/></svg>2/3</span></span></button>
+                  <button class="col-add" type="button"><svg class="i sm"><use href="#i-plus"/></svg>Adicionar</button>
+                </div>
+                <div class="col">
+                  <div class="col-h"><span class="ldot" style="--c:var(--c-green)"></span>Concluído <span class="cnt">3</span><button class="icon-btn" type="button" aria-label="Adicionar em Concluído"><svg class="i sm"><use href="#i-plus"/></svg></button></div>
+                  <button class="kcard" type="button" style="opacity:.6"><span class="r-title" style="text-decoration:line-through">Configurar Cron Trigger de lembretes</span><span class="r-meta"><span><svg class="i xs"><use href="#i-check"/></svg>12 dez</span></span></button>
+                  <button class="col-add" type="button"><svg class="i sm"><use href="#i-plus"/></svg>Adicionar</button>
+                </div>
+              </div>
+            </section>
+          </main>
+
+          <!-- DETAIL PANEL -->
+          <aside class="d-detail rel" id="detail" aria-label="Detalhes da tarefa" aria-hidden="true">
+            <div class="dt-inner">
+              <div class="dt-head">
+                <span class="status"><span class="ldot" style="--c:var(--c-orange)"></span>Em revisão<svg class="i xs"><use href="#i-down"/></svg></span>
+                <span class="sp"></span>
+                <button class="icon-btn" type="button" aria-label="Favoritar"><svg class="i sm"><use href="#i-star"/></svg></button>
+                <button class="icon-btn" type="button" aria-label="Mais ações"><svg class="i sm"><use href="#i-more"/></svg></button>
+                <button class="icon-btn" type="button" aria-label="Fechar detalhes" id="closeDetail"><svg class="i sm"><use href="#i-x"/></svg></button>
+              </div>
+              <div class="dt-body">
+                <h2 class="dt-title" id="dtTitle" contenteditable="true" spellcheck="false">Revisar PR #142 — Autenticação OAuth</h2>
+                <dl class="props">
+                  <dt><svg class="i sm"><use href="#i-cal"/></svg>Data</dt><dd style="color:var(--accent-text);font-weight:500">Hoje, 15:30</dd>
+                  <dt><svg class="i sm"><use href="#i-flag"/></svg>Prioridade</dt><dd><svg class="i sm" style="color:var(--p-high);fill:var(--p-high)"><use href="#i-flag"/></svg>Alta</dd>
+                  <dt><svg class="i sm"><use href="#i-hash"/></svg>Lista</dt><dd><span class="ldot" style="--c:var(--c-violet)"></span>Engenharia</dd>
+                  <dt><svg class="i sm"><use href="#i-tag"/></svg>Etiquetas</dt><dd><span class="chip neutral">dev</span><span class="chip red">urgente</span></dd>
+                  <dt><svg class="i sm"><use href="#i-repeat"/></svg>Repetir</dt><dd style="color:var(--fg-3)">Não repete</dd>
+                  <dt><svg class="i sm"><use href="#i-bell"/></svg>Lembrete</dt><dd style="color:var(--fg-3)">15 min antes</dd>
+                </dl>
+                <div class="dt-sec"><svg class="i xs"><use href="#i-doc"/></svg>Descrição</div>
+                <p class="dt-desc">Validar fluxo PKCE, expiração do refresh token e testes de regressão do login social antes do merge.</p>
+                <div class="dt-sec"><svg class="i xs"><use href="#i-list"/></svg>Checklist · 1/3</div>
+                <div class="cl">
+                  <label><input type="checkbox" checked><span>Rodar suíte de testes</span></label>
+                  <label><input type="checkbox"><span>Revisar escopos do token</span></label>
+                  <label><input type="checkbox"><span>Aprovar e fazer merge</span></label>
+                </div>
+              </div>
+              <div class="dt-foot"><div class="comment"><svg class="i sm"><use href="#i-msg"/></svg>Escrever um comentário…</div></div>
+            </div>
+            <i class="pin" style="top:18px;left:132px">7</i>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <!-- notes -->
+    <aside class="notes" aria-label="Anotações do desktop">
+      <h3>O que mudou</h3>
+      <p class="hint">Os números correspondem aos marcadores no mock. As notas acompanham a tela ativa.</p>
+      <div class="grp">Estrutura</div>
+      <ol>
+        <li><span class="n">1</span><span><b>Barra superior eliminada</b>A busca (Ctrl K), a conta e as notificações vão para a lateral, que agora é plana, sem cartão flutuante. O conteúdo ganha cerca de 60 px de altura.</span></li>
+        <li><span class="n">2</span><span><b>4 destinos + Listas</b>“Categorias” vira um grupo curto de Filtros. Ícones monocromáticos, e cor só nas listas.</span></li>
+        <li><span class="n">7</span><span><b>Painel direito sob demanda</b>O “Acompanhamento” fixo sai. Clicar numa tarefa abre os Detalhes (estilo TickTick) com propriedades editáveis.</span></li>
+      </ol>
+      <div class="note-v" data-note="home">
+        <div class="grp">Hoje</div>
+        <ol>
+          <li><span class="n">3</span><span><b>Um ponto de criação</b>Adição rápida com linguagem natural; os tokens viram chips na hora. Substitui “Evento”, “Tarefa” e “Nova tarefa/projeto”.</span></li>
+          <li><span class="n">4</span><span><b>Faixa da semana</b>Contexto dos próximos dias sem rolar (Google Agenda e TickTick). Substitui a seção “Próximos dias”.</span></li>
+          <li><span class="n">5</span><span><b>Atrasadas com ação em massa</b>Grupo recolhível com “Reagendar para hoje”. Aparece num lugar só.</span></li>
+          <li><span class="n">6</span><span><b>Agenda única</b>Eventos têm barra de cor e tarefas têm checkbox colorido pela prioridade. Itens passados esmaecem e a linha vermelha marca o “agora”.</span></li>
+        </ol>
+      </div>
+      <div class="note-v" data-note="cal">
+        <div class="grp">Calendário</div>
+        <ol>
+          <li><span class="n">8</span><span><b>Controles agrupados</b>Hoje e as setas à esquerda, junto do título; seletor de visão compacto à direita.</span></li>
+          <li><span class="n">9</span><span><b>Eventos como texto + ponto</b>Sem caixas, sem fonte mono e sem ícone de repetição na célula. Tarefas usam um círculo vazio.</span></li>
+          <li><span class="n">10</span><span><b>Dia inteiro em barra contínua</b>Eventos de vários dias atravessam as células, como no Google Agenda.</span></li>
+          <li><span class="n">11</span><span><b>Lateral contextual</b>No Calendário, a lateral troca os Filtros pelo mini-mês e pelos calendários visíveis.</span></li>
+        </ol>
+      </div>
+      <div class="note-v" data-note="tasks">
+        <div class="grp">Tarefas</div>
+        <ol>
+          <li><span class="n">12</span><span><b>Grupos por data</b>Atrasadas, Hoje, Amanhã, Próximos 7 dias e Sem data, todos recolhíveis.</span></li>
+          <li><span class="n">13</span><span><b>Sem badges de status</b>“A fazer” e “Em revisão” ficam no Quadro. A linha mostra prioridade, título, lista e data à direita.</span></li>
+          <li><span class="n">14</span><span><b>Ações no hover e no foco</b>Favoritar e “mais” aparecem só quando necessário; a estrela fica fixa apenas nos favoritos.</span></li>
+        </ol>
+      </div>
+      <div class="note-v" data-note="board">
+        <div class="grp">Quadro</div>
+        <ol>
+          <li><span class="n">15</span><span><b>Colunas sem caixa</b>Cabeçalho com ponto, contagem e “+”. Cartões leves com progresso do checklist e a data em destaque só quando urgente.</span></li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ MOBILE ============ -->
+<section class="doc-sec" id="mobile">
+  <p class="eyebrow">04 · Mobile (PWA)</p>
+  <h2>Polegar primeiro: cabeçalho compacto, FAB e gestos</h2>
+  <p class="lead">Quatro telas-chave em 360 × 760. A barra inferior mantém os 4 destinos do desktop, o FAB concentra a criação e a busca vira um ícone no cabeçalho. No Calendário, toque em “Dezembro” para abrir o mini-mês.</p>
+
+  <div class="phones">
+
+    <!-- PHONE 1: HOJE -->
+    <div class="ph-col">
+      <div class="phone"><div class="screen">
+        <div class="sbar"><span>9:41</span><span class="ic"><i style="width:17px;height:10px"></i><i style="width:24px;height:11px;border-radius:3px"></i></span></div>
+        <div class="m-scroll">
+          <div class="m-head rel">
+            <i class="pin" style="top:4px;left:4px">1</i>
+            <div><h1>Hoje</h1><p class="sub">Terça, 15 de dezembro</p></div>
+            <span class="sp"></span>
+            <button class="m-ib" type="button" aria-label="Buscar"><svg class="i"><use href="#i-search"/></svg></button>
+            <span class="avatar" style="width:32px;height:32px;margin-left:4px">LP</span>
+          </div>
+          <div class="m-wstrip rel">
+            <i class="pin" style="top:2px;right:6px">2</i>
+            <button type="button"><span class="wd">D</span><span class="dn">13</span><span class="dots"><i style="--c:var(--danger)"></i></span></button>
+            <button type="button"><span class="wd">S</span><span class="dn">14</span><span class="dots"><i style="--c:var(--c-blue)"></i><i style="--c:var(--danger)"></i></span></button>
+            <button type="button" class="sel"><span class="wd">T</span><span class="dn">15</span><span class="dots"><i style="--c:var(--c-violet)"></i><i style="--c:var(--c-blue)"></i><i style="--c:var(--c-teal)"></i></span></button>
+            <button type="button"><span class="wd">Q</span><span class="dn">16</span><span class="dots"><i style="--c:var(--c-violet)"></i><i style="--c:var(--c-green)"></i></span></button>
+            <button type="button"><span class="wd">Q</span><span class="dn">17</span><span class="dots"><i style="--c:var(--c-orange)"></i></span></button>
+            <button type="button"><span class="wd">S</span><span class="dn">18</span><span class="dots"><i style="--c:var(--c-blue)"></i></span></button>
+            <button type="button"><span class="wd">S</span><span class="dn">19</span><span class="dots"></span></button>
+          </div>
+          <button class="m-alert rel" type="button"><i class="pin" style="top:-8px;left:-8px">3</i><svg class="i"><use href="#i-clock"/></svg>2 tarefas atrasadas<span class="sp"></span><span class="lnk">Reagendar</span></button>
+          <div class="m-sec">
+            <div class="m-sec-h">Agenda <span class="cnt">7</span></div>
+            <div class="m-row"><span class="time">Dia todo</span><span class="ev-bar" style="--c:var(--c-violet)"></span><div class="r-main"><span class="r-title">Conferência DevCloud Brasil</span><span class="r-meta">Dia 1 de 2</span></div></div>
+            <div class="m-row" style="opacity:.55"><span class="time">15:00</span><span class="ev-bar" style="--c:var(--c-violet)"></span><div class="r-main"><span class="r-title">Review de Arquitetura</span><span class="r-meta">15:00–16:00</span></div></div>
+            <div class="m-row" style="opacity:.55"><span class="time">15:30</span><span class="chk p-high"></span><div class="r-main"><span class="r-title">Revisar PR #142 — OAuth</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-violet)"></i>Engenharia</span></span></div></div>
+            <div class="m-now"></div>
+            <div class="m-row"><span class="time">18:00</span><span class="chk p-high"></span><div class="r-main"><span class="r-title">Lançamento Portal do Cliente v2.4</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-blue)"></i>Trabalho</span><span>3/6</span></span></div></div>
+            <div class="m-row"><span class="time">19:00</span><span class="chk"></span><div class="r-main"><span class="r-title">Comprar café em grãos e filtro V60</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-green)"></i>Pessoal</span></span></div></div>
+            <div class="m-sec-h">Sem horário <span class="cnt">1</span></div>
+            <div class="m-row nt"><span class="chk p-low"></span><div class="r-main"><span class="r-title">Ler DDIA (Cap. 7)</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-orange)"></i>Estudos</span></span></div><span></span></div>
+          </div>
+        </div>
+        <button class="fab rel" type="button" aria-label="Criar" data-goto-sheet><svg class="i"><use href="#i-plus"/></svg><i class="pin" style="top:-10px;left:-10px">4</i></button>
+        <nav class="m-nav rel" aria-label="Navegação">
+          <i class="pin" style="top:-10px;left:14px">5</i>
+          <button type="button" class="on"><span class="ind"><svg class="i"><use href="#i-sun"/></svg></span>Hoje</button>
+          <button type="button"><span class="ind"><svg class="i"><use href="#i-cal"/></svg></span>Calendário</button>
+          <button type="button"><span class="ind"><svg class="i"><use href="#i-inbox"/></svg></span>Tarefas</button>
+          <button type="button"><span class="ind"><svg class="i"><use href="#i-board"/></svg></span>Quadro</button>
+        </nav>
+      </div></div>
+      <div class="ph-cap">
+        <h3>Hoje</h3>
+        <ol>
+          <li><span class="n">1</span><span><b>Cabeçalho compacto</b>Título e data; a busca vira um ícone. A barra de busca fixa sai do topo.</span></li>
+          <li><span class="n">2</span><span><b>Faixa semanal</b>Deslize para trocar de semana; os pontos mostram a carga de cada dia.</span></li>
+          <li><span class="n">3</span><span><b>Atrasadas em uma linha</b>Um aviso com ação direta, em vez de um bloco grande no topo.</span></li>
+          <li><span class="n">4</span><span><b>FAB único</b>Abre a folha de criação (tela 4). Fica no alcance do polegar.</span></li>
+          <li><span class="n">5</span><span><b>Barra inferior M3</b>4 itens com rótulos sempre visíveis, indicador em pílula e área de toque de 52 px.</span></li>
+        </ol>
+      </div>
+    </div>
+
+    <!-- PHONE 2: CALENDÁRIO -->
+    <div class="ph-col">
+      <div class="phone"><div class="screen">
+        <div class="sbar"><span>9:41</span><span class="ic"><i style="width:17px;height:10px"></i><i style="width:24px;height:11px;border-radius:3px"></i></span></div>
+        <div class="m-scroll">
+          <div class="m-head rel">
+            <i class="pin" style="top:0;left:4px">6</i>
+            <button class="m-month-btn" type="button" id="mMonthBtn" aria-expanded="false" aria-controls="mMini">Dezembro<svg class="i"><use href="#i-down"/></svg></button>
+            <span class="sp"></span>
+            <button class="m-ib" type="button" aria-label="Ir para hoje" style="position:relative"><svg class="i"><use href="#i-cal"/></svg><span style="position:absolute;top:19px;font-size:9px;font-weight:700">15</span></button>
+            <button class="m-ib" type="button" aria-label="Mais opções"><svg class="i"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="m-mini" id="mMini"><div><div class="mini-g" id="mMiniGrid"></div></div></div>
+
+          <div class="sched-day today rel">
+            <i class="pin" style="top:6px;right:8px">7</i>
+            <div class="sched-d"><small>TER</small><b>15</b></div>
+            <div class="sched-list">
+              <button class="sb all" type="button" style="--c:var(--c-violet)"><b>Conferência DevCloud Brasil</b></button>
+              <button class="sb" type="button" style="--c:var(--c-violet);opacity:.55"><b>Review de Arquitetura</b><span>15:00 – 16:00</span></button>
+              <div class="sb task" style="opacity:.55"><span class="chk p-high"></span><div><b style="font-size:14px;font-weight:500">Revisar PR #142</b><span>15:30</span></div></div>
+              <div class="sb task"><span class="chk p-high"></span><div><b style="font-size:14px;font-weight:500">Lançamento Portal v2.4</b><span>18:00</span></div></div>
+            </div>
+          </div>
+          <div class="sched-day rel">
+            <i class="pin" style="top:20px;right:8px">8</i>
+            <div class="sched-d"><small>QUA</small><b>16</b></div>
+            <div class="sched-list">
+              <button class="sb all" type="button" style="--c:var(--c-violet)"><b>Conferência DevCloud Brasil</b></button>
+              <button class="sb" type="button" style="--c:var(--c-blue)"><b>Daily Standup — Produto</b><span>09:30 – 09:50</span></button>
+              <div class="sb task"><span class="chk p-med"></span><div><b style="font-size:14px;font-weight:500">Preparar slides da Tech Talk</b><span>15:00</span></div></div>
+              <button class="sb" type="button" style="--c:var(--c-green)"><b>Treino funcional</b><span>18:30 – 19:30</span></button>
+            </div>
+          </div>
+          <div class="sched-day">
+            <div class="sched-d"><small>QUI</small><b>17</b></div>
+            <div class="sched-list">
+              <button class="sb" type="button" style="--c:var(--c-blue)"><b>Daily Standup — Produto</b><span>09:30 – 09:50</span></button>
+              <button class="sb" type="button" style="--c:var(--c-orange)"><b>1:1 com Lia</b><span>14:00 – 14:30</span></button>
+            </div>
+          </div>
+          <div class="sched-day">
+            <div class="sched-d"><small>SEX</small><b>18</b></div>
+            <div class="sched-list">
+              <button class="sb" type="button" style="--c:var(--c-blue)"><b>Retro da sprint</b><span>16:00 – 17:00</span></button>
+            </div>
+          </div>
+        </div>
+        <button class="fab" type="button" aria-label="Criar"><svg class="i"><use href="#i-plus"/></svg></button>
+        <nav class="m-nav" aria-label="Navegação">
+          <button type="button"><span class="ind"><svg class="i"><use href="#i-sun"/></svg></span>Hoje</button>
+          <button type="button" class="on"><span class="ind"><svg class="i"><use href="#i-cal"/></svg></span>Calendário</button>
+          <button type="button"><span class="ind"><svg class="i"><use href="#i-inbox"/></svg></span>Tarefas</button>
+          <button type="button"><span class="ind"><svg class="i"><use href="#i-board"/></svg></span>Quadro</button>
+        </nav>
+      </div></div>
+      <div class="ph-cap">
+        <h3>Calendário (Agenda)</h3>
+        <ol>
+          <li><span class="n">6</span><span><b>O título do mês abre o mini-mês</b>Mesmo padrão do Google Agenda. Toque em “Dezembro” para testar. Libera 3 linhas de controles.</span></li>
+          <li><span class="n">7</span><span><b>Visão Agenda como padrão</b>Lista por dia, sem horários vazios; Mês, Semana e Dia ficam no menu “mais”.</span></li>
+          <li><span class="n">8</span><span><b>Blocos tonais (M3 Expressive)</b>Eventos com fundo suave da cor da lista; tarefas com contorno e checkbox.</span></li>
+        </ol>
+      </div>
+    </div>
+
+    <!-- PHONE 3: TAREFAS -->
+    <div class="ph-col">
+      <div class="phone"><div class="screen">
+        <div class="sbar"><span>9:41</span><span class="ic"><i style="width:17px;height:10px"></i><i style="width:24px;height:11px;border-radius:3px"></i></span></div>
+        <div class="m-scroll">
+          <div class="m-head rel">
+            <i class="pin" style="top:0;left:4px">9</i>
+            <button class="m-month-btn" type="button">Todas<svg class="i"><use href="#i-down"/></svg></button>
+            <span class="sp"></span>
+            <button class="m-ib" type="button" aria-label="Buscar"><svg class="i"><use href="#i-search"/></svg></button>
+            <button class="m-ib" type="button" aria-label="Agrupar e ordenar"><svg class="i"><use href="#i-sort"/></svg></button>
+          </div>
+          <div class="m-chips rel">
+            <button class="m-chip on" type="button">Todas <span class="c">11</span></button>
+            <button class="m-chip" type="button">Hoje <span class="c">5</span></button>
+            <button class="m-chip" type="button"><svg class="i sm"><use href="#i-star"/></svg>Favoritas</button>
+            <button class="m-chip" type="button"><svg class="i sm"><use href="#i-folder"/></svg>Projetos</button>
+            <button class="m-chip" type="button">Concluídas</button>
+          </div>
+          <div class="m-sec rel">
+            <i class="pin" style="top:-16px;right:10px">10</i>
+            <div class="m-sec-h" style="color:var(--danger)">Atrasadas <span class="cnt" style="color:inherit">2</span></div>
+            <div class="swipe rel">
+              <i class="pin" style="top:6px;left:24px">11</i>
+              <div class="acts"><button class="later" type="button"><svg class="i"><use href="#i-snooze"/></svg>Adiar</button><button class="del" type="button"><svg class="i"><use href="#i-trash"/></svg>Excluir</button></div>
+              <div class="m-row nt"><span class="chk p-med"></span><div class="r-main"><span class="r-title">Renovar certificado e DNSSEC</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-violet)"></i>Engenharia</span></span></div><span class="r-right"><span class="danger">13 dez</span></span></div>
+            </div>
+            <div class="m-row nt"><span class="chk p-high"></span><div class="r-main"><span class="r-title">Enviar proposta — Acme Corp</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-blue)"></i>Trabalho</span></span></div><span class="r-right"><span class="danger">Ontem</span></span></div>
+            <div class="m-sec-h">Hoje <span class="cnt">3</span></div>
+            <div class="m-row nt"><span class="chk p-high"></span><div class="r-main"><span class="r-title">Revisar PR #142 — OAuth</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-violet)"></i>Engenharia</span></span></div><span class="r-right"><span class="accent">15:30</span></span></div>
+            <div class="m-row nt"><span class="chk p-high"></span><div class="r-main"><span class="r-title">Lançamento Portal v2.4</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-blue)"></i>Trabalho</span><span>3/6</span></span></div><span class="r-right"><span class="accent">18:00</span></span></div>
+            <div class="m-row nt"><span class="chk"></span><div class="r-main"><span class="r-title">Comprar café e filtro V60</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-green)"></i>Pessoal</span></span></div><span class="r-right"><span class="accent">19:00</span></span></div>
+            <div class="m-sec-h">Amanhã <span class="cnt">1</span></div>
+            <div class="m-row nt"><span class="chk p-med"></span><div class="r-main"><span class="r-title">Preparar slides da Tech Talk</span><span class="r-meta"><span><i class="ldot" style="--c:var(--c-violet)"></i>Engenharia</span></span></div><span class="r-right"><span>15:00</span></span></div>
+          </div>
+        </div>
+        <button class="fab" type="button" aria-label="Criar"><svg class="i"><use href="#i-plus"/></svg></button>
+        <nav class="m-nav" aria-label="Navegação">
+          <button type="button"><span class="ind"><svg class="i"><use href="#i-sun"/></svg></span>Hoje</button>
+          <button type="button"><span class="ind"><svg class="i"><use href="#i-cal"/></svg></span>Calendário</button>
+          <button type="button" class="on"><span class="ind"><svg class="i"><use href="#i-inbox"/></svg></span>Tarefas</button>
+          <button type="button"><span class="ind"><svg class="i"><use href="#i-board"/></svg></span>Quadro</button>
+        </nav>
+      </div></div>
+      <div class="ph-cap">
+        <h3>Tarefas</h3>
+        <ol>
+          <li><span class="n">9</span><span><b>Seletor de lista no título</b>Listas personalizadas abrem numa folha, sem drawer lateral.</span></li>
+          <li><span class="n">10</span><span><b>Filtros rápidos em chips</b>Hoje, Favoritas, Projetos e Concluídas, roláveis na horizontal.</span></li>
+          <li><span class="n">11</span><span><b>Deslizar para agir</b>Arraste para a esquerda para adiar ou excluir; para a direita, conclui (TickTick). Cada ação também fica no menu de detalhes, para quem não usa gestos.</span></li>
+        </ol>
+      </div>
+    </div>
+
+    <!-- PHONE 4: CRIAR -->
+    <div class="ph-col" id="phoneSheet">
+      <div class="phone"><div class="screen">
+        <div class="sbar"><span>9:41</span><span class="ic"><i style="width:17px;height:10px"></i><i style="width:24px;height:11px;border-radius:3px"></i></span></div>
+        <div class="m-scroll" style="pointer-events:none" aria-hidden="true">
+          <div class="m-head"><div><h1>Hoje</h1><p class="sub">Terça, 15 de dezembro</p></div></div>
+          <div class="m-sec">
+            <div class="m-sec-h">Agenda</div>
+            <div class="m-row"><span class="time">18:00</span><span class="chk p-high"></span><div class="r-main"><span class="r-title">Lançamento Portal v2.4</span></div></div>
+            <div class="m-row"><span class="time">19:00</span><span class="chk"></span><div class="r-main"><span class="r-title">Comprar café</span></div></div>
+          </div>
+        </div>
+        <div class="scrim"></div>
+        <div class="sheet rel" role="dialog" aria-label="Criar item">
+          <div class="grab"></div>
+          <div class="seg rel" role="group" aria-label="Tipo"><i class="pin" style="top:-8px;right:-14px">13</i><button type="button" aria-pressed="true">Tarefa</button><button type="button" aria-pressed="false">Evento</button></div>
+          <div class="nl rel"><i class="pin" style="top:4px;left:-2px">12</i>Revisar PR <mark>amanhã 15h</mark> <mark>#Engenharia</mark> <mark class="r">!alta</mark><span class="caret"></span></div>
+          <div class="nl-desc">Adicionar descrição</div>
+          <div class="qa-chips"><span class="chip"><svg class="i xs"><use href="#i-cal"/></svg>Amanhã, 15:00</span><span class="chip neutral"><span class="ldot" style="--c:var(--c-violet)"></span>Engenharia</span><span class="chip red"><svg class="i xs"><use href="#i-flag"/></svg>Alta</span></div>
+          <div class="tbar rel">
+            <i class="pin" style="top:-6px;left:4px">14</i>
+            <button class="m-ib" type="button" aria-label="Data"><svg class="i"><use href="#i-cal"/></svg></button>
+            <button class="m-ib" type="button" aria-label="Prioridade"><svg class="i"><use href="#i-flag"/></svg></button>
+            <button class="m-ib" type="button" aria-label="Lista"><svg class="i"><use href="#i-hash"/></svg></button>
+            <button class="m-ib" type="button" aria-label="Etiquetas"><svg class="i"><use href="#i-tag"/></svg></button>
+            <button class="m-ib" type="button" aria-label="Checklist"><svg class="i"><use href="#i-list"/></svg></button>
+            <button class="send" type="button" aria-label="Salvar"><svg class="i"><use href="#i-up"/></svg></button>
+          </div>
+          <div class="kbd" aria-hidden="true">
+            <div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div><i></i><i class="w"></i><i></i></div>
+          </div>
+        </div>
+      </div></div>
+      <div class="ph-cap">
+        <h3>Criar (folha inferior)</h3>
+        <ol>
+          <li><span class="n">12</span><span><b>Linguagem natural</b>Data, hora, lista e prioridade são reconhecidas e destacadas enquanto você digita.</span></li>
+          <li><span class="n">13</span><span><b>Tarefa e Evento no mesmo fluxo</b>Um toque alterna o tipo; os campos se adaptam. Substitui três botões.</span></li>
+          <li><span class="n">14</span><span><b>Atalhos acima do teclado</b>Data, prioridade, lista, etiquetas e checklist sem abrir o modal completo.</span></li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TOKENS ============ -->
+<section class="doc-sec" id="tokens">
+  <p class="eyebrow">05 · Fundamentos</p>
+  <h2>Tokens para a implementação</h2>
+  <p class="lead">Direção: <b>Minimalismo / Swiss</b> (sugestão do ui-ux-pro-max para ferramentas de produtividade), com superfícies planas, uma cor de destaque e tipografia Inter. O azul atual foi mantido como padrão por continuidade de marca; o teal sugerido pela base de dados está disponível no alternador do topo.</p>
+  <div class="tok-grid">
+    <div class="card">
+      <h3>Cores (tema ativo)</h3>
+      <div class="sw">
+        <div><i style="background:var(--bg)"></i><b>bg</b>Fundo</div>
+        <div><i style="background:var(--bg-subtle)"></i><b>bg-subtle</b>Lateral</div>
+        <div><i style="background:var(--line)"></i><b>line</b>Divisor</div>
+        <div><i style="background:var(--fg)"></i><b>fg</b>Texto</div>
+        <div><i style="background:var(--fg-3)"></i><b>fg-3</b>Meta (4.5:1)</div>
+        <div><i style="background:var(--accent)"></i><b>accent</b>Ação</div>
+        <div><i style="background:var(--accent-soft)"></i><b>accent-soft</b>Seleção</div>
+        <div><i style="background:var(--danger)"></i><b>danger</b>Atraso</div>
+      </div>
+      <p class="sub-h">Prioridade (checkbox)</p>
+      <div class="sw">
+        <div><i style="background:var(--p-high)"></i><b>Alta</b></div>
+        <div><i style="background:var(--p-med)"></i><b>Média</b></div>
+        <div><i style="background:var(--p-low)"></i><b>Baixa</b></div>
+        <div><i style="background:var(--p-none)"></i><b>Nenhuma</b></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Tipografia (Inter)</h3>
+      <div class="scale">
+        <div><small>Título 22/600</small><span style="font-size:22px;font-weight:600;letter-spacing:-.02em">Hoje</span></div>
+        <div><small>Mobile 26/700</small><span style="font-size:26px;font-weight:700;letter-spacing:-.025em">Dezembro</span></div>
+        <div><small>Item 14/500</small><span style="font-size:14px;font-weight:500">Revisar PR #142</span></div>
+        <div><small>Grupo 13/600</small><span style="font-size:13px;font-weight:600">Atrasadas</span></div>
+        <div><small>Meta 12/400</small><span style="font-size:12px;color:var(--fg-3)">Engenharia · 3/6</span></div>
+      </div>
+      <p class="sub-h">Números tabulares</p>
+      <p style="margin:0;color:var(--fg-2);font-size:13.5px">Horários e contagens usam <code>font-variant-numeric: tabular-nums</code> para alinhar colunas sem fonte mono.</p>
+    </div>
+    <div class="card">
+      <h3>Regras de limpeza</h3>
+      <ol class="rules">
+        <li><b>Agrupar por espaço, não por caixa.</b> No máximo um nível de superfície por tela.</li>
+        <li><b>Cor tem função:</b> destaque = ação ou seleção; vermelho = atraso; cores de lista só em pontos de 8 px.</li>
+        <li><b>Uma linha de metadados</b> por item; o resto vai para os Detalhes.</li>
+        <li><b>Ações secundárias aparecem no hover ou foco</b> e continuam acessíveis por teclado.</li>
+        <li><b>Raios:</b> 6 px (chips), 10 px (cartões e inputs), 14 px (folhas e painéis).</li>
+        <li><b>Movimento:</b> 150–280 ms com <code>ease-out</code>; respeita <code>prefers-reduced-motion</code>.</li>
+        <li><b>Toque:</b> mínimo de 44 px no mobile; a barra inferior usa 52 px.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<footer>Mock estático para discussão: dados do modo demo do LP Agenda. Referências: TickTick (v8, web/iOS) e Google Agenda (Material 3 Expressive, 2025).</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const root = document.documentElement;
+  const toastEl = $('#toast');
+  let toastT;
+  const toast = (m) => { toastEl.textContent = m; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2200); };
+
+  /* ---------- doc controls ---------- */
+  $$('[data-theme-btn]').forEach(b => b.addEventListener('click', () => {
+    root.dataset.theme = b.dataset.themeBtn;
+    $$('[data-theme-btn]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  }));
+  $$('[data-accent-btn]').forEach(b => b.addEventListener('click', () => {
+    root.dataset.accent = b.dataset.accentBtn;
+    $$('[data-accent-btn]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  }));
+  $('#pinToggle').addEventListener('change', e => document.body.classList.toggle('hide-pins', !e.target.checked));
+
+  /* ---------- desktop navigation ---------- */
+  const app = $('#dApp');
+  const urls = { home: 'hoje', cal: 'calendario', tasks: 'tarefas', board: 'quadro' };
+  const setView = (v) => {
+    app.dataset.view = v;
+    $$('.d-side nav .nav-item').forEach(n => n.classList.toggle('active', n.dataset.go === v));
+    $$('.note-v').forEach(n => n.classList.toggle('on', n.dataset.note === v));
+    $('#fakeUrl').textContent = 'agenda.lp.dev/' + urls[v];
+  };
+  $$('.d-side [data-go]').forEach(b => b.addEventListener('click', () => setView(b.dataset.go)));
+  setView('home');
+
+  /* ---------- groups collapse ---------- */
+  $$('[data-toggle]').forEach(t => t.addEventListener('click', () => {
+    const g = t.closest('[data-collapsible]');
+    const c = g.classList.toggle('collapsed');
+    t.setAttribute('aria-expanded', !c);
+  }));
+
+  /* ---------- check tasks ---------- */
+  document.addEventListener('click', e => {
+    const c = e.target.closest('.d-app .chk');
+    if (!c || c.tagName !== 'BUTTON') return;
+    const row = c.closest('.row');
+    const done = row.classList.toggle('done');
+    c.setAttribute('aria-label', done ? 'Reabrir tarefa' : 'Concluir tarefa');
+    if (done) toast('Tarefa concluída');
+  });
+
+  /* ---------- reschedule overdue ---------- */
+  $('[data-reschedule]').addEventListener('click', () => {
+    const rows = $$('[data-rows-overdue] .row');
+    const target = $('[data-rows-nt]');
+    rows.forEach(r => {
+      const t = r.querySelector('.time'); t.remove();
+      target.prepend(r);
+    });
+    $('[data-nt-count]').textContent = target.children.length;
+    const g = $('[data-rows-overdue]').closest('.group');
+    g.style.display = 'none';
+    toast('2 tarefas movidas para hoje');
+  });
+
+  /* ---------- detail panel ---------- */
+  const detail = $('#detail');
+  const openDetail = (title) => {
+    $('#dtTitle').textContent = title;
+    app.classList.add('detail-open');
+    detail.setAttribute('aria-hidden', 'false');
+  };
+  const closeDetail = () => { app.classList.remove('detail-open'); detail.setAttribute('aria-hidden', 'true'); };
+  document.addEventListener('click', e => {
+    const o = e.target.closest('.d-app [data-open]');
+    if (!o) return;
+    const host = o.closest('[data-task]') || o;
+    openDetail(host.dataset.task || o.textContent.trim());
+  });
+  $('#closeDetail').addEventListener('click', closeDetail);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && app.classList.contains('detail-open')) closeDetail(); });
+
+  /* ---------- quick add (natural language) ---------- */
+  const listMap = { trabalho: ['Trabalho & Produto', 'var(--c-blue)'], engenharia: ['Engenharia', 'var(--c-violet)'], eng: ['Engenharia', 'var(--c-violet)'], pessoal: ['Pessoal & Saúde', 'var(--c-green)'], estudos: ['Estudos & Leitura', 'var(--c-orange)'] };
+  const days = { hoje: 'Hoje', amanha: 'Amanhã', 'amanhã': 'Amanhã', seg: 'Seg', segunda: 'Seg', ter: 'Ter', terca: 'Ter', 'terça': 'Ter', qua: 'Qua', quarta: 'Qua', qui: 'Qui', quinta: 'Qui', sex: 'Sex', sexta: 'Sex', sab: 'Sáb', 'sáb': 'Sáb', sabado: 'Sáb', dom: 'Dom', domingo: 'Dom' };
+  const parse = (v) => {
+    const out = { title: v, day: null, time: null, list: null, prio: null };
+    const dm = v.match(/(?:^|\s)(hoje|amanh[aã]|seg(?:unda)?|ter(?:[cç]a)?|qua(?:rta)?|qui(?:nta)?|sex(?:ta)?|s[aá]b(?:ado)?|dom(?:ingo)?)(?=\s|$)/i);
+    if (dm) { out.day = days[dm[1].toLowerCase()] || dm[1]; out.title = out.title.replace(dm[0], ' '); }
+    const tm = v.match(/(?:^|\s)(\d{1,2})(?:h(\d{2})?|:(\d{2}))(?=\s|$)/i);
+    if (tm) { const h = tm[1].padStart(2, '0'); const m = tm[2] || tm[3] || '00'; out.time = h + ':' + m; out.title = out.title.replace(tm[0], ' '); }
+    const lm = v.match(/#([\wÀ-ú]+)/);
+    if (lm) { out.list = listMap[lm[1].toLowerCase()] || [lm[1], 'var(--fg-3)']; out.title = out.title.replace(lm[0], ' '); }
+    const pm = v.match(/!(alta|m[eé]dia|baixa)/i);
+    if (pm) { const p = pm[1].toLowerCase(); out.prio = p.startsWith('a') ? 'high' : p.startsWith('b') ? 'low' : 'med'; out.title = out.title.replace(pm[0], ' '); }
+    out.title = out.title.replace(/\s+/g, ' ').trim();
+    return out;
+  };
+  const prioLabel = { high: 'Alta', med: 'Média', low: 'Baixa' };
+  $$('[data-qa]').forEach(inp => {
+    const chips = inp.parentElement.querySelector('[data-qa-chips]');
+    inp.addEventListener('input', () => {
+      const p = parse(inp.value);
+      let h = '';
+      if (p.day || p.time) h += `<span class="chip"><svg class="i xs"><use href="#i-cal"/></svg>${[p.day || 'Hoje', p.time].filter(Boolean).join(', ')}</span>`;
+      if (p.list) h += `<span class="chip neutral"><span class="ldot" style="--c:${p.list[1]}"></span>${p.list[0]}</span>`;
+      if (p.prio) h += `<span class="chip ${p.prio === 'high' ? 'red' : 'neutral'}"><svg class="i xs"><use href="#i-flag"/></svg>${prioLabel[p.prio]}</span>`;
+      chips.innerHTML = h;
+    });
+    inp.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || !inp.value.trim()) return;
+      const p = parse(inp.value);
+      const target = $('[data-rows-nt]');
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.dataset.task = p.title || inp.value;
+      const meta = [p.list ? `<span><i class="ldot" style="--c:${p.list[1]}"></i>${p.list[0]}</span>` : '', (p.day || p.time) ? `<span>${[p.day, p.time].filter(Boolean).join(', ')}</span>` : ''].join('');
+      row.innerHTML = `<button class="chk ${p.prio ? 'p-' + p.prio : ''}" type="button" aria-label="Concluir tarefa"></button><button class="r-main" type="button" data-open><span class="r-title"></span><span class="r-meta">${meta}</span></button><span class="r-right"></span>`;
+      row.querySelector('.r-title').textContent = p.title || inp.value;
+      target.prepend(row);
+      $('[data-nt-count]').textContent = target.children.length;
+      inp.value = ''; chips.innerHTML = '';
+      if (app.dataset.view !== 'home') setView('home');
+      toast('Tarefa criada');
+    });
+  });
+  $$('[data-focus-qa]').forEach(b => b.addEventListener('click', () => b.closest('.d-view').querySelector('[data-qa]')?.focus()));
+  document.addEventListener('keydown', e => {
+    const t = e.target;
+    if (e.key.toLowerCase() !== 'n' || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test(t.tagName) || t.isContentEditable) return;
+    const r = app.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight) return;
+    const q = $('.d-view[data-v="' + app.dataset.view + '"] [data-qa]') || $('[data-qa]');
+    if (q) { e.preventDefault(); if (!q.closest('.d-view').offsetParent) setView('home'); q.focus(); }
+  });
+
+  /* ---------- month grid (Dec 2026) ---------- */
+  const daily = { t: '09:30', n: 'Daily Standup', c: 'blue' };
+  const M = {
+    '12-11': [daily],
+    '12-13': [{ t: '10:00', n: 'Renovar certificado', task: 1, late: 1 }, { t: '14:00', n: 'Workshop de UX', c: 'teal' }],
+    '12-14': [daily, { t: '16:30', n: 'Enviar proposta', task: 1, late: 1 }],
+    '12-15': [{ all: 'Conferência DevCloud Brasil', c: 'violet', span: 'start' }, daily, { t: '12:30', n: 'Almoço time Design', c: 'teal' }, { t: '15:00', n: 'Review de Arquitetura', c: 'violet' }, { t: '15:30', n: 'Revisar PR #142', task: 1 }, { t: '18:00', n: 'Lançamento Portal', task: 1 }, { t: '19:00', n: 'Comprar café', task: 1 }],
+    '12-16': [{ all: 'Conferência DevCloud Brasil', c: 'violet', span: 'end' }, daily, { t: '15:00', n: 'Preparar slides', task: 1 }, { t: '18:30', n: 'Treino', c: 'green' }],
+    '12-17': [daily, { t: '11:00', n: 'Migração Edge', task: 1 }, { t: '14:00', n: '1:1 com Lia', c: 'orange' }],
+    '12-18': [daily, { t: '09:30', n: 'Consulta odonto', task: 1 }, { t: '16:00', n: 'Retro da sprint', c: 'blue' }],
+    '12-20': [{ t: '14:00', n: 'Design System', task: 1 }],
+    '12-21': [daily, { t: '20:00', n: 'Backup mensal', task: 1 }],
+    '12-22': [daily, { t: '10:00', n: 'Fechamento do mês', c: 'orange' }],
+    '12-23': [daily, { t: '18:30', n: 'Treino', c: 'green' }],
+    '12-24': [{ all: 'Véspera de Natal', c: 'green' }, daily],
+    '12-25': [{ all: 'Hackathon interno', c: 'pink', span: 'start' }, { all: 'Natal', c: 'green' }],
+    '12-26': [{ all: 'Hackathon interno', c: 'pink', span: 'mid' }],
+    '12-27': [{ all: 'Hackathon interno', c: 'pink', span: 'end' }],
+    '12-28': [daily], '12-29': [daily], '12-30': [daily, { t: '18:30', n: 'Treino', c: 'green' }], '12-31': [daily, { t: '14:00', n: '1:1 com Lia', c: 'orange' }],
+    '1-1': [{ all: 'Confraternização Universal', c: 'green' }], '1-4': [daily], '1-5': [daily], '1-6': [daily], '1-7': [daily], '1-8': [daily]
+  };
+  const wd = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
+  const mg = $('#monthGrid');
+  let mh = '<i class="pin" style="top:60px;left:calc(28.57% + 40px)">9</i><i class="pin" style="top:36px;left:calc(28.57% + 20px)">10</i>';
+  wd.forEach(d => mh += `<div class="wh">${d}</div>`);
+  const start = new Date(2026, 10, 29);
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const m = d.getMonth() + 1, day = d.getDate(), col = i % 7;
+    const key = m + '-' + day;
+    const out = m !== 12;
+    const cls = ['cell', out ? 'out' : '', (m === 12 && day === 15) ? 'today' : '', (col === 0 || col === 6) ? 'weekend' : '', (day === 1) ? 'first' : ''].join(' ');
+    const label = day === 1 ? (m === 1 ? '1 jan' : '1 dez') : day;
+    let evs = (M[key] || []);
+    const maxShow = 4;
+    let inner = '';
+    evs.slice(0, evs.length > maxShow ? maxShow - 1 : maxShow).forEach(e => {
+      if (e.all) {
+        const sp = e.span || '';
+        const contL = (sp === 'mid' || sp === 'end') && col === 0 ? 'cont-l' : '';
+        const contR = (sp === 'start' || sp === 'mid') && col === 6 ? 'cont-r' : '';
+        const ghost = (sp === 'mid' || sp === 'end') && col !== 0 ? 'ghost' : '';
+        inner += `<div class="ev all ${sp} ${contL} ${contR} ${ghost}" style="--c:var(--c-${e.c})"><span class="n">${e.all}</span></div>`;
+      } else if (e.task) {
+        inner += `<div class="ev ${e.late ? 'late' : ''}"><span class="tk"></span><span class="t">${e.t}</span><span class="n">${e.n}</span></div>`;
+      } else {
+        inner += `<div class="ev"><span class="ldot" style="--c:var(--c-${e.c})"></span><span class="t">${e.t}</span><span class="n">${e.n}</span></div>`;
+      }
+    });
+    if (evs.length > maxShow) inner += `<div class="ev more">+${evs.length - (maxShow - 1)} mais</div>`;
+    mh += `<div class="${cls}"><span class="dnum">${label}</span>${inner}</div>`;
+  }
+  mg.innerHTML = mh;
+
+  /* ---------- week grid ---------- */
+  const W = [
+    { d: 0, s: 10, n: 'Renovar certificado', task: 1, pc: 'var(--danger)' }, { d: 0, s: 14, e: 16, n: 'Workshop de UX', c: 'teal' },
+    { d: 1, s: 9.5, e: 9.84, n: 'Daily Standup', c: 'blue' }, { d: 1, s: 16.5, n: 'Enviar proposta', task: 1, pc: 'var(--danger)' },
+    { d: 2, s: 9.5, e: 9.84, n: 'Daily Standup', c: 'blue' }, { d: 2, s: 12.5, e: 13.5, n: 'Almoço com time de Design', c: 'teal' }, { d: 2, s: 15, e: 16, n: 'Review de Arquitetura', c: 'violet', half: 'l' }, { d: 2, s: 15.5, n: 'Revisar PR #142', task: 1, pc: 'var(--p-high)', half: 'r' }, { d: 2, s: 18, n: 'Lançamento Portal', task: 1, pc: 'var(--p-high)' }, { d: 2, s: 19, n: 'Comprar café', task: 1 },
+    { d: 3, s: 9.5, e: 9.84, n: 'Daily Standup', c: 'blue' }, { d: 3, s: 15, n: 'Preparar slides', task: 1, pc: 'var(--p-med)' }, { d: 3, s: 18.5, e: 19.5, n: 'Treino funcional', c: 'green' },
+    { d: 4, s: 9.5, e: 9.84, n: 'Daily Standup', c: 'blue' }, { d: 4, s: 11, n: 'Migração Edge', task: 1, pc: 'var(--p-high)' }, { d: 4, s: 14, e: 14.5, n: '1:1 com Lia', c: 'orange' },
+    { d: 5, s: 9.5, e: 9.84, n: 'Daily Standup', c: 'blue', half: 'l' }, { d: 5, s: 9.5, n: 'Consulta odonto', task: 1, half: 'r' }, { d: 5, s: 16, e: 17, n: 'Retro da sprint', c: 'blue' }
+  ];
+  const H0 = 8, H1 = 21, PX = 48;
+  const fmt = h => String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.round((h % 1) * 60)).padStart(2, '0');
+  const wDays = [['DOM', 13], ['SEG', 14], ['TER', 15], ['QUA', 16], ['QUI', 17], ['SEX', 18], ['SÁB', 19]];
+  let wh = '<div class="wk-head"><div></div>' + wDays.map(([a, b]) => `<div class="${b === 15 ? 'today' : ''}"><small>${a}</small><b>${b}</b></div>`).join('') + '</div>';
+  wh += '<div class="wk-all"><span class="lbl">dia todo</span><span></span><span></span><div class="ev all" style="--c:var(--c-violet);grid-column:4 / 6;margin:0 3px"><span class="n">Conferência DevCloud Brasil</span></div></div>';
+  wh += '<div class="wk-scroll" id="wkScroll"><div class="wk-grid"><div class="wk-hours">';
+  for (let h = H0; h < H1; h++) wh += `<div>${h === H0 ? '' : String(h).padStart(2, '0') + ':00'}</div>`;
+  wh += '</div>';
+  for (let d = 0; d < 7; d++) {
+    wh += `<div class="wk-col" style="height:${(H1 - H0) * PX}px">`;
+    W.filter(e => e.d === d).forEach(e => {
+      const top = (e.s - H0) * PX;
+      const half = e.half === 'l' ? 'right:50%;' : e.half === 'r' ? 'left:50%;' : '';
+      if (e.task) wh += `<div class="blk task" style="top:${top}px;${half}${e.pc ? '--pc:' + e.pc : ''}"><i></i><b>${e.n}</b></div>`;
+      else { const hgt = Math.max((e.e - e.s) * PX - 2, 20); wh += `<div class="blk" style="--c:var(--c-${e.c});top:${top}px;height:${hgt}px;${half}"><b>${e.n}</b>${hgt > 30 ? `<span>${fmt(e.s)} – ${fmt(e.e)}</span>` : ''}</div>`; }
+    });
+    if (d === 2) wh += `<div class="wk-now" style="top:${(16 + 39 / 60 - H0) * PX}px" aria-label="Agora 16:39"></div>`;
+    wh += '</div>';
+  }
+  wh += '</div></div>';
+  $('#weekGrid').innerHTML = wh;
+
+  $$('[data-calv]').forEach(b => b.addEventListener('click', () => {
+    const v = b.dataset.calv;
+    $$('[data-calv]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    $('#monthGrid').hidden = v !== 'month';
+    $('#weekGrid').hidden = v !== 'week';
+    $('#calTitle').textContent = v === 'week' ? '13 – 19 dez 2026' : 'Dezembro 2026';
+    if (v === 'week') $('#wkScroll').scrollTop = PX * 0.5;
+  }));
+  // style: hidden attribute must override display:grid/flex
+  const st = document.createElement('style'); st.textContent = '.month[hidden],.week[hidden]{display:none!important}'; document.head.append(st);
+
+  /* ---------- mini months ---------- */
+  const buildMini = (opts) => {
+    let h = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<span class="wd">${x}</span>`).join('');
+    for (let i = 0; i < 35; i++) {
+      const d = new Date(start); d.setDate(start.getDate() + i);
+      const m = d.getMonth() + 1, day = d.getDate(), col = i % 7;
+      const inWeek = m === 12 && day >= 13 && day <= 19;
+      const c = [m !== 12 ? 'out' : '', day === 15 && m === 12 ? 'today' : '', opts.week && inWeek && day !== 15 ? 'wk' : '', opts.week && inWeek && col === 0 ? 'first' : '', opts.week && inWeek && col === 6 ? 'last' : '', opts.dots && M[m + '-' + day] ? 'ev-dot' : ''].join(' ');
+      h += `<span class="${c}">${day}</span>`;
+    }
+    return h;
+  };
+  $('#miniMonth').innerHTML = `<div class="mini-h">Dezembro 2026<div><button class="icon-btn" type="button" aria-label="Mês anterior"><svg class="i sm"><use href="#i-left"/></svg></button><button class="icon-btn" type="button" aria-label="Próximo mês"><svg class="i sm"><use href="#i-right"/></svg></button></div></div><div class="mini-g">${buildMini({ week: true })}</div>`;
+  $('#mMiniGrid').innerHTML = buildMini({ dots: true });
+  const mBtn = $('#mMonthBtn');
+  mBtn.addEventListener('click', () => {
+    const open = $('#mMini').classList.toggle('open');
+    mBtn.setAttribute('aria-expanded', open);
+  });
+
+  /* ---------- URL params (para compartilhar estados) ---------- */
+  const qp = new URLSearchParams(location.search);
+  if (qp.get('theme')) $(`[data-theme-btn="${qp.get('theme')}"]`)?.click();
+  if (qp.get('accent')) $(`[data-accent-btn="${qp.get('accent')}"]`)?.click();
+  if (qp.get('view')) setView(qp.get('view'));
+  if (qp.get('calv')) $(`[data-calv="${qp.get('calv')}"]`)?.click();
+  if (qp.get('detail')) openDetail('Revisar PR #142 — Autenticação OAuth');
+  if (qp.get('mini')) mBtn.click();
+  if (qp.get('focus')) { const keep = qp.get('focus'); $$('body > section, body > footer').forEach(s => { if (s.id !== keep) s.style.display = 'none'; }); }
+
+  /* ---------- FAB → sheet phone ---------- */
+  $('[data-goto-sheet]').addEventListener('click', () => $('#phoneSheet').scrollIntoView({ behavior: 'smooth', block: 'center' }));
+})();
+</script>
+</body>
+</html>

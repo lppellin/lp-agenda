@@ -1,29 +1,46 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarPlus, Check, CheckSquare, Plus, Repeat, Star } from 'lucide-react';
+import { Check, CheckSquare, ChevronDown, Clock, Plus, Repeat, Star } from 'lucide-react';
 import type { CalendarEvent, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { getChecklistStats, getReminderStatus, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
+import {
+  formatReminderShort,
+  getChecklistStats,
+  getReminderSortTimestamp,
+  getReminderStatus,
+  isOverdue,
+  MONTHS_PT,
+  pad,
+  toDateStr,
+  WEEKDAYS_SHORT
+} from '../../utils/dates';
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
 import { expandEventsForDate, expandTasksForDate, type ExpandedCalendarEvent } from '../../utils/recurrence';
-import { MobileHomeTrackingBlock } from '../../components/layout/RightFocusPanel';
+import { QuickAddBar } from '../../components/ui/QuickAddBar';
+import { AccountMenuControls } from '../../components/layout/AccountMenuControls';
 
 type AgendaEntry =
   | { kind: 'holiday'; time: '00:00'; allDay: true; raw: BrazilHoliday }
   | { kind: 'event'; time: string; allDay: boolean; raw: ExpandedCalendarEvent }
-  | { kind: 'task'; time: string; allDay: boolean; raw: TaskItem; isProjectedOccurrence: boolean; isRecurring: boolean; occurrenceDate: string };
+  | {
+      kind: 'task';
+      time: string;
+      allDay: boolean;
+      raw: TaskItem;
+      isProjectedOccurrence: boolean;
+      isRecurring: boolean;
+      occurrenceDate: string;
+    };
 
-type UpcomingRange = 3 | 7;
-
-const UPCOMING_DAYS_STORAGE_KEY = 'lp_agenda_home_upcoming_days';
-
-function readUpcomingRange(): UpcomingRange {
-  try {
-    return localStorage.getItem(UPCOMING_DAYS_STORAGE_KEY) === '3' ? 3 : 7;
-  } catch {
-    return 7;
-  }
-}
+const WEEKDAYS_FULL = [
+  'Domingo',
+  'Segunda-feira',
+  'Terça-feira',
+  'Quarta-feira',
+  'Quinta-feira',
+  'Sexta-feira',
+  'Sábado'
+];
 
 function getEntriesForDate(
   dateStr: string,
@@ -60,363 +77,497 @@ function getEntriesForDate(
   return entries;
 }
 
-function formatEventAgendaTime(ev: ExpandedCalendarEvent): string {
-  if (ev.spanTotalDays > 1) {
-    if (ev.allDay) return `Dia inteiro (${ev.spanDayIndex}/${ev.spanTotalDays})`;
-    if (ev.spanDayIndex === 1) return `${ev.startTime} (${ev.spanDayIndex}/${ev.spanTotalDays})`;
-    if (ev.spanDayIndex === ev.spanTotalDays) return `Até ${ev.endTime} (${ev.spanDayIndex}/${ev.spanTotalDays})`;
-    return `Dia inteiro (${ev.spanDayIndex}/${ev.spanTotalDays})`;
-  }
-  if (ev.allDay) return 'Dia inteiro';
-  return ev.endTime ? `${ev.startTime} – ${ev.endTime}` : ev.startTime;
-}
-
 export function HomeView() {
   const {
     events,
     items,
+    lists,
+    weekStartsOn,
     showBrazilHolidays,
     holidaysVersion,
     calendarLayers,
-    setRightPanelOpen,
+    editingItemId,
     openEventModal,
     openItemModal,
-    openNewEventModal,
-    openNewItemModal,
+    saveItem,
     toggleItemCompleted,
-    toggleItemStarred
+    toggleItemStarred,
+    notify
   } = useWorkspace();
 
-  const [upcomingDays, setUpcomingDays] = useState<UpcomingRange>(readUpcomingRange);
-
-  // Keep right Acompanhamento panel expanded by default when entering Home
-  useEffect(() => {
-    setRightPanelOpen(true);
-  }, [setRightPanelOpen]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(UPCOMING_DAYS_STORAGE_KEY, String(upcomingDays));
-    } catch {
-      // ignore storage errors
-    }
-  }, [upcomingDays]);
-
   const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const day = now.getDate();
   const todayStr = toDateStr(now);
-  const fullDateLabel = `${WEEKDAYS_SHORT[now.getDay()]}, ${day} de ${MONTHS_PT[month]} de ${year}`;
+  const nowTimeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+  const [selectedDateStr, setSelectedDateStr] = useState<string>(todayStr);
+  const [overdueOpen, setOverdueOpen] = useState(true);
+  const qaInputRef = useRef<HTMLInputElement>(null);
+
+  const selectedDate = useMemo(() => {
+    const [y, m, d] = selectedDateStr.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }, [selectedDateStr]);
+
+  const isViewingToday = selectedDateStr === todayStr;
+
+  const weekDays = useMemo(() => {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diff = (start.getDay() - weekStartsOn + 7) % 7;
+    start.setDate(start.getDate() - diff);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      const str = toDateStr(d);
+      const dayEntries = getEntriesForDate(str, events, items, showBrazilHolidays);
+      const dotColors: string[] = [];
+      for (const e of dayEntries) {
+        if (dotColors.length >= 3) break;
+        if (e.kind === 'event') dotColors.push(e.raw.color);
+        else if (e.kind === 'holiday') dotColors.push(calendarLayers.holidays.color);
+        else {
+          const list = lists.find((l) => l.id === e.raw.listId);
+          dotColors.push(list?.color || calendarLayers.reminders.color);
+        }
+      }
+      return {
+        date: d,
+        str,
+        wd: WEEKDAYS_SHORT[d.getDay()],
+        num: d.getDate(),
+        isToday: str === todayStr,
+        dots: dotColors
+      };
+    });
+  }, [todayStr, weekStartsOn, events, items, showBrazilHolidays, holidaysVersion, lists, calendarLayers]);
 
   const entries = useMemo(
-    () => getEntriesForDate(todayStr, events, items, showBrazilHolidays),
-    [todayStr, events, items, showBrazilHolidays, holidaysVersion]
+    () => getEntriesForDate(selectedDateStr, events, items, showBrazilHolidays),
+    [selectedDateStr, events, items, showBrazilHolidays, holidaysVersion]
   );
-  const allDayEntries = entries.filter((e) => e.allDay);
-  const timedEntries = entries.filter((e) => !e.allDay);
 
-  const upcomingGroups = useMemo(() => {
-    const groups: Array<{ date: Date; dateStr: string; entries: AgendaEntry[] }> = [];
-    for (let offset = 1; offset <= upcomingDays; offset++) {
-      const d = new Date(year, month, day + offset);
-      const dateStr = toDateStr(d);
-      const dayEntries = getEntriesForDate(dateStr, events, items, showBrazilHolidays);
-      if (dayEntries.length > 0) {
-        groups.push({
-          date: d,
-          dateStr,
-          entries: dayEntries
-        });
-      }
+  const overdueItems = useMemo(
+    () =>
+      items
+        .filter((i) => isOverdue(i))
+        .sort((a, b) => getReminderSortTimestamp(a) - getReminderSortTimestamp(b)),
+    [items]
+  );
+
+  const untimedItems = useMemo(
+    () => items.filter((i) => !i.completed && (!i.reminderEnabled || !i.reminderAt)).slice(0, 8),
+    [items]
+  );
+
+  const handleRescheduleAllOverdue = async () => {
+    if (!overdueItems.length) return;
+    for (const task of overdueItems) {
+      const timePart = task.reminderAt && task.reminderAt.includes('T') ? task.reminderAt.slice(11, 16) : '12:00';
+      await saveItem(
+        {
+          ...task,
+          reminderEnabled: true,
+          reminderAt: `${todayStr}T${timePart}`
+        },
+        false,
+        { silent: true }
+      );
     }
-    return groups;
-  }, [year, month, day, upcomingDays, events, items, showBrazilHolidays, holidaysVersion]);
+    notify(
+      `${overdueItems.length} ${overdueItems.length === 1 ? 'tarefa reagendada' : 'tarefas reagendadas'}`,
+      'Movidas para hoje',
+      'success'
+    );
+  };
 
-  const upcomingTotal = upcomingGroups.reduce((sum, group) => sum + group.entries.length, 0);
+  const remainingEventsCount = useMemo(() => {
+    if (!isViewingToday) return entries.filter((e) => e.kind === 'event').length;
+    return entries.filter((e) => e.kind === 'event' && (e.allDay || (e.raw.endTime || e.time) >= nowTimeStr)).length;
+  }, [entries, isViewingToday, nowTimeStr]);
 
-  const renderEntry = (entry: AgendaEntry) => {
+  const nowInsertIndex = useMemo(() => {
+    if (!isViewingToday) return -1;
+    const idx = entries.findIndex((e) => !e.allDay && e.time > nowTimeStr);
+    return idx;
+  }, [entries, isViewingToday, nowTimeStr]);
+
+  const pageTitle = isViewingToday
+    ? 'Hoje'
+    : `${WEEKDAYS_SHORT[selectedDate.getDay()]}, ${selectedDate.getDate()} de ${MONTHS_PT[selectedDate.getMonth()].toLowerCase()}`;
+  const pageSubtitle = `${WEEKDAYS_FULL[selectedDate.getDay()]}, ${selectedDate.getDate()} de ${MONTHS_PT[selectedDate.getMonth()].toLowerCase()}`;
+
+  const renderAgendaEntry = (entry: AgendaEntry) => {
     if (entry.kind === 'holiday') {
       const h = entry.raw;
       return (
-        <div key={h.id} className="cal-agenda-row" title={`${h.name} — ${h.description}`}>
-          <span className="cal-agenda-dot" style={{ background: calendarLayers.holidays.color }} aria-hidden="true" />
-          <span className="cal-agenda-time">Dia inteiro</span>
-          <div className="cal-agenda-content">
-            <span className="cal-agenda-title">{h.name}</span>
-            <span className="badge" style={{ flexShrink: 0 }}>Feriado</span>
+        <div key={h.id} className="clean-row" title={`${h.name} — ${h.description}`}>
+          <span className="clean-row-time">Dia todo</span>
+          <span className="clean-ev-bar" style={{ background: calendarLayers.holidays.color }} aria-hidden="true" />
+          <div className="clean-row-main">
+            <span className="clean-row-title">{h.name}</span>
+            <span className="clean-row-meta">
+              <span>{h.kind === 'national' ? 'Feriado nacional' : 'Ponto facultativo'}</span>
+            </span>
           </div>
+          <span />
         </div>
       );
     }
 
     if (entry.kind === 'event') {
       const ev = entry.raw;
+      const isPast = isViewingToday && !ev.allDay && (ev.endTime || ev.startTime) < nowTimeStr;
       return (
-        <Link
-          key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
-          to={`/calendario?event=${encodeURIComponent(ev.sourceId)}`}
-          onClick={(e) => {
-            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-              e.preventDefault();
-              openEventModal(ev.sourceId, ev.occurrenceDate);
-            }
-          }}
-          className="cal-agenda-row cal-agenda-link"
-          title={ev.title}
-        >
-          <span className="cal-agenda-dot" style={{ background: ev.color }} aria-hidden="true" />
-          <span className="cal-agenda-time">{formatEventAgendaTime(ev)}</span>
-          <div className="cal-agenda-content">
-            <span className="cal-agenda-title">{ev.title}</span>
-            {ev.isRecurringInstance && <Repeat size={12} color="var(--muted)" style={{ flexShrink: 0 }} aria-hidden="true" />}
-          </div>
-        </Link>
+        <div key={`ev_${ev.sourceId}_${ev.occurrenceDate}`} className={`clean-row ${isPast ? 'is-past' : ''}`}>
+          <span className="clean-row-time">{ev.allDay ? 'Dia todo' : ev.startTime}</span>
+          <span className="clean-ev-bar" style={{ background: ev.color }} aria-hidden="true" />
+          <Link
+            to={`/calendario?event=${encodeURIComponent(ev.sourceId)}`}
+            onClick={(e) => {
+              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                e.preventDefault();
+                openEventModal(ev.sourceId, ev.occurrenceDate);
+              }
+            }}
+            className="clean-row-main"
+          >
+            <span className="clean-row-title">{ev.title}</span>
+            <span className="clean-row-meta">
+              {ev.spanTotalDays > 1 ? (
+                <span>
+                  Dia {ev.spanDayIndex} de {ev.spanTotalDays}
+                </span>
+              ) : (
+                !ev.allDay && ev.endTime && <span>{ev.startTime}–{ev.endTime}</span>
+              )}
+              {ev.isRecurringInstance && (
+                <span className="clean-row-meta-item">
+                  <Repeat size={11} aria-hidden="true" /> Recorrente
+                </span>
+              )}
+            </span>
+          </Link>
+          <span />
+        </div>
       );
     }
 
     const task = entry.raw;
-    const reminderStatus = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
-    const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
-    const statusAccentText =
-      reminderStatus === 'overdue'
-        ? 'var(--error-text)'
-        : reminderStatus === 'past-time'
-          ? 'var(--warning-text)'
-          : null;
-    const dotColor =
-      reminderStatus === 'overdue'
-        ? 'var(--error)'
-        : reminderStatus === 'past-time'
-          ? 'var(--warning-solid)'
-          : calendarLayers.reminders.color;
+    const list = lists.find((l) => l.id === task.listId);
     const stats = getChecklistStats(task);
+    const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
+    const isPast = isViewingToday && !entry.allDay && entry.time < nowTimeStr && !task.completed;
+    const isSelected = editingItemId === task.id;
 
     return (
-      <div key={`it_${task.id}_${entry.occurrenceDate}`} className="cal-agenda-row">
-        <span className="cal-agenda-dot" style={{ background: dotColor }} aria-hidden="true" />
-        <span className="cal-agenda-time" style={{ color: statusAccentText || 'var(--muted)' }}>
-          {entry.allDay ? 'Dia inteiro' : entry.time}
+      <div
+        key={`it_${task.id}_${entry.occurrenceDate}`}
+        className={`clean-row ${task.completed ? 'done' : ''} ${isSelected ? 'selected' : ''}`}
+      >
+        <span className={`clean-row-time ${status === 'overdue' ? 'danger' : isPast ? 'warn' : ''}`}>
+          {entry.allDay ? 'Dia todo' : entry.time}
         </span>
-        <div className="cal-agenda-content">
-          {!entry.isProjectedOccurrence && (
-            <button
-              type="button"
-              className={`check-circle ${statusClass} ${task.completed ? 'done' : ''}`}
-              style={{ width: 15, height: 15, flexShrink: 0 }}
-              aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
-              aria-pressed={task.completed}
-              onClick={() => toggleItemCompleted(task.id)}
-            >
-              {task.completed && <Check size={9} strokeWidth={3} aria-hidden="true" />}
-            </button>
-          )}
-          <Link
-            to={`/?item=${encodeURIComponent(task.id)}`}
-            onClick={(e) => {
-              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-                e.preventDefault();
-                openItemModal(task.id);
-              }
-            }}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6
-            }}
-          >
-            <span
-              className={`cal-agenda-title ${task.starred ? 'important' : ''}`}
-              style={{
-                textDecoration: task.completed ? 'line-through' : 'none',
-                opacity: task.completed ? 0.6 : 1,
-                color: 'var(--fg)'
-              }}
-            >
-              {task.title}
-            </span>
-            {entry.isRecurring && <Repeat size={12} color="var(--muted)" style={{ flexShrink: 0 }} aria-hidden="true" />}
-            {task.isProject && stats.total > 0 && (
-              <span className="mono" style={{ fontSize: 11, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
-                <CheckSquare size={11} aria-hidden="true" /> {stats.done}/{stats.total}
-              </span>
-            )}
-          </Link>
+
+        {!entry.isProjectedOccurrence ? (
           <button
             type="button"
-            className={`star-btn star-btn-compact ${task.starred ? 'active' : ''}`}
-            aria-label={task.starred ? `Remover ${task.title} dos favoritos` : `Marcar ${task.title} como favorito`}
-            aria-pressed={task.starred}
-            title={task.starred ? 'Remover dos favoritos' : 'Favoritar'}
-            onClick={() => toggleItemStarred(task.id)}
+            className={`clean-chk ${task.starred ? 'p-high' : status === 'past-time' ? 'p-med' : ''} ${task.completed ? 'done' : ''}`}
+            aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+            aria-pressed={task.completed}
+            onClick={() => void toggleItemCompleted(task.id)}
           >
-            <Star size={13} fill={task.starred ? 'currentColor' : 'none'} aria-hidden="true" />
+            {task.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
           </button>
-        </div>
+        ) : (
+          <span className="clean-chk" style={{ opacity: 0.45 }} aria-hidden="true" />
+        )}
+
+        <Link
+          to={`/?item=${encodeURIComponent(task.id)}`}
+          onClick={(e) => {
+            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+              e.preventDefault();
+              openItemModal(task.id);
+            }
+          }}
+          className="clean-row-main"
+        >
+          <span className="clean-row-title">{task.title}</span>
+          <span className="clean-row-meta">
+            {list && (
+              <span className="clean-row-meta-item">
+                <i className="clean-list-dot" style={{ background: list.color }} />
+                {list.name}
+              </span>
+            )}
+            {stats.total > 0 && (
+              <span className="clean-row-meta-item tabular">
+                <CheckSquare size={11} aria-hidden="true" />
+                {stats.done}/{stats.total}
+              </span>
+            )}
+            {entry.isRecurring && (
+              <span className="clean-row-meta-item">
+                <Repeat size={11} aria-hidden="true" />
+              </span>
+            )}
+          </span>
+        </Link>
+
+        <span className="clean-row-right">
+          <button
+            type="button"
+            className={`clean-icon-btn ${task.starred ? 'star-active' : 'clean-hover-act'}`}
+            style={{ width: 26, height: 26 }}
+            aria-label={task.starred ? `Remover ${task.title} dos favoritos` : `Favoritar ${task.title}`}
+            aria-pressed={task.starred}
+            onClick={() => void toggleItemStarred(task.id)}
+          >
+            <Star size={14} fill={task.starred ? 'currentColor' : 'none'} aria-hidden="true" />
+          </button>
+        </span>
       </div>
     );
   };
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <div className="view-header">
-        <h1 className="view-title-lg">{fullDateLabel}</h1>
-        <div className="hide-mobile" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
-            <CalendarPlus size={14} aria-hidden="true" />
-            <span>Evento</span>
-          </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
-            <Plus size={14} aria-hidden="true" />
-            <span>Tarefa</span>
-          </button>
+      <header className="clean-view-head">
+        <div style={{ minWidth: 0 }}>
+          <h1>{pageTitle}</h1>
+          <p className="clean-view-sub">{pageSubtitle}</p>
         </div>
-      </div>
 
-      <div className="view-scroll">
-        <div style={{ maxWidth: 740, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 28 }}>
-          <MobileHomeTrackingBlock />
+        <div className="clean-view-actions">
+          {!isViewingToday && (
+            <button type="button" className="clean-btn outline" onClick={() => setSelectedDateStr(todayStr)}>
+              Voltar para hoje
+            </button>
+          )}
+          <button
+            type="button"
+            className="clean-btn primary desktop-only"
+            onClick={() => qaInputRef.current?.focus()}
+          >
+            <Plus size={15} aria-hidden="true" />
+            <span>Novo</span>
+            <kbd>N</kbd>
+          </button>
+          <AccountMenuControls placement="mobile-header" />
+        </div>
+      </header>
 
-          <section style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between'
-              }}
+      <div className="clean-scroll">
+        <div className="clean-narrow">
+          <div className="desktop-only">
+            <QuickAddBar ref={qaInputRef} showHint defaultDateStr={isViewingToday ? undefined : selectedDateStr} />
+          </div>
+
+          {/* 7-day Week Strip */}
+          <div className="week-strip" role="group" aria-label="Dias da semana">
+            {weekDays.map((d) => {
+              const selected = d.str === selectedDateStr;
+              return (
+                <button
+                  key={d.str}
+                  type="button"
+                  className={`week-strip-btn ${d.isToday ? 'is-today' : ''} ${selected ? 'is-selected' : ''}`}
+                  aria-current={d.isToday ? 'date' : undefined}
+                  aria-pressed={selected}
+                  onClick={() => setSelectedDateStr(d.str)}
+                >
+                  <span className="week-strip-wd">{d.wd}</span>
+                  <span className="week-strip-dn">{d.num}</span>
+                  <span className="week-strip-dots" aria-hidden="true">
+                    {d.dots.map((c, idx) => (
+                      <i key={`${d.str}_${idx}`} style={{ background: c }} />
+                    ))}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Mobile 1-line overdue alert */}
+          {overdueItems.length > 0 && (
+            <button
+              type="button"
+              className="mobile-overdue-alert mobile-only"
+              onClick={() => void handleRescheduleAllOverdue()}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h2 style={{ margin: 0, fontSize: '0.8125rem', fontWeight: 600 }}>Agenda de hoje</h2>
-                <span className="badge">{entries.length}</span>
+              <Clock size={16} aria-hidden="true" />
+              <span>
+                {overdueItems.length} {overdueItems.length === 1 ? 'tarefa atrasada' : 'tarefas atrasadas'}
+              </span>
+              <span style={{ flex: 1 }} />
+              <strong style={{ fontWeight: 600 }}>Reagendar</strong>
+            </button>
+          )}
+
+          {/* Desktop collapsible Overdue section */}
+          {overdueItems.length > 0 && (
+            <section className={`clean-group desktop-only ${overdueOpen ? '' : 'collapsed'}`} aria-label="Atrasadas">
+              <div className="clean-group-head">
+                <button
+                  type="button"
+                  className="clean-group-toggle"
+                  aria-expanded={overdueOpen}
+                  onClick={() => setOverdueOpen((v) => !v)}
+                >
+                  <ChevronDown size={14} className="chev" aria-hidden="true" />
+                  <span>Atrasadas</span>
+                  <span className="clean-group-cnt danger">{overdueItems.length}</span>
+                </button>
+                <button
+                  type="button"
+                  className="clean-group-act"
+                  onClick={() => void handleRescheduleAllOverdue()}
+                >
+                  Reagendar para hoje
+                </button>
               </div>
-              <Link to="/calendario" style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--primary-text)' }}>
-                Ver calendário →
-              </Link>
+              {overdueOpen && (
+                <div className="clean-rows">
+                  {overdueItems.map((task) => {
+                    const list = lists.find((l) => l.id === task.listId);
+                    const isSelected = editingItemId === task.id;
+                    return (
+                      <div key={task.id} className={`clean-row ${isSelected ? 'selected' : ''}`}>
+                        <span className="clean-row-time danger">
+                          {formatReminderShort(task.reminderAt, Boolean(task.reminderAllDay)).split(/[,\s]/)[0]}
+                        </span>
+                        <button
+                          type="button"
+                          className={`clean-chk ${task.starred ? 'p-high' : 'p-med'}`}
+                          aria-label={`Concluir ${task.title}`}
+                          onClick={() => void toggleItemCompleted(task.id)}
+                        />
+                        <Link
+                          to={`/?item=${encodeURIComponent(task.id)}`}
+                          onClick={(e) => {
+                            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                              e.preventDefault();
+                              openItemModal(task.id);
+                            }
+                          }}
+                          className="clean-row-main"
+                        >
+                          <span className="clean-row-title">{task.title}</span>
+                          {list && (
+                            <span className="clean-row-meta">
+                              <span className="clean-row-meta-item">
+                                <i className="clean-list-dot" style={{ background: list.color }} />
+                                {list.name}
+                              </span>
+                            </span>
+                          )}
+                        </Link>
+                        <span className="clean-row-right">
+                          <button
+                            type="button"
+                            className={`clean-icon-btn ${task.starred ? 'star-active' : 'clean-hover-act'}`}
+                            style={{ width: 26, height: 26 }}
+                            aria-label={task.starred ? 'Remover dos favoritos' : 'Favoritar'}
+                            onClick={() => void toggleItemStarred(task.id)}
+                          >
+                            <Star size={14} fill={task.starred ? 'currentColor' : 'none'} aria-hidden="true" />
+                          </button>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Unified Agenda section */}
+          <section className="clean-group" aria-label="Agenda">
+            <div className="clean-group-head">
+              <span>Agenda</span>
+              <span className="clean-group-cnt">{entries.length}</span>
+              {remainingEventsCount > 0 && (
+                <span className="clean-group-meta">
+                  {remainingEventsCount} {remainingEventsCount === 1 ? 'evento restante' : 'eventos restantes'}
+                </span>
+              )}
             </div>
 
-            {entries.length > 0 && (
-              <div className="cal-agenda-wrap cal-agenda-inline">
-                <div className="cal-agenda-day today">
-                  <button
-                    type="button"
-                    className="cal-agenda-date"
-                    onClick={() => openNewEventModal(todayStr)}
-                    title={`Agendar evento em ${day} de ${MONTHS_PT[month]}`}
-                  >
-                    <span className="cal-agenda-daynum today">{day}</span>
-                    <span className="cal-agenda-weekday">
-                      {MONTHS_PT[month].slice(0, 3).toUpperCase()}. {WEEKDAYS_SHORT[now.getDay()].toUpperCase()}.
-                    </span>
-                  </button>
-                  <div className="cal-agenda-items">
-                    {allDayEntries.map(renderEntry)}
-                    {timedEntries.map(renderEntry)}
-                  </div>
-                </div>
+            {entries.length === 0 ? (
+              <div style={{ padding: '24px 8px', color: 'var(--muted)', fontSize: '0.875rem', borderTop: '1px solid var(--border)' }}>
+                Dia livre — nenhum evento ou tarefa agendada.
               </div>
-            )}
-
-            {entries.length === 0 && (
-              <div
-                style={{
-                  borderRadius: 16,
-                  border: '1px dashed var(--border)',
-                  padding: 36,
-                  textAlign: 'center',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 10
-                }}
-              >
-                <div style={{ fontSize: 14, color: 'var(--muted)' }}>
-                  Nenhum evento ou lembrete agendado para hoje.
-                </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
-                    <CalendarPlus size={14} aria-hidden="true" />
-                    <span>Evento</span>
-                  </button>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => openNewItemModal()}>
-                    <Plus size={14} aria-hidden="true" />
-                    <span>Tarefa</span>
-                  </button>
-                </div>
+            ) : (
+              <div className="clean-rows">
+                {entries.map((entry, idx) => (
+                  <div key={entry.kind === 'holiday' ? entry.raw.id : entry.kind === 'event' ? `e_${entry.raw.sourceId}_${idx}` : `t_${entry.raw.id}_${idx}`}>
+                    {isViewingToday && idx === nowInsertIndex && (
+                      <div className="clean-now-line" aria-label={`Agora, ${nowTimeStr}`}>
+                        <span>{nowTimeStr}</span>
+                      </div>
+                    )}
+                    {renderAgendaEntry(entry)}
+                  </div>
+                ))}
               </div>
             )}
           </section>
 
-          <section style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 20, borderTop: '1px solid var(--border)' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h2 style={{ margin: 0, fontSize: '0.8125rem', fontWeight: 600 }}>Próximos dias</h2>
-                <span className="badge">{upcomingTotal}</span>
+          {/* Untimed tasks section */}
+          {isViewingToday && untimedItems.length > 0 && (
+            <section className="clean-group" aria-label="Sem horário">
+              <div className="clean-group-head">
+                <span>Sem horário</span>
+                <span className="clean-group-cnt">{untimedItems.length}</span>
               </div>
-              <div className="segmented" role="group" aria-label="Período dos próximos dias">
-                {([3, 7] as const).map((days) => (
-                  <button
-                    key={days}
-                    type="button"
-                    className={`segmented-btn ${upcomingDays === days ? 'active' : ''}`}
-                    aria-pressed={upcomingDays === days}
-                    onClick={() => setUpcomingDays(days)}
-                  >
-                    {days} dias
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {upcomingGroups.length > 0 ? (
-              <div className="cal-agenda-wrap cal-agenda-inline">
-                {upcomingGroups.map((group) => {
-                  const monthShort = MONTHS_PT[group.date.getMonth()].slice(0, 3).toUpperCase();
-                  const weekdayShort = WEEKDAYS_SHORT[group.date.getDay()].toUpperCase();
+              <div className="clean-rows no-time">
+                {untimedItems.map((task) => {
+                  const list = lists.find((l) => l.id === task.listId);
+                  const isSelected = editingItemId === task.id;
                   return (
-                    <div key={group.dateStr} className="cal-agenda-day">
+                    <div key={task.id} className={`clean-row ${isSelected ? 'selected' : ''}`}>
                       <button
                         type="button"
-                        className="cal-agenda-date"
-                        onClick={() => openNewEventModal(group.dateStr)}
-                        title={`Agendar evento em ${group.date.getDate()} de ${MONTHS_PT[group.date.getMonth()]}`}
+                        className={`clean-chk ${task.starred ? 'p-high' : ''}`}
+                        aria-label={`Concluir ${task.title}`}
+                        onClick={() => void toggleItemCompleted(task.id)}
+                      />
+                      <Link
+                        to={`/?item=${encodeURIComponent(task.id)}`}
+                        onClick={(e) => {
+                          if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                            e.preventDefault();
+                            openItemModal(task.id);
+                          }
+                        }}
+                        className="clean-row-main"
                       >
-                        <span className="cal-agenda-daynum">{group.date.getDate()}</span>
-                        <span className="cal-agenda-weekday">
-                          {monthShort}. {weekdayShort}.
-                        </span>
-                      </button>
-                      <div className="cal-agenda-items">
-                        {group.entries.map(renderEntry)}
-                      </div>
+                        <span className="clean-row-title">{task.title}</span>
+                        {list && (
+                          <span className="clean-row-meta">
+                            <span className="clean-row-meta-item">
+                              <i className="clean-list-dot" style={{ background: list.color }} />
+                              {list.name}
+                            </span>
+                          </span>
+                        )}
+                      </Link>
+                      <span className="clean-row-right">
+                        <button
+                          type="button"
+                          className={`clean-icon-btn ${task.starred ? 'star-active' : 'clean-hover-act'}`}
+                          style={{ width: 26, height: 26 }}
+                          aria-label={task.starred ? 'Remover dos favoritos' : 'Favoritar'}
+                          onClick={() => void toggleItemStarred(task.id)}
+                        >
+                          <Star size={14} fill={task.starred ? 'currentColor' : 'none'} aria-hidden="true" />
+                        </button>
+                      </span>
                     </div>
                   );
                 })}
               </div>
-            ) : (
-              <div
-                style={{
-                  borderRadius: 16,
-                  border: '1px dashed var(--border)',
-                  padding: 24,
-                  textAlign: 'center',
-                  fontSize: 13,
-                  color: 'var(--muted)'
-                }}
-              >
-                Nenhum evento ou lembrete nos próximos {upcomingDays} dias.
-              </div>
-            )}
-          </section>
+            </section>
+          )}
         </div>
       </div>
     </div>

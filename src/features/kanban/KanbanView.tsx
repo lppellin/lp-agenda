@@ -6,6 +6,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../../components/modals/SimpleListModal';
 import { ModalDialog } from '../../components/modals/ModalDialog';
 import { CustomSelect } from '../../components/ui/CustomSelect';
+import { AccountMenuControls } from '../../components/layout/AccountMenuControls';
 import { formatReminderShort, getChecklistStats, getReminderSortTimestamp, getReminderStatus } from '../../utils/dates';
 import { isRecurringTask } from '../../utils/recurrence';
 import { usePresence } from '../../utils/usePresence';
@@ -188,32 +189,35 @@ export function KanbanView() {
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <div className="view-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <h1 className="view-title">Quadro</h1>
-          <span className="hide-mobile" style={{ fontSize: 12, color: 'var(--muted)' }}>
-            Arraste os cartões entre colunas
-          </span>
+      <header className="clean-view-head">
+        <div>
+          <h1>Quadro</h1>
+          <p className="clean-view-sub desktop-only">Projetos e tarefas por status</p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <CustomSelect
-            size="sm"
-            ariaLabel="Filtrar cartões por lista de tarefas"
-            value={listFilter}
-            onChange={(val) => setListFilter(val)}
-            style={{ minWidth: 152 }}
-            options={[
-              { value: 'all', label: 'Todas as listas' },
-              ...lists.map((l) => ({ value: l.id, label: l.name, dotColor: l.color }))
-            ]}
-          />
+        <div className="clean-view-actions">
+          <div className="desktop-only">
+            <CustomSelect
+              size="sm"
+              ariaLabel="Filtrar cartões por lista de tarefas"
+              value={listFilter}
+              onChange={(val) => setListFilter(val)}
+              style={{ minWidth: 152 }}
+              options={[
+                { value: 'all', label: 'Todas as listas' },
+                ...lists.map((l) => ({ value: l.id, label: l.name, dotColor: l.color }))
+              ]}
+            />
+          </div>
 
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setNewColOpen(true)}>
-            <Plus size={14} aria-hidden="true" /> Nova coluna
+          <button type="button" className="clean-btn primary desktop-only" onClick={() => setNewColOpen(true)}>
+            <Plus size={15} aria-hidden="true" />
+            <span>Nova coluna</span>
           </button>
+
+          <AccountMenuControls placement="mobile-header" />
         </div>
-      </div>
+      </header>
 
       {kanbanColumns.length > 1 && (
         <div className="mobile-only-strip kanban-jump-strip" role="tablist" aria-label="Colunas do quadro">

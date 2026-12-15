@@ -2744,7 +2744,182 @@
     max-height: min(92dvh, calc(100dvh - max(12px, env(safe-area-inset-top, 0px))));
   }
 
-  .gc-details-input {
+  .gc-details-input,
+  .gc-composer-input {
     font-size: 1rem;
   }
+}
+
+/* Project Checklists & Comments inside Google-style Create Sheet */
+.gc-project-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gc-project-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.gc-project-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--primary-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.gc-inline-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.gc-inline-composer:focus-within {
+  border-color: var(--primary);
+}
+
+.gc-inline-composer.compact {
+  min-height: 36px;
+  padding: 2px 4px 2px 10px;
+}
+
+.gc-composer-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 0.875rem;
+  padding: 4px 0;
+}
+
+.gc-composer-input:focus-visible {
+  outline: none;
+}
+
+.gc-composer-input::placeholder {
+  color: var(--muted);
+}
+
+.gc-composer-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 0;
+  background: var(--accent);
+  color: var(--primary-text);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.gc-composer-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.gc-cl-list,
+.gc-cm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gc-cl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--sidebar);
+}
+
+.gc-cl-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gc-cl-card-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gc-cl-card-cnt {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.gc-cl-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gc-cl-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.gc-cl-item-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  color: var(--fg);
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.gc-cl-item-text.done {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.gc-cm-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--sidebar);
+}
+
+.gc-cm-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--fg);
+  white-space: pre-wrap;
+  word-break: break-word;
 }

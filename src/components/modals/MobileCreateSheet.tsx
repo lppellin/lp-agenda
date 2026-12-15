@@ -1,16 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlignLeft,
+  Check,
+  CheckSquare,
   ChevronDown,
   ChevronsUpDown,
   Clock,
   Kanban,
   List,
+  MessageSquare,
+  Plus,
   Repeat,
+  Send,
   Star,
   X
 } from 'lucide-react';
-import { COLOR_PALETTE, type RecurrenceFreq } from '../../../shared/types';
+import {
+  COLOR_PALETTE,
+  type Checklist,
+  type ItemComment,
+  type RecurrenceFreq
+} from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { DateTimePicker } from '../ui/DateTimePicker';
@@ -70,6 +80,13 @@ export function MobileCreateSheet({
   const [kanbanColumnId, setKanbanColumnId] = useState<string>(defaultTodoColumnId);
   const [kanbanTouched, setKanbanTouched] = useState(false);
   const [starred, setStarred] = useState(false);
+  const [checklists, setChecklists] = useState<Checklist[]>([]);
+  const [newChecklistTitle, setNewChecklistTitle] = useState('');
+  const [addingNamedChecklist, setAddingNamedChecklist] = useState(false);
+  const [quickStepInput, setQuickStepInput] = useState('');
+  const [checklistItemInputs, setChecklistItemInputs] = useState<Record<string, string>>({});
+  const [comments, setComments] = useState<ItemComment[]>([]);
+  const [newComment, setNewComment] = useState('');
   const [saving, setSaving] = useState(false);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
@@ -96,6 +113,13 @@ export function MobileCreateSheet({
     setKanbanColumnId(defaultTodoColumnId);
     setKanbanTouched(false);
     setStarred(false);
+    setChecklists([]);
+    setNewChecklistTitle('');
+    setAddingNamedChecklist(false);
+    setQuickStepInput('');
+    setChecklistItemInputs({});
+    setComments([]);
+    setNewComment('');
     setSaving(false);
     setTitleError(null);
     setTimeError(null);
@@ -165,6 +189,71 @@ export function MobileCreateSheet({
     if (nextTime) setStartTime(nextTime);
   };
 
+  const handleAddNamedChecklist = () => {
+    const name = newChecklistTitle.trim();
+    if (!name) return;
+    setChecklists((prev) => [...prev, { id: uid('cl'), title: name, items: [] }]);
+    setNewChecklistTitle('');
+    setAddingNamedChecklist(false);
+  };
+
+  const handleAddQuickStep = () => {
+    const text = quickStepInput.trim();
+    if (!text) return;
+    setChecklists((prev) => {
+      if (prev.length === 0) {
+        return [{ id: uid('cl'), title: 'Checklist', items: [{ id: uid('cli'), text, done: false }] }];
+      }
+      return prev.map((cl, idx) =>
+        idx === 0 ? { ...cl, items: [...cl.items, { id: uid('cli'), text, done: false }] } : cl
+      );
+    });
+    setQuickStepInput('');
+  };
+
+  const handleAddChecklistItem = (clId: string) => {
+    const text = (checklistItemInputs[clId] || '').trim();
+    if (!text) return;
+    setChecklists((prev) =>
+      prev.map((cl) =>
+        cl.id === clId ? { ...cl, items: [...cl.items, { id: uid('cli'), text, done: false }] } : cl
+      )
+    );
+    setChecklistItemInputs((prev) => ({ ...prev, [clId]: '' }));
+  };
+
+  const handleToggleChecklistItem = (clId: string, itemId: string) => {
+    setChecklists((prev) =>
+      prev.map((cl) =>
+        cl.id === clId
+          ? { ...cl, items: cl.items.map((it) => (it.id === itemId ? { ...it, done: !it.done } : it)) }
+          : cl
+      )
+    );
+  };
+
+  const handleRemoveChecklistItem = (clId: string, itemId: string) => {
+    setChecklists((prev) =>
+      prev.map((cl) =>
+        cl.id === clId ? { ...cl, items: cl.items.filter((it) => it.id !== itemId) } : cl
+      )
+    );
+  };
+
+  const handleRemoveChecklist = (clId: string) => {
+    setChecklists((prev) => prev.filter((cl) => cl.id !== clId));
+  };
+
+  const handleAddComment = () => {
+    const text = newComment.trim();
+    if (!text) return;
+    setComments((prev) => [
+      ...prev,
+      { id: uid('cm'), author: 'Você', text, createdAt: new Date().toISOString() }
+    ]);
+    setNewComment('');
+  };
+
   const handleSave = async () => {
     const trimmed = title.trim();
     if (!trimmed) {
@@ -216,6 +305,32 @@ export function MobileCreateSheet({
     }
 
     const isProject = mode === 'project';
+    let finalChecklists = checklists;
+    if (isProject) {
+      const pendingQuick = quickStepInput.trim();
+      if (pendingQuick) {
+        finalChecklists =
+          finalChecklists.length === 0
+            ? [{ id: uid('cl'), title: 'Checklist', items: [{ id: uid('cli'), text: pendingQuick, done: false }] }]
+            : finalChecklists.map((cl, idx) =>
+                idx === 0
+                  ? { ...cl, items: [...cl.items, { id: uid('cli'), text: pendingQuick, done: false }] }
+                  : cl
+              );
+      }
+      finalChecklists = finalChecklists.map((cl) => {
+        const pendingItem = (checklistItemInputs[cl.id] || '').trim();
+        return pendingItem
+          ? { ...cl, items: [...cl.items, { id: uid('cli'), text: pendingItem, done: false }] }
+          : cl;
+      });
+    }
+
+    const pendingComment = isProject ? newComment.trim() : '';
+    const finalComments = pendingComment
+      ? [...comments, { id: uid('cm'), author: 'Você', text: pendingComment, createdAt: new Date().toISOString() }]
+      : comments;
+
     setSaving(true);
     try {
       await saveItem(
@@ -234,8 +349,8 @@ export function MobileCreateSheet({
           listId,
           kanbanColumnId,
           kanbanPosition: 0,
-          checklists: [],
-          comments: [],
+          checklists: isProject ? finalChecklists : [],
+          comments: isProject ? finalComments : [],
           createdAt: new Date().toISOString()
         },
         true
@@ -632,6 +747,227 @@ export function MobileCreateSheet({
                   <span className="gc-switch-thumb" aria-hidden="true" />
                 </button>
               </label>
+            </div>
+          </div>
+        )}
+
+        {/* Project Checklists */}
+        {mode === 'project' && (
+          <div className="gc-row">
+            <span className="gc-row-ico" aria-hidden="true">
+              <CheckSquare size={19} strokeWidth={1.75} />
+            </span>
+            <div className="gc-row-content gc-project-block">
+              <div className="gc-project-head">
+                <span>Checklists</span>
+                <button
+                  type="button"
+                  className="gc-project-add-btn"
+                  onClick={() => setAddingNamedChecklist((v) => !v)}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  <span>Nova lista</span>
+                </button>
+              </div>
+
+              {addingNamedChecklist && (
+                <div className="gc-inline-composer">
+                  <input
+                    type="text"
+                    className="gc-composer-input"
+                    aria-label="Nome da nova checklist"
+                    placeholder="Ex.: Etapas, Revisão, Entrega…"
+                    value={newChecklistTitle}
+                    onChange={(e) => setNewChecklistTitle(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddNamedChecklist();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="gc-composer-btn"
+                    aria-label="Criar checklist"
+                    disabled={!newChecklistTitle.trim()}
+                    onClick={handleAddNamedChecklist}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              {checklists.length === 0 ? (
+                <div className="gc-inline-composer">
+                  <input
+                    type="text"
+                    className="gc-composer-input"
+                    aria-label="Adicionar etapa à checklist"
+                    placeholder="Adicionar etapa da checklist…"
+                    value={quickStepInput}
+                    onChange={(e) => setQuickStepInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddQuickStep();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="gc-composer-btn"
+                    aria-label="Adicionar etapa"
+                    disabled={!quickStepInput.trim()}
+                    onClick={handleAddQuickStep}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <div className="gc-cl-list">
+                  {checklists.map((cl) => {
+                    const done = cl.items.filter((x) => x.done).length;
+                    return (
+                      <div key={cl.id} className="gc-cl-card">
+                        <div className="gc-cl-card-head">
+                          <span className="gc-cl-card-title">{cl.title}</span>
+                          <span className="gc-cl-card-cnt tabular">
+                            {done}/{cl.items.length}
+                          </span>
+                          <button
+                            type="button"
+                            className="clean-icon-btn"
+                            style={{ width: 28, height: 28 }}
+                            aria-label={`Remover checklist ${cl.title}`}
+                            onClick={() => handleRemoveChecklist(cl.id)}
+                          >
+                            <X size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+
+                        {cl.items.length > 0 && (
+                          <div className="gc-cl-items">
+                            {cl.items.map((ci) => (
+                              <div key={ci.id} className="gc-cl-item">
+                                <button
+                                  type="button"
+                                  className={`clean-chk ${ci.done ? 'done' : ''}`}
+                                  aria-label={ci.done ? `Reabrir ${ci.text}` : `Concluir ${ci.text}`}
+                                  aria-pressed={ci.done}
+                                  onClick={() => handleToggleChecklistItem(cl.id, ci.id)}
+                                >
+                                  {ci.done && <Check size={10} strokeWidth={3} aria-hidden="true" />}
+                                </button>
+                                <span className={`gc-cl-item-text ${ci.done ? 'done' : ''}`}>
+                                  {ci.text}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="clean-icon-btn"
+                                  style={{ width: 26, height: 26 }}
+                                  aria-label={`Remover etapa ${ci.text}`}
+                                  onClick={() => handleRemoveChecklistItem(cl.id, ci.id)}
+                                >
+                                  <X size={13} aria-hidden="true" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="gc-inline-composer compact">
+                          <input
+                            type="text"
+                            className="gc-composer-input"
+                            aria-label={`Nova etapa para ${cl.title}`}
+                            placeholder="Adicionar etapa…"
+                            value={checklistItemInputs[cl.id] || ''}
+                            onChange={(e) =>
+                              setChecklistItemInputs((prev) => ({ ...prev, [cl.id]: e.target.value }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddChecklistItem(cl.id);
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="gc-composer-btn"
+                            aria-label={`Adicionar etapa em ${cl.title}`}
+                            disabled={!(checklistItemInputs[cl.id] || '').trim()}
+                            onClick={() => handleAddChecklistItem(cl.id)}
+                          >
+                            <Plus size={15} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Project Comments */}
+        {mode === 'project' && (
+          <div className="gc-row">
+            <span className="gc-row-ico" aria-hidden="true">
+              <MessageSquare size={19} strokeWidth={1.75} />
+            </span>
+            <div className="gc-row-content gc-project-block">
+              <div className="gc-project-head">
+                <span>Comentários</span>
+                {comments.length > 0 && <span className="gc-cl-card-cnt tabular">{comments.length}</span>}
+              </div>
+
+              <div className="gc-inline-composer">
+                <input
+                  type="text"
+                  className="gc-composer-input"
+                  aria-label="Escrever comentário"
+                  placeholder="Adicionar comentário…"
+                  value={newComment}
+                  onChange={(e) => setNewComment(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddComment();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="gc-composer-btn"
+                  aria-label="Adicionar comentário"
+                  disabled={!newComment.trim()}
+                  onClick={handleAddComment}
+                >
+                  <Send size={14} aria-hidden="true" />
+                </button>
+              </div>
+
+              {comments.length > 0 && (
+                <div className="gc-cm-list">
+                  {comments.map((cm) => (
+                    <div key={cm.id} className="gc-cm-card">
+                      <div className="gc-cm-text">{cm.text}</div>
+                      <button
+                        type="button"
+                        className="clean-icon-btn"
+                        style={{ width: 26, height: 26 }}
+                        aria-label="Remover comentário"
+                        onClick={() => setComments((prev) => prev.filter((x) => x.id !== cm.id))}
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

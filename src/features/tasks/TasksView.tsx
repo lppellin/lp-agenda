@@ -311,7 +311,7 @@ export function TasksView() {
           />
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn btn-primary btn-sm hide-mobile"
             onClick={() =>
               openNewItemModal({
                 listId: activeCustomList ? activeCustomList.id : lists[0]?.id || '',

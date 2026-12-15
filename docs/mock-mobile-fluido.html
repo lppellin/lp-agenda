@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>LP Agenda — Mock Mobile Fluido (Estrutura Original Adaptada)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    /* ==========================================================================
+       LP AGENDA — MOBILE FLUIDO (UI/UX PRO MAX + ESTRUTURA ORIGINAL)
+       Mantém: Liquid Glass, Top Pill Bar, Home (Acompanhamento + Hoje + Próximos),
+       Calendário (Mês/Semana/Agenda), Tarefas (Switcher + Captura), Quadro (Kanban),
+       Bottom Floating Dock + FAB.
+       ========================================================================== */
+    :root {
+      color-scheme: dark;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+      --bg: #09090b;
+      --bg-stage: #050507;
+      --fg: #f4f4f5;
+      --muted: #a1a1aa;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-control: rgba(255, 255, 255, 0.14);
+
+      --primary: #0071e3;
+      --primary-fg: #ffffff;
+      --primary-text: #4da3ff;
+      --accent: rgba(10, 132, 255, 0.16);
+      --hover: rgba(255, 255, 255, 0.06);
+
+      --success: #30d158;
+      --warning: #ff9f0a;
+      --error: #ff453a;
+      --error-text: #ff6961;
+      --purple: #bf5af2;
+
+      --glass-bg: rgba(20, 20, 24, 0.72);
+      --glass-bg-strong: rgba(20, 20, 25, 0.94);
+      --glass-card: rgba(26, 26, 32, 0.68);
+      --glass-pill: rgba(255, 255, 255, 0.06);
+      --glass-active-pill: rgba(255, 255, 255, 0.13);
+      --glass-border-outer: rgba(255, 255, 255, 0.09);
+      --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      --glass-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+      --glass-shadow-float: 0 18px 44px rgba(0, 0, 0, 0.52);
+
+      --blur-bar: blur(18px) saturate(135%);
+      --blur-popover: blur(26px) saturate(145%);
+
+      /* Rhythm & Touch Tokens */
+      --touch-min: 44px;
+      --touch-cta: 48px;
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-lg: 22px;
+      --radius-sheet: 26px;
+    }
+
+    [data-theme='light'] {
+      color-scheme: light;
+      --bg: #f2f3f7;
+      --bg-stage: #e4e7f0;
+      --fg: #1d1d1f;
+      --muted: #5e5e63;
+      --border: rgba(15, 23, 42, 0.08);
+      --border-control: rgba(15, 23, 42, 0.16);
+
+      --primary: #0071e3;
+      --primary-fg: #ffffff;
+      --primary-text: #0066cc;
+      --accent: rgba(0, 113, 227, 0.12);
+      --hover: rgba(15, 23, 42, 0.05);
+
+      --success: #248a3d;
+      --warning: #c93400;
+      --error: #d70015;
+      --error-text: #c91224;
+      --purple: #8944ab;
+
+      --glass-bg: rgba(255, 255, 255, 0.72);
+      --glass-bg-strong: rgba(255, 255, 255, 0.94);
+      --glass-card: rgba(255, 255, 255, 0.84);
+      --glass-pill: rgba(255, 255, 255, 0.72);
+      --glass-active-pill: rgba(255, 255, 255, 0.98);
+      --glass-border-outer: rgba(15, 23, 42, 0.08);
+      --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      --glass-shadow: 0 8px 24px rgba(15, 23, 42, 0.07);
+      --glass-shadow-float: 0 18px 44px rgba(15, 23, 42, 0.16);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-sans);
+      background: var(--bg-stage);
+      color: var(--fg);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100dvh;
+    }
+
+    button, input, select { font: inherit; color: inherit; }
+    button {
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    :focus-visible { outline: 2px solid var(--primary-text); outline-offset: 2px; }
+
+    /* ==========================================================================
+       STAGE LAYOUT (Phone Simulator + Ideas Guide)
+       ========================================================================== */
+    .stage {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+    @media (min-width: 960px) {
+      .stage { grid-template-columns: 420px minmax(0, 1fr); padding: 28px; }
+    }
+
+    .phone-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .phone-frame {
+      position: relative;
+      width: 390px;
+      max-width: 100%;
+      height: 824px;
+      max-height: 90dvh;
+      border-radius: 44px;
+      border: 8px solid #18181b;
+      background: var(--bg);
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: width 220ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .phone-frame.w320 { width: 320px; }
+
+    .ios-bar {
+      height: 30px;
+      padding: 8px 24px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    /* ==========================================================================
+       1. ORIGINAL TOP BAR PILL — GROUPED & DECLUTTERED FOR MOBILE
+       ========================================================================== */
+    .top-bar-m {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 6px 12px 0;
+      padding: 4px 6px;
+      min-height: 52px;
+      border-radius: 999px;
+      background: var(--glass-bg-strong);
+      backdrop-filter: var(--blur-bar);
+      -webkit-backdrop-filter: var(--blur-bar);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      flex-shrink: 0;
+      z-index: 20;
+    }
+
+    .brand-btn {
+      width: var(--touch-min);
+      height: var(--touch-min);
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: transform 140ms ease-out;
+    }
+    .brand-btn:active { transform: scale(0.96); }
+    .brand-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.75rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .search-pill {
+      flex: 1;
+      min-width: 0;
+      height: 40px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--glass-pill);
+      border: 1px solid var(--glass-border-outer);
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.875rem;
+      transition: background-color 140ms ease-out, transform 140ms ease-out;
+    }
+    .search-pill:active { transform: scale(0.98); }
+    .search-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .top-icon-btn {
+      position: relative;
+      width: var(--touch-min);
+      height: var(--touch-min);
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--fg);
+      flex-shrink: 0;
+      transition: background-color 140ms ease-out, transform 140ms ease-out;
+    }
+    .top-icon-btn:active { transform: scale(0.96); background: var(--hover); }
+    .notif-dot {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--error);
+      color: #fff;
+      font-size: 0.62rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid var(--bg);
+    }
+
+    /* ==========================================================================
+       SCROLLABLE WORKSPACE
+       ========================================================================== */
+    .workspace-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 12px 14px 104px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .view { display: none; flex-direction: column; gap: 16px; }
+    .view.active { display: flex; }
+
+    /* Compact View Header (sem botões duplicados no topo — criação vai pro FAB!) */
+    .v-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 2px;
+    }
+    .v-title {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .v-sub {
+      margin: 2px 0 0;
+      font-size: 0.8125rem;
+      color: var(--muted);
+    }
+
+    /* ==========================================================================
+       HOME — ACOMPANHAMENTO ACCORDION + AGENDA DE HOJE + PRÓXIMOS DIAS
+       ========================================================================== */
+    .tracking-card {
+      border-radius: var(--radius-lg);
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular);
+      overflow: hidden;
+    }
+    .tracking-trigger {
+      width: 100%;
+      min-height: 52px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+    }
+    .tracking-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      background: var(--glass-pill);
+      color: var(--fg);
+    }
+    .status-pill .dot { width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0; }
+    .tracking-body {
+      display: none;
+      padding: 0 12px 12px;
+      border-top: 1px solid var(--border);
+      flex-direction: column;
+      gap: 6px;
+    }
+    .tracking-card.open .tracking-body { display: flex; padding-top: 10px; }
+    .tracking-card.open .chevron-ico { transform: rotate(180deg); }
+    .chevron-ico { transition: transform 180ms ease-out; color: var(--muted); flex-shrink: 0; }
+
+    /* Section Header */
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sec-title-wrap { display: flex; align-items: center; gap: 8px; }
+    .sec-title { margin: 0; font-size: 0.875rem; font-weight: 600; }
+    .count-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--glass-pill);
+      border: 1px solid var(--border);
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Segmented Pill */
+    .seg-group {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--glass-pill);
+      border: 1px solid var(--glass-border-outer);
+      gap: 2px;
+    }
+    .seg-btn {
+      min-height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+      transition: background-color 140ms ease-out, color 140ms ease-out;
+    }
+    .seg-btn.active {
+      background: var(--glass-active-pill);
+      color: var(--fg);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+    }
+
+    /* Original .cal-agenda-wrap adapted for touch */
+    .agenda-card {
+      border-radius: var(--radius-lg);
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular);
+      overflow: hidden;
+    }
+    .agenda-day {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .agenda-day + .agenda-day { border-top: 1px solid var(--border); }
+    .agenda-day-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 2px 4px;
+    }
+    .day-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.875rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      background: var(--glass-pill);
+    }
+    .day-num.today { background: var(--primary); color: #fff; }
+    .day-label { font-size: 0.75rem; font-weight: 600; color: var(--muted); letter-spacing: 0.04em; }
+
+    /* Touch-friendly Agenda / Task Row (min 50px, 44px check hit area) */
+    .item-row-m {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 6px 4px 2px;
+      min-height: 50px;
+      border-radius: 14px;
+      background: rgba(127, 127, 127, 0.05);
+      border: 1px solid transparent;
+      transition: background-color 140ms ease-out;
+    }
+    .item-row-m:active { background: var(--hover); }
+    .item-row-m.done .row-title { text-decoration: line-through; color: var(--muted); }
+
+    .check-hit {
+      width: var(--touch-min);
+      height: var(--touch-min);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .check-dot {
+      width: 21px;
+      height: 21px;
+      border-radius: 999px;
+      border: 2px solid var(--border-control);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 140ms ease-out, border-color 140ms ease-out;
+    }
+    .item-row-m.done .check-dot { background: var(--success); border-color: var(--success); color: #fff; }
+
+    .event-bar {
+      width: 4px;
+      height: 30px;
+      border-radius: 999px;
+      margin-left: 10px;
+      margin-right: 8px;
+      flex-shrink: 0;
+    }
+
+    .row-main {
+      flex: 1;
+      min-width: 0;
+      text-align: left;
+      padding: 6px 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .row-title {
+      font-size: 0.92rem;
+      font-weight: 500;
+      line-height: 1.3;
+      overflow-wrap: break-word;
+    }
+    .row-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .chip-mini {
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      background: var(--accent);
+      color: var(--primary-text);
+    }
+    .chip-mini.danger { background: rgba(255, 69, 58, 0.16); color: var(--error-text); }
+
+    /* ==========================================================================
+       CALENDÁRIO — 2-TIER COMPACT HEADER + COMPACT MONTH GRID (NO 560PX OVERFLOW)
+       ========================================================================== */
+    .cal-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cal-row-1 {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .cal-nav-group { display: flex; align-items: center; gap: 4px; }
+    .cal-month-name { font-size: 1rem; font-weight: 700; letter-spacing: -0.02em; padding: 0 4px; }
+    .cal-row-2 {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .month-grid-card {
+      border-radius: var(--radius-lg);
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-outer);
+      padding: 10px 8px;
+    }
+    .month-dow {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      text-align: center;
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: var(--muted);
+      padding-bottom: 6px;
+    }
+    .month-cells {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 2px;
+    }
+    .m-cell {
+      min-height: 44px;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      transition: background-color 120ms ease-out;
+    }
+    .m-cell.muted { opacity: 0.35; }
+    .m-cell.selected { background: var(--primary); color: #fff; }
+    .m-cell.today:not(.selected) { background: var(--accent); color: var(--primary-text); }
+    .cell-dots { display: flex; gap: 3px; height: 5px; align-items: center; }
+    .c-dot { width: 5px; height: 5px; border-radius: 999px; }
+    .m-cell.selected .c-dot { background: #fff !important; }
+
+    /* ==========================================================================
+       TAREFAS — GROUPED SWITCHER + HORIZONTAL SMART CHIPS + QUICK CAPTURE
+       ========================================================================== */
+    .chip-scroller {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      margin: 0 -14px;
+      padding: 2px 14px 4px;
+      scrollbar-width: none;
+    }
+    .chip-scroller::-webkit-scrollbar { display: none; }
+    .filter-chip {
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: 999px;
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-outer);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      transition: background-color 140ms ease-out, transform 140ms ease-out;
+    }
+    .filter-chip:active { transform: scale(0.96); }
+    .filter-chip.active { background: var(--primary); color: #fff; border-color: transparent; }
+
+    .quick-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 6px 4px 14px;
+      min-height: 48px;
+      border-radius: 16px;
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-outer);
+    }
+    .quick-bar:focus-within { border-color: var(--primary-text); }
+    .quick-bar input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      font-size: 1rem; /* 16px prevents iOS zoom */
+      outline: none;
+    }
+    .quick-submit {
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: 12px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    /* ==========================================================================
+       QUADRO — PILL JUMP BAR + SNAP COLUMNS WITH PEEK + MOVER SHEET
+       ========================================================================== */
+    .kanban-snap {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      margin: 0 -14px;
+      padding: 2px 42px 8px 14px;
+      scrollbar-width: none;
+    }
+    .kanban-snap::-webkit-scrollbar { display: none; }
+    .k-col {
+      flex: 0 0 86%;
+      scroll-snap-align: start;
+      border-radius: var(--radius-lg);
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-outer);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .k-card {
+      padding: 12px;
+      border-radius: 16px;
+      background: rgba(127, 127, 127, 0.06);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .k-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .move-pill {
+      min-height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--glass-pill);
+      border: 1px solid var(--glass-border-outer);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--primary-text);
+    }
+
+    /* ==========================================================================
+       BOTTOM FLOATING LIQUID GLASS DOCK + FAB (ORIGINAL SIGNATURE)
+       ========================================================================== */
+    .dock {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .dock-nav {
+      pointer-events: auto;
+      flex: 1;
+      height: 60px;
+      padding: 5px;
+      border-radius: 999px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      align-items: center;
+      background: var(--glass-bg);
+      backdrop-filter: var(--blur-bar);
+      -webkit-backdrop-filter: var(--blur-bar);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular), var(--glass-shadow-float);
+    }
+    .dock-item {
+      height: 48px;
+      border-radius: 999px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 0.66rem;
+      font-weight: 500;
+      color: var(--muted);
+      transition: transform 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out;
+    }
+    .dock-item:active { transform: scale(0.96); }
+    .dock-item.active { background: var(--glass-active-pill); color: var(--primary-text); font-weight: 600; }
+
+    .dock-fab {
+      pointer-events: auto;
+      width: 56px;
+      height: 56px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: var(--glass-shadow-float);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      transition: transform 140ms ease-out;
+    }
+    .dock-fab:active { transform: scale(0.96); }
+
+    /* ==========================================================================
+       CENTERED BOTTOM SHEETS & ACTION SHEETS
+       ========================================================================== */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      background: rgba(0, 0, 0, 0.56);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px 8px 0;
+    }
+    .overlay.open { display: flex; }
+    .sheet {
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      max-height: 84%;
+      border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+      background: var(--glass-bg-strong);
+      backdrop-filter: var(--blur-popover);
+      -webkit-backdrop-filter: var(--blur-popover);
+      border: 1px solid var(--glass-border-outer);
+      border-bottom: 0;
+      box-shadow: var(--glass-specular), var(--glass-shadow-float);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .overlay.open .sheet { animation: slide-up 240ms cubic-bezier(0.2, 0, 0, 1); }
+    }
+    @keyframes slide-up {
+      from { opacity: 0; transform: translateY(32px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .sheet-handle {
+      width: 38px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-control);
+      margin: 10px auto 4px;
+    }
+    .sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 16px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sheet-title { margin: 0; font-size: 1rem; font-weight: 700; }
+    .sheet-body {
+      padding: 14px 16px 24px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sheet-action {
+      width: 100%;
+      min-height: 52px;
+      padding: 10px 14px;
+      border-radius: 16px;
+      background: var(--glass-pill);
+      border: 1px solid var(--glass-border-outer);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      transition: transform 140ms ease-out;
+    }
+    .sheet-action:active { transform: scale(0.98); }
+    .sheet-ico {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: var(--accent);
+      color: var(--primary-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* Toast */
+    .toast-m {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 84px;
+      z-index: 45;
+      padding: 10px 14px;
+      border-radius: 16px;
+      background: var(--glass-bg-strong);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-shadow-float);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.85rem;
+    }
+    .toast-m.open { display: flex; }
+
+    /* ==========================================================================
+       RIGHT GUIDE PANEL (Ideias + Controles)
+       ========================================================================== */
+    .guide-panel {
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-outer);
+      border-radius: 24px;
+      padding: 22px;
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .guide-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .ctrl-btn {
+      min-height: 38px;
+      padding: 0 14px;
+      border-radius: 999px;
+      background: var(--glass-pill);
+      border: 1px solid var(--glass-border-outer);
+      font-size: 0.8125rem;
+      font-weight: 600;
+    }
+    .ctrl-btn.active { background: var(--primary); color: #fff; border-color: transparent; }
+
+    .ideas-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 10px;
+    }
+    .idea-card {
+      padding: 14px;
+      border-radius: 18px;
+      background: rgba(127, 127, 127, 0.05);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .idea-tag {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--primary-text);
+    }
+    .idea-title { margin: 0; font-size: 0.9rem; font-weight: 700; }
+    .idea-desc { margin: 0; font-size: 0.8rem; color: var(--muted); line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <!-- ==================== SIMULADOR MOBILE ==================== -->
+    <div class="phone-col">
+      <div class="phone-frame" id="phoneFrame">
+        <div class="ios-bar">
+          <span>13:53</span>
+          <span>5G · 92%</span>
+        </div>
+
+        <!-- TOP BAR ORIGINAL (ENXUGADA E AGRUPADA) -->
+        <header class="top-bar-m">
+          <button type="button" class="brand-btn" aria-label="Menu LP Agenda e configurações" onclick="openSheet('userSheet')">
+            <span class="brand-badge">LP</span>
+          </button>
+          <button type="button" class="search-pill" onclick="openSheet('searchSheet')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <span>Buscar tarefas, eventos…</span>
+          </button>
+          <button type="button" class="top-icon-btn" aria-label="Notificações (2 não lidas)" onclick="openSheet('notifSheet')">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            <span class="notif-dot">2</span>
+          </button>
+        </header>
+
+        <!-- ÁREA PRINCIPAL -->
+        <main class="workspace-scroll" id="scrollArea">
+          <!-- ===== VIEW 1: HOME (ESTRUTURA ORIGINAL: Acompanhamento + Hoje + Próximos dias) ===== -->
+          <section class="view active" id="view-home">
+            <div class="v-head">
+              <div>
+                <h1 class="v-title">Home</h1>
+                <p class="v-sub">Ter, 15 de Dezembro de 2026</p>
+              </div>
+            </div>
+
+            <!-- Bloco Acompanhamento (original MobileHomeTrackingBlock, agora compacto com resumo em pills) -->
+            <div class="tracking-card" id="trackingCard">
+              <button type="button" class="tracking-trigger" aria-expanded="false" onclick="toggleTracking()">
+                <div>
+                  <div style="font-size:0.82rem;font-weight:700;margin-bottom:5px">Acompanhamento</div>
+                  <div class="tracking-pills">
+                    <span class="status-pill"><span class="dot" style="background:var(--error)"></span>1 atrasada</span>
+                    <span class="status-pill"><span class="dot" style="background:var(--primary)"></span>2 hoje</span>
+                    <span class="status-pill"><span class="dot" style="background:var(--warning)"></span>1 foco</span>
+                  </div>
+                </div>
+                <svg class="chevron-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="tracking-body">
+                <div class="item-row-m">
+                  <button type="button" class="check-hit" aria-label="Concluir Enviar proposta cliente" onclick="toggleRow(this)"><span class="check-dot"></span></button>
+                  <button type="button" class="row-main" onclick="openSheet('createSheet')">
+                    <span class="row-title">Enviar proposta cliente</span>
+                    <span class="row-meta"><span class="chip-mini danger">Ontem · 18:00</span></span>
+                  </button>
+                </div>
+                <div class="item-row-m">
+                  <button type="button" class="check-hit" aria-label="Concluir Revisar deploy Cloudflare" onclick="toggleRow(this)"><span class="check-dot"></span></button>
+                  <button type="button" class="row-main" onclick="openSheet('createSheet')">
+                    <span class="row-title">Revisar deploy Cloudflare</span>
+                    <span class="row-meta"><span class="chip-mini">Em Progresso</span></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Agenda de hoje -->
+            <div class="sec-head">
+              <div class="sec-title-wrap">
+                <h2 class="sec-title">Agenda de hoje</h2>
+                <span class="count-badge">3</span>
+              </div>
+              <button type="button" style="font-size:0.8rem;font-weight:600;color:var(--primary-text);min-height:36px;padding:0 4px" onclick="goTab('cal')">Ver calendário →</button>
+            </div>
+
+            <div class="agenda-card">
+              <div class="agenda-day">
+                <div class="agenda-day-head">
+                  <span class="day-num today">15</span>
+                  <span class="day-label">DEZ. TER.</span>
+                </div>
+
+                <div class="item-row-m">
+                  <span class="event-bar" style="background:var(--primary)"></span>
+                  <button type="button" class="row-main" onclick="showToast('Abrindo evento Daily Sync')">
+                    <span class="row-title">Daily Sync — Produto</span>
+                    <span class="row-meta"><span>09:30 – 10:00</span><span>· Google Meet</span></span>
+                  </button>
+                </div>
+
+                <div class="item-row-m">
+                  <button type="button" class="check-hit" aria-label="Concluir Validar mock mobile" onclick="toggleRow(this)"><span class="check-dot"></span></button>
+                  <button type="button" class="row-main" onclick="showToast('Abrindo tarefa')">
+                    <span class="row-title">Validar versão mobile fluida</span>
+                    <span class="row-meta"><span>14:00</span><span class="chip-mini">Design</span></span>
+                  </button>
+                </div>
+
+                <div class="item-row-m">
+                  <span class="event-bar" style="background:var(--purple)"></span>
+                  <button type="button" class="row-main" onclick="showToast('Abrindo evento Review UX')">
+                    <span class="row-title">Review UX com equipe</span>
+                    <span class="row-meta"><span>16:30 – 17:15</span></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Próximos dias (3 dias | 7 dias original) -->
+            <div class="sec-head">
+              <div class="sec-title-wrap">
+                <h2 class="sec-title">Próximos dias</h2>
+                <span class="count-badge">2</span>
+              </div>
+              <div class="seg-group" role="group" aria-label="Período">
+                <button type="button" class="seg-btn active" onclick="toggleSeg(this)">3 dias</button>
+                <button type="button" class="seg-btn" onclick="toggleSeg(this)">7 dias</button>
+              </div>
+            </div>
+
+            <div class="agenda-card">
+              <div class="agenda-day">
+                <div class="agenda-day-head">
+                  <span class="day-num">16</span>
+                  <span class="day-label">DEZ. QUA.</span>
+                </div>
+                <div class="item-row-m">
+                  <button type="button" class="check-hit" aria-label="Concluir Publicar versão PWA" onclick="toggleRow(this)"><span class="check-dot"></span></button>
+                  <button type="button" class="row-main">
+                    <span class="row-title">Publicar atualização PWA</span>
+                    <span class="row-meta"><span>10:00</span><span class="chip-mini">Dev</span></span>
+                  </button>
+                </div>
+              </div>
+              <div class="agenda-day">
+                <div class="agenda-day-head">
+                  <span class="day-num">18</span>
+                  <span class="day-label">DEZ. SEX.</span>
+                </div>
+                <div class="item-row-m">
+                  <span class="event-bar" style="background:var(--success)"></span>
+                  <button type="button" class="row-main">
+                    <span class="row-title">Retrospectiva da Sprint</span>
+                    <span class="row-meta"><span>15:00 – 16:00</span></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ===== VIEW 2: CALENDÁRIO (Mês compacto sem overflow + Preview do dia abaixo) ===== -->
+          <section class="view" id="view-cal">
+            <div class="cal-controls">
+              <div class="cal-row-1">
+                <div class="cal-nav-group">
+                  <button type="button" class="top-icon-btn" aria-label="Mês anterior">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+                  </button>
+                  <span class="cal-month-name">Dezembro 2026</span>
+                  <button type="button" class="top-icon-btn" aria-label="Próximo mês">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+                  </button>
+                </div>
+                <button type="button" class="ctrl-btn" style="min-height:40px" onclick="selectCalDay(15)">Hoje</button>
+              </div>
+
+              <div class="cal-row-2">
+                <div class="seg-group" style="flex:1;display:grid;grid-template-columns:repeat(3,1fr)">
+                  <button type="button" class="seg-btn active" onclick="toggleSeg(this)">Mês</button>
+                  <button type="button" class="seg-btn" onclick="toggleSeg(this)">Semana</button>
+                  <button type="button" class="seg-btn" onclick="toggleSeg(this)">Agenda</button>
+                </div>
+                <button type="button" class="ctrl-btn" style="min-height:42px" onclick="openSheet('layersSheet')">Camadas</button>
+              </div>
+            </div>
+
+            <!-- Grade mensal compacta com pontos (100% da largura, zero scroll lateral) -->
+            <div class="month-grid-card">
+              <div class="month-dow">
+                <span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span>
+              </div>
+              <div class="month-cells" id="monthCells">
+                <button type="button" class="m-cell muted">29<span class="cell-dots"></span></button>
+                <button type="button" class="m-cell muted">30<span class="cell-dots"></span></button>
+                <button type="button" class="m-cell" onclick="selectCalDay(1)">1<span class="cell-dots"></span></button>
+                <button type="button" class="m-cell" onclick="selectCalDay(2)">2<span class="cell-dots"><i class="c-dot" style="background:var(--primary)"></i></span></button>
+                <button type="button" class="m-cell" onclick="selectCalDay(3)">3<span class="cell-dots"></span></button>
+                <button type="button" class="m-cell" onclick="selectCalDay(4)">4<span class="cell-dots"><i class="c-dot" style="background:var(--warning)"></i></span></button>
+                <button type="button" class="m-cell" onclick="selectCalDay(5)">5<span class="cell-dots"></span></button>
+
+                <button type="button" class="m-cell" onclick="selectCalDay(13)">13<span class="cell-dots"></span></button>
+                <button type="button" class="m-cell" onclick="selectCalDay(14)">14<span class="cell-dots"><i class="c-dot" style="background:var(--error)"></i></span></button>
+                <button type="button" class="m-cell today selected" data-day="15" onclick="selectCalDay(15)">15<span class="cell-dots"><i class="c-dot" style="background:var(--primary)"></i><i class="c-dot" style="background:var(--purple)"></i></span></button>
+                <button type="button" class="m-cell" data-day="16" onclick="selectCalDay(16)">16<span class="cell-dots"><i class="c-dot" style="background:var(--primary)"></i></span></button>
+                <button type="button" class="m-cell" data-day="17" onclick="selectCalDay(17)">17<span class="cell-dots"></span></button>
+                <button type="button" class="m-cell" data-day="18" onclick="selectCalDay(18)">18<span class="cell-dots"><i class="c-dot" style="background:var(--success)"></i></span></button>
+                <button type="button" class="m-cell" data-day="19" onclick="selectCalDay(19)">19<span class="cell-dots"></span></button>
+              </div>
+            </div>
+
+            <!-- Preview imediato do dia tocado abaixo do mês -->
+            <div class="sec-head">
+              <h2 class="sec-title" id="selectedDayHeading">Terça, 15 de Dezembro</h2>
+              <button type="button" style="font-size:0.8rem;font-weight:600;color:var(--primary-text);min-height:36px" onclick="openSheet('createSheet')">+ Agendar</button>
+            </div>
+            <div class="agenda-card">
+              <div class="agenda-day">
+                <div class="item-row-m">
+                  <span class="event-bar" style="background:var(--primary)"></span>
+                  <div class="row-main">
+                    <span class="row-title">Daily Sync — Produto</span>
+                    <span class="row-meta">09:30 – 10:00</span>
+                  </div>
+                </div>
+                <div class="item-row-m">
+                  <span class="event-bar" style="background:var(--purple)"></span>
+                  <div class="row-main">
+                    <span class="row-title">Review UX com equipe</span>
+                    <span class="row-meta">16:30 – 17:15</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ===== VIEW 3: TAREFAS (Switcher Agrupado + Chips + Captura Rápida) ===== -->
+          <section class="view" id="view-tasks">
+            <div class="v-head">
+              <button type="button" class="ctrl-btn" style="min-height:42px;display:inline-flex;align-items:center;gap:8px" onclick="openSheet('listsSheet')">
+                <span id="activeListLabel">Hoje</span>
+                <span class="count-badge">4</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <button type="button" class="top-icon-btn" style="background:var(--glass-card);border:1px solid var(--glass-border-outer)" aria-label="Ordenar tarefas" onclick="openSheet('sortSheet')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 16 4 4 4-4M7 20V4M21 8l-4-4-4 4M17 4v16"/></svg>
+              </button>
+            </div>
+
+            <!-- Chips de acesso rápido (1 toque para filtros principais) -->
+            <div class="chip-scroller">
+              <button type="button" class="filter-chip active" onclick="pickChip(this, 'Hoje')">Hoje</button>
+              <button type="button" class="filter-chip" onclick="pickChip(this, 'Todos')">Todos</button>
+              <button type="button" class="filter-chip" onclick="pickChip(this, 'Agendados')">Agendados</button>
+              <button type="button" class="filter-chip" onclick="pickChip(this, 'Favoritos')">Favoritos</button>
+              <button type="button" class="filter-chip" onclick="pickChip(this, 'Projetos')">Projetos</button>
+            </div>
+
+            <!-- Captura rápida original (16px + botão 40px) -->
+            <form class="quick-bar" onsubmit="addQuick(event)">
+              <input id="quickTaskInput" type="text" placeholder="Adicionar tarefa rápida…" aria-label="Adicionar tarefa rápida" />
+              <button type="submit" class="quick-submit">Criar</button>
+            </form>
+
+            <div class="agenda-card">
+              <div class="agenda-day" id="tasksContainer">
+                <div class="item-row-m">
+                  <button type="button" class="check-hit" aria-label="Concluir Ajustar espaçamento mobile" onclick="toggleRow(this)"><span class="check-dot"></span></button>
+                  <button type="button" class="row-main">
+                    <span class="row-title">Ajustar espaçamento dos botões</span>
+                    <span class="row-meta"><span>Hoje · 14:00</span><span class="chip-mini danger">Urgente</span></span>
+                  </button>
+                </div>
+                <div class="item-row-m">
+                  <button type="button" class="check-hit" aria-label="Concluir Agrupar filtros no sheet" onclick="toggleRow(this)"><span class="check-dot"></span></button>
+                  <button type="button" class="row-main">
+                    <span class="row-title">Agrupar filtros e ordenação em sheets</span>
+                    <span class="row-meta"><span>Hoje · 17:00</span><span class="chip-mini">Design</span></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ===== VIEW 4: QUADRO (Pill Jump Bar + Colunas com Snap e Peek) ===== -->
+          <section class="view" id="view-kanban">
+            <div class="v-head">
+              <div>
+                <h1 class="v-title">Quadro</h1>
+                <p class="v-sub">Deslize ou toque na coluna</p>
+              </div>
+              <button type="button" class="ctrl-btn" style="min-height:40px" onclick="openSheet('sortSheet')">Ordenar</button>
+            </div>
+
+            <div class="chip-scroller">
+              <button type="button" class="filter-chip active" onclick="jumpCol(0, this)">A Fazer · 2</button>
+              <button type="button" class="filter-chip" onclick="jumpCol(1, this)">Em Progresso · 1</button>
+              <button type="button" class="filter-chip" onclick="jumpCol(2, this)">Concluído · 1</button>
+            </div>
+
+            <div class="kanban-snap" id="kanbanTrack">
+              <div class="k-col">
+                <div class="sec-head"><strong>A Fazer</strong><span class="count-badge">2</span></div>
+                <div class="k-card">
+                  <span class="row-title">Enxugar barra superior mobile</span>
+                  <div class="k-card-foot">
+                    <span class="chip-mini">UI/UX</span>
+                    <button type="button" class="move-pill" onclick="openSheet('moveSheet')">Mover ▾</button>
+                  </div>
+                </div>
+                <div class="k-card">
+                  <span class="row-title">Mês compacto com preview do dia</span>
+                  <div class="k-card-foot">
+                    <span class="chip-mini danger">Prioridade</span>
+                    <button type="button" class="move-pill" onclick="openSheet('moveSheet')">Mover ▾</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="k-col">
+                <div class="sec-head"><strong>Em Progresso</strong><span class="count-badge">1</span></div>
+                <div class="k-card">
+                  <span class="row-title">Mock mobile fluido (estrutura original)</span>
+                  <div class="k-card-foot">
+                    <span class="chip-mini">Design</span>
+                    <button type="button" class="move-pill" onclick="openSheet('moveSheet')">Mover ▾</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="k-col">
+                <div class="sec-head"><strong>Concluído</strong><span class="count-badge">1</span></div>
+                <div class="k-card">
+                  <span class="row-title">Bottom sheets centralizados</span>
+                  <div class="k-card-foot">
+                    <span class="chip-mini" style="background:rgba(48,209,88,0.16);color:var(--success)">Feito</span>
+                    <button type="button" class="move-pill" onclick="openSheet('moveSheet')">Mover ▾</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <!-- TOAST DE FEEDBACK -->
+        <div class="toast-m" id="toast" role="status" aria-live="polite">
+          <span id="toastMsg">Salvo</span>
+          <button type="button" style="color:var(--primary-text);font-weight:700;min-height:32px;padding:0 8px" onclick="document.getElementById('toast').classList.remove('open')">OK</button>
+        </div>
+
+        <!-- BOTTOM FLOATING DOCK + FAB (ASSINATURA ORIGINAL) -->
+        <div class="dock">
+          <nav class="dock-nav" aria-label="Navegação mobile">
+            <button type="button" class="dock-item active" data-v="home" onclick="goTab('home')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+              <span>Home</span>
+            </button>
+            <button type="button" class="dock-item" data-v="cal" onclick="goTab('cal')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              <span>Calendário</span>
+            </button>
+            <button type="button" class="dock-item" data-v="tasks" onclick="goTab('tasks')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              <span>Tarefas</span>
+            </button>
+            <button type="button" class="dock-item" data-v="kanban" onclick="goTab('kanban')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="15" rx="1"/></svg>
+              <span>Quadro</span>
+            </button>
+          </nav>
+          <button type="button" class="dock-fab" aria-label="Criar tarefa, evento ou projeto" onclick="openSheet('createSheet')">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+
+        <!-- ==================== SHEETS CENTRALIZADOS ==================== -->
+        <!-- 1. FAB Speed Sheet (Substitui botões duplicados nos cabeçalhos) -->
+        <div class="overlay" id="createSheet" role="dialog" aria-modal="true" onclick="closeBackdrop(event,'createSheet')">
+          <div class="sheet" onclick="event.stopPropagation()">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+              <h2 class="sheet-title">Criar novo</h2>
+              <button type="button" class="top-icon-btn" aria-label="Fechar" onclick="closeSheet('createSheet')">✕</button>
+            </div>
+            <div class="sheet-body">
+              <button type="button" class="sheet-action" onclick="closeSheet('createSheet');showToast('Abrindo Nova Tarefa')">
+                <span class="sheet-ico">✓</span>
+                <div><div style="font-weight:600;font-size:0.92rem">Nova Tarefa</div><div style="font-size:0.76rem;color:var(--muted)">Lembrete, lista, checklist e quadro</div></div>
+              </button>
+              <button type="button" class="sheet-action" onclick="closeSheet('createSheet');showToast('Abrindo Novo Evento')">
+                <span class="sheet-ico">◷</span>
+                <div><div style="font-weight:600;font-size:0.92rem">Novo Evento</div><div style="font-size:0.76rem;color:var(--muted)">Compromisso com horário e recorrência</div></div>
+              </button>
+              <button type="button" class="sheet-action" onclick="closeSheet('createSheet');showToast('Abrindo Novo Projeto')">
+                <span class="sheet-ico">▤</span>
+                <div><div style="font-weight:600;font-size:0.92rem">Novo Projeto</div><div style="font-size:0.76rem;color:var(--muted)">Notas em Markdown e entregas</div></div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Menu do Usuário / Configurações (Agrupa Tema, Sync, Push, PWA) -->
+        <div class="overlay" id="userSheet" role="dialog" aria-modal="true" onclick="closeBackdrop(event,'userSheet')">
+          <div class="sheet" onclick="event.stopPropagation()">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head">
+              <h2 class="sheet-title">LP Agenda · Menu</h2>
+              <button type="button" class="top-icon-btn" aria-label="Fechar" onclick="closeSheet('userSheet')">✕</button>
+            </div>
+            <div class="sheet-body">
+              <button type="button" class="sheet-action" onclick="toggleTheme();closeSheet('userSheet')">
+                <span class="sheet-ico">◐</span>
+                <div><div style="font-weight:600;font-size:0.92rem">Alternar Tema (Claro / Escuro)</div><div style="font-size:0.76rem;color:var(--muted)">Movido para cá para enxugar a barra superior</div></div>
+              </button>
+              <button type="button" class="sheet-action" onclick="closeSheet('userSheet');showToast('Sincronização iPhone / Google')">
+                <span class="sheet-ico">↻</span>
+                <div><div style="font-weight:600;font-size:0.92rem">Sincronizar Calendário</div><div style="font-size:0.76rem;color:var(--muted)">Feed .ics e importação</div></div>
+              </button>
+              <button type="button" class="sheet-action" onclick="closeSheet('userSheet');showToast('Notificações Push')">
+                <span class="sheet-ico">🔔</span>
+                <div><div style="font-weight:600;font-size:0.92rem">Notificações Push & PWA</div><div style="font-size:0.76rem;color:var(--muted)">Alertas e instalação na tela inicial</div></div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Outros Sheets (Notificações, Busca, Listas, Camadas, Ordenar, Mover) -->
+        <div class="overlay" id="notifSheet" role="dialog" aria-modal="true" onclick="closeBackdrop(event,'notifSheet')">
+          <div class="sheet" onclick="event.stopPropagation()">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head"><h2 class="sheet-title">Notificações</h2><button type="button" class="top-icon-btn" onclick="closeSheet('notifSheet')">✕</button></div>
+            <div class="sheet-body">
+              <div class="sheet-action"><div><div style="font-weight:600">Review UX com equipe em 15 min</div><div style="font-size:0.76rem;color:var(--muted)">Hoje, 16:15</div></div></div>
+              <div class="sheet-action"><div><div style="font-weight:600">1 tarefa atrasada em Acompanhamento</div><div style="font-size:0.76rem;color:var(--muted)">Ontem, 18:00</div></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay" id="searchSheet" role="dialog" aria-modal="true" onclick="closeBackdrop(event,'searchSheet')">
+          <div class="sheet" onclick="event.stopPropagation()">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head"><h2 class="sheet-title">Pesquisa Global</h2><button type="button" class="top-icon-btn" onclick="closeSheet('searchSheet')">✕</button></div>
+            <div class="sheet-body">
+              <div class="quick-bar"><input type="search" placeholder="Digite para buscar em tudo…" /></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay" id="listsSheet" role="dialog" aria-modal="true" onclick="closeBackdrop(event,'listsSheet')">
+          <div class="sheet" onclick="event.stopPropagation()">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head"><h2 class="sheet-title">Visualizações e Listas</h2><button type="button" class="top-icon-btn" onclick="closeSheet('listsSheet')">✕</button></div>
+            <div class="sheet-body">
+              <button type="button" class="sheet-action" onclick="setList('Hoje')"><strong>Hoje</strong></button>
+              <button type="button" class="sheet-action" onclick="setList('Todos')"><strong>Todos</strong></button>
+              <button type="button" class="sheet-action" onclick="setList('Pessoal')"><strong>Lista: Pessoal</strong></button>
+              <button type="button" class="sheet-action" onclick="setList('Trabalho')"><strong>Lista: Trabalho</strong></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay" id="layersSheet" role="dialog" aria-modal="true" onclick="closeBackdrop(event,'layersSheet')">
+          <div class="sheet" onclick="event.stopPropagation()">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head"><h2 class="sheet-title">Camadas do Calendário</h2><button type="button" class="top-icon-btn" onclick="closeSheet('layersSheet')">✕</button></div>
+            <div class="sheet-body">
+              <label class="sheet-action"><input type="checkbox" checked /> <strong>Eventos</strong></label>
+              <label class="sheet-action"><input type="checkbox" checked /> <strong>Lembretes de Tarefas</strong></label>
+              <label class="sheet-action"><input type="checkbox" checked /> <strong>Feriados Brasil</strong></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay" id="sortSheet" role="dialog" aria-modal="true" onclick="closeBackdrop(event,'sortSheet')">
+          <div class="sheet" onclick="event.stopPropagation()">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head"><h2 class="sheet-title">Ordenar por</h2><button type="button" class="top-icon-btn" onclick="closeSheet('sortSheet')">✕</button></div>
+            <div class="sheet-body">
+              <button type="button" class="sheet-action" onclick="closeSheet('sortSheet');showToast('Ordenado por prazo')">Prazo / Lembrete</button>
+              <button type="button" class="sheet-action" onclick="closeSheet('sortSheet');showToast('Ordenado por favoritos')">Favoritos primeiro</button>
+              <button type="button" class="sheet-action" onclick="closeSheet('sortSheet');showToast('Ordenado A–Z')">Título (A–Z)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay" id="moveSheet" role="dialog" aria-modal="true" onclick="closeBackdrop(event,'moveSheet')">
+          <div class="sheet" onclick="event.stopPropagation()">
+            <div class="sheet-handle"></div>
+            <div class="sheet-head"><h2 class="sheet-title">Mover cartão para…</h2><button type="button" class="top-icon-btn" onclick="closeSheet('moveSheet')">✕</button></div>
+            <div class="sheet-body">
+              <button type="button" class="sheet-action" onclick="closeSheet('moveSheet');showToast('Movido para A Fazer')">A Fazer</button>
+              <button type="button" class="sheet-action" onclick="closeSheet('moveSheet');showToast('Movido para Em Progresso')">Em Progresso</button>
+              <button type="button" class="sheet-action" onclick="closeSheet('moveSheet');showToast('Movido para Concluído')">Concluído</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== PAINEL DE IDEIAS (UI/UX PRO MAX) ==================== -->
+    <aside class="guide-panel">
+      <div class="guide-head">
+        <div>
+          <h2 style="margin:0;font-size:1.15rem">Ideias de Fluidez Mobile (Mantendo a Estrutura Original)</h2>
+          <p style="margin:4px 0 0;font-size:0.84rem;color:var(--muted)">Mesma arquitetura do LP Agenda (Liquid Glass, Top Pill, Home, Calendário, Tarefas, Quadro, Bottom Dock + FAB), mas agrupada e adaptada ao polegar.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="ctrl-btn" onclick="toggleTheme()">Tema Claro/Escuro</button>
+          <button type="button" class="ctrl-btn" id="btn320" onclick="toggle320()">Simular 320px</button>
+        </div>
+      </div>
+
+      <div class="ideas-list">
+        <div class="idea-card">
+          <span class="idea-tag">1 · Top Bar Enxuta</span>
+          <h3 class="idea-title">3 alvos limpos na pílula superior</h3>
+          <p class="idea-desc">Mantém a pílula Liquid Glass original, mas reduz para: <strong>Avatar LP</strong> (que agora agrupa Tema, Sync, Push e PWA num sheet), <strong>Busca</strong> central e <strong>Sino</strong>. Zero botões espremidos.</p>
+        </div>
+
+        <div class="idea-card">
+          <span class="idea-tag">2 · FAB como Hub Único</span>
+          <h3 class="idea-title">Tirar "+ Evento" e "+ Tarefa" do topo</h3>
+          <p class="idea-desc">O FAB azul no dock inferior abre um <strong>Speed Sheet</strong> com Nova Tarefa, Novo Evento e Novo Projeto. Isso limpa os cabeçalhos das telas e coloca a criação 100% na zona do polegar.</p>
+        </div>
+
+        <div class="idea-card">
+          <span class="idea-tag">3 · Home (Acompanhamento)</span>
+          <h3 class="idea-title">Resumo em pills no acordeão</h3>
+          <p class="idea-desc">Preserva o bloco original <em>Acompanhamento</em> no topo da Home, mas fechado exibe pills clicáveis (<code>1 atrasada · 2 hoje · 1 foco</code>) — visão instantânea sem ocupar metade da tela.</p>
+        </div>
+
+        <div class="idea-card">
+          <span class="idea-tag">4 · Calendário Mês Fluido</span>
+          <h3 class="idea-title">Grade com pontos + Preview abaixo</h3>
+          <p class="idea-desc">Em vez de mini-cards de texto espremidos em 7 colunas, o Mês mobile mostra células <code>44px</code> com bolinhas coloridas e exibe os compromissos do dia tocado logo abaixo.</p>
+        </div>
+
+        <div class="idea-card">
+          <span class="idea-tag">5 · Tarefas & Filtros</span>
+          <h3 class="idea-title">Chips horizontais + Ordenação em Sheet</h3>
+          <p class="idea-desc">Mantém o seletor de visualização + captura rápida original, adicionando chips de 1 toque (<em>Hoje, Todos, Agendados, Favoritos</em>) e levando listas/ordenação para sheets centralizados.</p>
+        </div>
+
+        <div class="idea-card">
+          <span class="idea-tag">6 · Quadro (Kanban)</span>
+          <h3 class="idea-title">Barra de salto + Snap com Peek + "Mover ▾"</h3>
+          <p class="idea-desc">Pills no topo saltam direto para a coluna desejada, o carrossel mostra 14% da próxima coluna como pista visual e cada card tem botão <strong>Mover ▾</strong> (evita frustração de drag no touch).</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    function goTab(v) {
+      document.querySelectorAll('.view').forEach((el) => el.classList.remove('active'));
+      document.getElementById('view-' + v).classList.add('active');
+      document.querySelectorAll('.dock-item').forEach((b) => b.classList.toggle('active', b.dataset.v === v));
+      document.getElementById('scrollArea').scrollTop = 0;
+    }
+
+    function toggleTracking() {
+      const card = document.getElementById('trackingCard');
+      const open = card.classList.toggle('open');
+      card.querySelector('.tracking-trigger').setAttribute('aria-expanded', String(open));
+    }
+
+    function toggleRow(btn) {
+      const row = btn.closest('.item-row-m');
+      const done = row.classList.toggle('done');
+      btn.querySelector('.check-dot').innerHTML = done ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg>' : '';
+      showToast(done ? 'Tarefa concluída' : 'Tarefa reaberta');
+    }
+
+    function toggleSeg(btn) {
+      btn.parentElement.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function selectCalDay(day) {
+      document.querySelectorAll('.m-cell').forEach((c) => c.classList.toggle('selected', Number(c.dataset.day) === day));
+      document.getElementById('selectedDayHeading').textContent = `Dia ${day} de Dezembro`;
+    }
+
+    function pickChip(btn, name) {
+      btn.parentElement.querySelectorAll('.filter-chip').forEach((c) => c.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('activeListLabel').textContent = name;
+    }
+
+    function setList(name) {
+      document.getElementById('activeListLabel').textContent = name;
+      closeSheet('listsSheet');
+      showToast('Lista: ' + name);
+    }
+
+    function addQuick(e) {
+      e.preventDefault();
+      const input = document.getElementById('quickTaskInput');
+      const val = input.value.trim();
+      if (!val) return;
+      const box = document.getElementById('tasksContainer');
+      const row = document.createElement('div');
+      row.className = 'item-row-m';
+      row.innerHTML = `<button type="button" class="check-hit" onclick="toggleRow(this)"><span class="check-dot"></span></button><div class="row-main"><span class="row-title"></span><span class="row-meta"><span>Agora</span></span></div>`;
+      row.querySelector('.row-title').textContent = val;
+      box.prepend(row);
+      input.value = '';
+      showToast('Tarefa criada');
+    }
+
+    function jumpCol(idx, btn) {
+      btn.parentElement.querySelectorAll('.filter-chip').forEach((c) => c.classList.remove('active'));
+      btn.classList.add('active');
+      const track = document.getElementById('kanbanTrack');
+      const col = track.children[idx];
+      if (col) track.scrollTo({ left: col.offsetLeft - 14, behavior: 'smooth' });
+    }
+
+    function openSheet(id) { document.getElementById(id).classList.add('open'); }
+    function closeSheet(id) { document.getElementById(id).classList.remove('open'); }
+    function closeBackdrop(e, id) { if (e.target.id === id) closeSheet(id); }
+
+    let toastTimer;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      t.classList.add('open');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('open'), 2800);
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
+    }
+
+    function toggle320() {
+      const active = document.getElementById('phoneFrame').classList.toggle('w320');
+      document.getElementById('btn320').classList.toggle('active', active);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') document.querySelectorAll('.overlay.open').forEach((el) => el.classList.remove('open'));
+    });
+  </script>
+</body>
+</html>

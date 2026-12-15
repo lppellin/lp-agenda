@@ -7,8 +7,6 @@ import { TopSearchBar } from './components/layout/TopSearchBar';
 import { LeftNavRail, MobileBottomNav } from './components/layout/LeftNavRail';
 import { RightFocusPanel } from './components/layout/RightFocusPanel';
 import { PullToRefresh } from './components/layout/PullToRefresh';
-import { MobileShell } from './components/mobile/MobileShell';
-import { useIsMobile } from './utils/useIsMobile';
 import { ItemModal } from './components/modals/ItemModal';
 import { EventModal } from './components/modals/EventModal';
 import { CommandSearch } from './components/modals/CommandSearch';
@@ -249,8 +247,6 @@ function AnimatedRoutes() {
 }
 
 function AppShell() {
-  const isMobile = useIsMobile();
-
   return (
     <div className="app-shell">
       <a href="#main-content" className="skip-link">
@@ -259,28 +255,21 @@ function AppShell() {
       <RouteTitleSync />
       <DeepLinkSync />
       <GlobalShortcuts />
+      <TopSearchBar />
 
-      {isMobile ? (
-        <MobileShell />
-      ) : (
-        <>
-          <TopSearchBar />
+      <div className="workspace-body">
+        <LeftNavRail />
 
-          <div className="workspace-body">
-            <LeftNavRail />
+        <main id="main-content" tabIndex={-1} className="main-panel">
+          <PullToRefresh>
+            <AnimatedRoutes />
+          </PullToRefresh>
+        </main>
 
-            <main id="main-content" tabIndex={-1} className="main-panel">
-              <PullToRefresh>
-                <AnimatedRoutes />
-              </PullToRefresh>
-            </main>
+        <RightFocusPanel />
+      </div>
 
-            <RightFocusPanel />
-          </div>
-
-          <MobileBottomNav />
-        </>
-      )}
+      <MobileBottomNav />
 
       <ItemModal />
       <EventModal />

@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Bell,
   Calendar,
+  CalendarPlus,
   Check,
   CheckCircle2,
   CheckSquare,
@@ -24,6 +25,7 @@ import {
 import type { TaskList } from '../../../shared/types';
 import { useWorkspace, type CalendarLayerConfig } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../modals/SimpleListModal';
+import { ModalDialog } from '../modals/ModalDialog';
 import { toDateStr } from '../../utils/dates';
 
 const MAIN_NAV_ITEMS = [
@@ -575,35 +577,115 @@ export function LeftNavRail() {
 
 export function MobileBottomNav() {
   const { pathname } = useLocation();
-  const { openNewItemModal } = useWorkspace();
+  const { openNewItemModal, openNewEventModal } = useWorkspace();
+  const [createSheetOpen, setCreateSheetOpen] = useState(false);
+
   return (
-    <div className="mobile-nav-dock">
-      <nav className="mobile-nav" aria-label="Navegação mobile">
-        {MOBILE_NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = item.match(pathname);
-          return (
-            <Link
-              key={item.to}
-              to={item.to}
-              aria-current={active ? 'page' : undefined}
-              className={`mobile-nav-item ${active ? 'active' : ''}`}
-            >
-              <Icon size={19} strokeWidth={active ? 2.1 : 1.75} aria-hidden="true" />
-              <span>{item.mobileLabel}</span>
-            </Link>
-          );
-        })}
-      </nav>
-      <button
-        type="button"
-        className="mobile-nav-fab"
-        aria-label="Nova tarefa"
-        title="Nova tarefa"
-        onClick={() => openNewItemModal({ isProject: false })}
+    <>
+      <div className="mobile-nav-dock">
+        <nav className="mobile-nav" aria-label="Navegação mobile">
+          {MOBILE_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = item.match(pathname);
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                aria-current={active ? 'page' : undefined}
+                className={`mobile-nav-item ${active ? 'active' : ''}`}
+              >
+                <Icon size={19} strokeWidth={active ? 2.1 : 1.75} aria-hidden="true" />
+                <span>{item.mobileLabel}</span>
+              </Link>
+            );
+          })}
+        </nav>
+        <button
+          type="button"
+          className="mobile-nav-fab"
+          aria-label="Criar tarefa, evento ou projeto"
+          aria-haspopup="dialog"
+          aria-expanded={createSheetOpen}
+          title="Criar novo"
+          onClick={() => setCreateSheetOpen(true)}
+        >
+          <Plus size={22} strokeWidth={2.25} aria-hidden="true" />
+        </button>
+      </div>
+
+      <ModalDialog
+        open={createSheetOpen}
+        onClose={() => setCreateSheetOpen(false)}
+        ariaLabelledBy="mobile-create-sheet-title"
+        boxClassName="modal-box"
       >
-        <Plus size={22} strokeWidth={2.25} aria-hidden="true" />
-      </button>
-    </div>
+        <div className="mobile-sheet-handle" aria-hidden="true" />
+        <div className="modal-header">
+          <h2 id="mobile-create-sheet-title" className="modal-title">
+            Criar novo
+          </h2>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon btn-sm"
+            aria-label="Fechar"
+            onClick={() => setCreateSheetOpen(false)}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <button
+            type="button"
+            className="mobile-sheet-action"
+            onClick={() => {
+              setCreateSheetOpen(false);
+              openNewItemModal({ isProject: false });
+            }}
+          >
+            <span className="mobile-sheet-action-ico" style={{ color: 'var(--primary-text)' }}>
+              <CheckCircle2 size={18} strokeWidth={1.9} aria-hidden="true" />
+            </span>
+            <span className="mobile-sheet-action-text">
+              <strong>Nova tarefa</strong>
+              <span>Simples, com lembrete ou checklist</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="mobile-sheet-action"
+            onClick={() => {
+              setCreateSheetOpen(false);
+              openNewEventModal();
+            }}
+          >
+            <span className="mobile-sheet-action-ico" style={{ color: 'var(--success)' }}>
+              <CalendarPlus size={18} strokeWidth={1.9} aria-hidden="true" />
+            </span>
+            <span className="mobile-sheet-action-text">
+              <strong>Novo evento</strong>
+              <span>Compromisso na agenda com horário</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="mobile-sheet-action"
+            onClick={() => {
+              setCreateSheetOpen(false);
+              openNewItemModal({ isProject: true });
+            }}
+          >
+            <span className="mobile-sheet-action-ico" style={{ color: 'var(--warning)' }}>
+              <FolderKanban size={18} strokeWidth={1.9} aria-hidden="true" />
+            </span>
+            <span className="mobile-sheet-action-text">
+              <strong>Novo projeto</strong>
+              <span>Notas em Markdown, checklist e comentários</span>
+            </span>
+          </button>
+        </div>
+      </ModalDialog>
+    </>
   );
 }

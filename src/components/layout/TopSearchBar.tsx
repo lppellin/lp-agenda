@@ -456,7 +456,7 @@ export function TopSearchBar() {
             <span>Modo Demo</span>
           </span>
         )}
-        <div style={{ position: 'relative' }} ref={menuRef}>
+        <div className="hide-mobile" style={{ position: 'relative' }} ref={menuRef}>
           <button
             type="button"
             className="btn btn-primary btn-sm"

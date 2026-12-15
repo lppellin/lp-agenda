@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpDown, Bell, Check, MessageSquare, Plus, Repeat, Star, X } from 'lucide-react';
+import { ArrowRightLeft, ArrowUpDown, Bell, Check, MessageSquare, Plus, Repeat, Star, X } from 'lucide-react';
 import type { KanbanColumn, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../../components/modals/SimpleListModal';
+import { ModalDialog } from '../../components/modals/ModalDialog';
 import { CustomSelect } from '../../components/ui/CustomSelect';
 import { formatReminderShort, getChecklistStats, getReminderSortTimestamp, getReminderStatus } from '../../utils/dates';
 import { isRecurringTask } from '../../utils/recurrence';
@@ -171,6 +172,20 @@ export function KanbanView() {
     return true;
   });
 
+  const kanbanScrollRef = useRef<HTMLDivElement>(null);
+  const [movingCard, setMovingCard] = useState<TaskItem | null>(null);
+  const [activeMobileColId, setActiveMobileColId] = useState<string>(kanbanColumns[0]?.id || '');
+
+  const jumpToColumn = (colId: string, index: number) => {
+    setActiveMobileColId(colId);
+    const scroller = kanbanScrollRef.current;
+    if (!scroller) return;
+    const colEl = scroller.children[index] as HTMLElement | undefined;
+    if (colEl) {
+      scroller.scrollTo({ left: Math.max(0, colEl.offsetLeft - 12), behavior: 'smooth' });
+    }
+  };
+
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="view-header">
@@ -200,7 +215,30 @@ export function KanbanView() {
         </div>
       </div>
 
-      <div className="kanban-scroll">
+      {kanbanColumns.length > 1 && (
+        <div className="mobile-only-strip kanban-jump-strip" role="tablist" aria-label="Colunas do quadro">
+          {kanbanColumns.map((col, idx) => {
+            const count = boardItems.filter((i) => i.kanbanColumnId === col.id).length;
+            const active = (activeMobileColId || kanbanColumns[0]?.id) === col.id;
+            return (
+              <button
+                key={col.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`smart-tab ${active ? 'active' : ''}`}
+                onClick={() => jumpToColumn(col.id, idx)}
+              >
+                <span className="dot" aria-hidden="true" style={{ background: col.color, width: 7, height: 7 }} />
+                <span>{col.name}</span>
+                <span className="mono" style={{ opacity: 0.72, fontSize: 11 }}>{count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="kanban-scroll" ref={kanbanScrollRef}>
         {kanbanColumns.map((col) => {
           const sortMode = colSortBy[col.id] || 'manual';
           const cards = sortKanbanCards(
@@ -479,6 +517,22 @@ export function KanbanView() {
                             )}
                           </div>
                         )}
+
+                        {kanbanColumns.length > 1 && (
+                          <div className="kanban-card-mobile-actions">
+                            <button
+                              type="button"
+                              className="kanban-move-pill"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setMovingCard(card);
+                              }}
+                            >
+                              <ArrowRightLeft size={12} aria-hidden="true" />
+                              <span>Mover</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
                     );
                   })
@@ -553,6 +607,55 @@ export function KanbanView() {
           }
         }}
       />
+
+      <ModalDialog
+        open={movingCard !== null}
+        onClose={() => setMovingCard(null)}
+        ariaLabelledBy="kanban-move-sheet-title"
+        boxClassName="modal-box"
+      >
+        <div className="mobile-sheet-handle" aria-hidden="true" />
+        <div className="modal-header">
+          <h2 id="kanban-move-sheet-title" className="modal-title">
+            Mover cartão para…
+          </h2>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon btn-sm"
+            aria-label="Fechar"
+            onClick={() => setMovingCard(null)}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {movingCard && (
+            <div style={{ fontSize: '0.8125rem', color: 'var(--muted)', marginBottom: 4 }}>
+              {movingCard.title}
+            </div>
+          )}
+          {kanbanColumns.map((col) => {
+            const isCurrent = movingCard?.kanbanColumnId === col.id;
+            return (
+              <button
+                key={col.id}
+                type="button"
+                className={`mobile-sheet-action ${isCurrent ? 'active' : ''}`}
+                disabled={isCurrent}
+                onClick={() => {
+                  if (!movingCard) return;
+                  void moveItemToColumn(movingCard.id, col.id);
+                  setMovingCard(null);
+                }}
+              >
+                <span className="dot" aria-hidden="true" style={{ background: col.color, width: 10, height: 10, flexShrink: 0 }} />
+                <span style={{ flex: 1, fontWeight: 600, fontSize: '0.9rem', textAlign: 'left' }}>{col.name}</span>
+                {isCurrent && <Check size={16} color="var(--primary-text)" aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      </ModalDialog>
     </div>
   );
 }

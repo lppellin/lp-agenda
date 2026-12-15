@@ -302,7 +302,19 @@ export function CalendarView() {
                   </button>
                 </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, overflow: 'hidden' }}>
+                  <div className="cal-mobile-dots" aria-hidden="true">
+                    {entries.slice(0, 4).map((entry, idx) => {
+                      const dotColor =
+                        entry.kind === 'holiday'
+                          ? holidayColor
+                          : entry.kind === 'event'
+                            ? entry.raw.color
+                            : reminderColor;
+                      return <span key={idx} className="cal-mobile-dot" style={{ background: dotColor }} />;
+                    })}
+                  </div>
+
+                  <div className="cal-day-entries" style={{ display: 'flex', flexDirection: 'column', gap: 3, overflow: 'hidden' }}>
                     {entries.slice(0, 4).map((entry) => {
                       if (entry.kind === 'holiday') {
                         const h = entry.raw;

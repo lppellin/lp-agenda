@@ -263,7 +263,7 @@ export function HomeView() {
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="view-header">
         <h1 className="view-title-lg">{fullDateLabel}</h1>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div className="hide-mobile" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button type="button" className="btn btn-sm" onClick={() => openNewEventModal(todayStr)}>
             <CalendarPlus size={14} aria-hidden="true" />
             <span>Evento</span>

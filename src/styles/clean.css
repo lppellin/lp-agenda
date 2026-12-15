@@ -1485,6 +1485,99 @@
   font-variant-numeric: tabular-nums;
 }
 
+.sched-block-time.danger {
+  color: var(--error-text);
+  font-weight: 500;
+}
+
+.sched-block-time.warn {
+  color: var(--warning-text);
+  font-weight: 500;
+}
+
+.sched-block-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: middle;
+}
+
+.sched-block-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.sched-block-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sched-block.is-task.done .sched-block-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.sched-block.is-task.selected {
+  background: var(--accent);
+  border-color: var(--primary);
+}
+
+.sched-block.is-task.is-overdue {
+  border-color: color-mix(in srgb, var(--error) 45%, var(--border));
+  background: color-mix(in srgb, var(--danger-soft) 55%, var(--bg));
+}
+
+.sched-block.is-past .sched-block-title {
+  color: var(--fg-2);
+}
+
+.sched-block:hover .clean-hover-act,
+.sched-block:focus-within .clean-hover-act {
+  opacity: 1;
+}
+
+.home-sched-row {
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+  padding: 12px 0 8px;
+}
+
+.home-upcoming-sched .home-sched-row:last-child {
+  padding-bottom: 4px;
+}
+
+.sched-now-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0;
+}
+
+.sched-now-line span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--error-text);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.sched-now-line::after {
+  content: '';
+  flex: 1;
+  height: 1.5px;
+  border-radius: 999px;
+  background: var(--error);
+}
+
 /* ============ CLEAN KANBAN ============ */
 .kanban-scroll {
   padding: 8px 32px 32px;

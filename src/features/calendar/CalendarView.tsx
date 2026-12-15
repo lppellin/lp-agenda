@@ -1086,45 +1086,27 @@ export function CalendarView() {
           <button
             type="button"
             className="clean-icon-btn"
-            style={{ width: 34, height: 34 }}
-            aria-label="Período anterior"
-            onClick={() => navigatePeriod('prev')}
-          >
-            <ChevronLeft size={18} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="clean-icon-btn"
-            style={{ width: 34, height: 34 }}
-            aria-label="Próximo período"
-            onClick={() => navigatePeriod('next')}
-          >
-            <ChevronRight size={18} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="clean-icon-btn"
-            style={{ width: 36, height: 36 }}
+            style={{ width: 38, height: 38 }}
             aria-label="Ir para hoje"
             onClick={() => {
               navigatePeriod('today');
               setSelectedMonthDate(todayStr);
             }}
           >
-            <Calendar size={18} aria-hidden="true" />
+            <Calendar size={19} aria-hidden="true" />
           </button>
 
           <div ref={mobileMenuRef} style={{ position: 'relative' }}>
             <button
               type="button"
               className="clean-icon-btn"
-              style={{ width: 36, height: 36 }}
+              style={{ width: 38, height: 38 }}
               aria-label="Alternar visualização"
               aria-haspopup="menu"
               aria-expanded={mobileViewMenuOpen}
               onClick={() => setMobileViewMenuOpen((o) => !o)}
             >
-              <MoreHorizontal size={19} aria-hidden="true" />
+              <MoreHorizontal size={20} aria-hidden="true" />
             </button>
             {mobileViewMenuMounted && (
               <div

@@ -294,6 +294,9 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
 
     const [viewMonth, setViewMonth] = useState<Date>(() => parseIsoDate(datePart) || new Date());
     const [monthAnim, setMonthAnim] = useState<'next' | 'prev' | null>(null);
+    const [calDragX, setCalDragX] = useState(0);
+    const calRef = useRef<HTMLDivElement>(null);
+    const calTouchRef = useRef<{ x: number; y: number; locked: 'x' | 'y' | null } | null>(null);
 
     const setPrimaryRef = (node: HTMLButtonElement | null) => {
       if (showCalendar) {
@@ -366,11 +369,43 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
       [mode, onChange]
     );
 
-    const stepMonth = (dir: number) => {
+    const stepMonth = useCallback((dir: number) => {
       if (dir === 0) return;
       setMonthAnim(dir > 0 ? 'next' : 'prev');
       setViewMonth((d) => new Date(d.getFullYear(), d.getMonth() + dir, 1));
-    };
+    }, []);
+
+    // Desktop wheel month navigation on inline calendar
+    useEffect(() => {
+      const cal = calRef.current;
+      if (!cal || panel !== 'date') return;
+      let acc = 0;
+      let lastStep = 0;
+      const onWheel = (e: WheelEvent) => {
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (delta === 0) return;
+        e.preventDefault();
+        const now = Date.now();
+        if (now - lastStep < 220) return;
+        let dir = 0;
+        if (Math.abs(delta) >= 40 || e.deltaMode !== 0) {
+          dir = Math.sign(delta);
+          acc = 0;
+        } else {
+          acc += delta;
+          if (Math.abs(acc) >= 48) {
+            dir = Math.sign(acc);
+            acc = 0;
+          }
+        }
+        if (dir !== 0) {
+          lastStep = now;
+          stepMonth(dir);
+        }
+      };
+      cal.addEventListener('wheel', onWheel, { passive: false });
+      return () => cal.removeEventListener('wheel', onWheel);
+    }, [panel, stepMonth]);
 
     const cells = useMemo(() => {
       if (!showCalendar) return [];
@@ -478,7 +513,48 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
         {showCalendar && (
           <div className={`gdt-drawer ${panel === 'date' ? 'open' : ''}`} inert={panel !== 'date'}>
             <div className="gdt-drawer-inner">
-              <div className="gdt-cal">
+              <div
+                ref={calRef}
+                className="gdt-cal"
+                onTouchStart={(e) => {
+                  if (e.touches.length !== 1) return;
+                  calTouchRef.current = {
+                    x: e.touches[0].clientX,
+                    y: e.touches[0].clientY,
+                    locked: null
+                  };
+                  setCalDragX(0);
+                }}
+                onTouchMove={(e) => {
+                  const st = calTouchRef.current;
+                  if (!st || e.touches.length !== 1) return;
+                  const dx = e.touches[0].clientX - st.x;
+                  const dy = e.touches[0].clientY - st.y;
+                  if (!st.locked) {
+                    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+                    st.locked = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+                  }
+                  if (st.locked === 'x') {
+                    setCalDragX(Math.max(-56, Math.min(56, dx * 0.35)));
+                  }
+                }}
+                onTouchEnd={(e) => {
+                  const st = calTouchRef.current;
+                  calTouchRef.current = null;
+                  setCalDragX(0);
+                  if (!st || st.locked !== 'x') return;
+                  const touch = e.changedTouches[0];
+                  if (!touch) return;
+                  const dx = touch.clientX - st.x;
+                  if (Math.abs(dx) >= 40) {
+                    stepMonth(dx < 0 ? 1 : -1);
+                  }
+                }}
+                onTouchCancel={() => {
+                  calTouchRef.current = null;
+                  setCalDragX(0);
+                }}
+              >
                 <div className="gdt-cal-head">
                   <span className="gdt-cal-month">{monthLabel}</span>
                   <div className="gdt-cal-nav">
@@ -518,7 +594,12 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
                 <div className="ui-date-stage">
                   <div
                     key={`g-${viewMonth.getFullYear()}-${viewMonth.getMonth()}`}
-                    className={`gdt-cal-grid ${monthAnim ? `enter-${monthAnim}` : ''}`}
+                    className={`gdt-cal-grid ${monthAnim ? `slide-${monthAnim}` : ''}`}
+                    style={
+                      calDragX !== 0
+                        ? { transform: `translateX(${calDragX}px)`, transition: 'none' }
+                        : undefined
+                    }
                   >
                     {cells.map((cell) => {
                       const isSelected = cell.iso === datePart;

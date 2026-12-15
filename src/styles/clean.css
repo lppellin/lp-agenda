@@ -2241,6 +2241,7 @@
 .gdt-cal {
   padding: 6px 10px 12px;
   border-top: 1px solid var(--border);
+  touch-action: pan-y;
 }
 
 .gdt-cal-head {
@@ -2312,6 +2313,24 @@
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 2px;
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes gdtSlideNext {
+    from { opacity: 0.45; transform: translateX(22px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes gdtSlidePrev {
+    from { opacity: 0.45; transform: translateX(-22px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .gdt-cal-grid.slide-next {
+    animation: gdtSlideNext 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+  .gdt-cal-grid.slide-prev {
+    animation: gdtSlidePrev 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
 }
 
 .gdt-cal-day {
@@ -2560,6 +2579,10 @@
   height: 9px;
   border-radius: 999px;
   flex-shrink: 0;
+}
+
+.gc-pill.active .gc-dot {
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
 }
 
 .gc-row {

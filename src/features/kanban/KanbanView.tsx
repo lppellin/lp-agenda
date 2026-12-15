@@ -351,10 +351,10 @@ export function KanbanView() {
                 </div>
               </div>
 
-              <div style={{ flex: 1, overflowY: 'auto', padding: 10, display: 'flex', flexDirection: 'column', gap: 10, minHeight: 80 }}>
+              <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: 10, display: 'flex', flexDirection: 'column', gap: 10, minHeight: 80 }}>
                 {cards.length === 0 ? (
                   <div style={{ borderRadius: 12, border: '1px dashed var(--border)', padding: 18, textAlign: 'center', fontSize: 12, color: 'var(--muted)' }}>
-                    Solte um cartão aqui
+                    Nenhum cartão nesta coluna
                   </div>
                 ) : (
                   cards.map((card) => {

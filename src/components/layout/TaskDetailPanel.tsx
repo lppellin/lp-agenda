@@ -338,8 +338,7 @@ export function TaskDetailPanel() {
             color: 'var(--fg)',
             fontSize: '0.84375rem',
             lineHeight: 1.55,
-            resize: 'vertical',
-            outline: 'none'
+            resize: 'vertical'
           }}
         />
 
@@ -395,8 +394,7 @@ export function TaskDetailPanel() {
                 background: 'transparent',
                 padding: '5px 2px',
                 fontSize: '0.8125rem',
-                color: 'var(--fg)',
-                outline: 'none'
+                color: 'var(--fg)'
               }}
             />
           </form>

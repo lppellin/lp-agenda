@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { usePresence } from '../../utils/usePresence';
@@ -268,7 +268,16 @@ export function CommandSearch() {
           }}
           placeholder="Buscar em toda a conta (eventos, tarefas, checklists, comentários, listas)…"
         />
-        <kbd className="kbd">ESC</kbd>
+        <kbd className="kbd desktop-only">ESC</kbd>
+        <button
+          type="button"
+          className="clean-icon-btn mobile-only"
+          style={{ width: 34, height: 34 }}
+          aria-label="Fechar pesquisa"
+          onClick={() => setSearchOpen(false)}
+        >
+          <X size={17} aria-hidden="true" />
+        </button>
       </div>
 
       <div id="cmd-search-listbox" role="listbox" aria-label="Resultados da pesquisa" className="cmd-results">
@@ -437,7 +446,7 @@ export function CommandSearch() {
             color: 'var(--muted)'
           }}
         >
-          <span>↑↓ navegar · Enter abrir · Ctrl+Click nova aba</span>
+          <span className="desktop-only">↑↓ navegar · Enter abrir · Ctrl+Click nova aba</span>
           <span className="mono">{rows.length} {rows.length === 1 ? 'resultado' : 'resultados'}</span>
         </div>
     </ModalDialog>

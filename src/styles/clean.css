@@ -10,7 +10,7 @@
   --card: #111113;
   --card-elevated: #17171a;
   --border: #25252a;
-  --border-control: #34343b;
+  --border-control: #62626e;
   --fg: #ededf0;
   --fg-2: #a9a9b2;
   --muted: #8c8c95;
@@ -26,6 +26,7 @@
   --warning-solid: #d97706;
   --warning-text: #fbbf24;
   --error: #f87171;
+  --error-solid: #dc2626;
   --error-text: #f87171;
   --danger-soft: rgba(248, 113, 113, 0.12);
   --p-high: #f87171;
@@ -69,7 +70,7 @@
   --card: #ffffff;
   --card-elevated: #ffffff;
   --border: #ececef;
-  --border-control: #dcdce1;
+  --border-control: #8e8e98;
   --fg: #18181b;
   --fg-2: #52525b;
   --muted: #71717a;
@@ -85,12 +86,13 @@
   --warning-solid: #b45309;
   --warning-text: #b45309;
   --error: #dc2626;
-  --error-text: #dc2626;
+  --error-solid: #b91c1c;
+  --error-text: #b91c1c;
   --danger-soft: #fdeeee;
   --p-high: #dc2626;
   --p-med: #d97706;
   --p-low: #2563eb;
-  --p-none: #a1a1aa;
+  --p-none: #71717a;
   --shadow-sm: 0 1px 2px rgba(15, 15, 20, 0.05);
   --shadow-lg: 0 10px 30px rgba(15, 15, 20, 0.14), 0 1px 3px rgba(15, 15, 20, 0.08);
 
@@ -476,7 +478,7 @@
   height: 14px;
   padding: 0 3px;
   border-radius: 999px;
-  background: var(--error);
+  background: var(--error-solid);
   color: #ffffff;
   font-size: 9px;
   font-weight: 700;
@@ -579,7 +581,7 @@
 
 .clean-seg button {
   padding: 5px 11px;
-  border-radius: 7px;
+  border-radius: 6px;
   border: 0;
   background: transparent;
   font-size: 0.78125rem;
@@ -601,6 +603,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px 32px 48px;
 }
 
@@ -862,8 +865,8 @@
   background: var(--accent);
 }
 
-.clean-row.is-past {
-  opacity: 0.62;
+.clean-row.is-past .clean-row-title {
+  color: var(--fg-2);
 }
 
 .clean-row-time {
@@ -890,6 +893,7 @@
 }
 
 .clean-chk {
+  position: relative;
   width: 18px;
   height: 18px;
   border-radius: 50%;
@@ -902,6 +906,12 @@
   padding: 0;
   color: #ffffff;
   transition: background-color 140ms ease-out, border-color 140ms ease-out;
+}
+
+.clean-chk::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
 }
 
 .clean-chk:hover {
@@ -1077,13 +1087,13 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 18px 20px 24px;
 }
 
 .detail-title-input {
   width: 100%;
   border: 0;
-  outline: 0;
   background: transparent;
   font-size: 1.125rem;
   font-weight: 600;
@@ -1145,6 +1155,11 @@
   border-radius: 9px;
   border: 1px solid var(--border-control);
   background: var(--bg);
+}
+
+.detail-comment-form:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
 .detail-comment-form input {
@@ -1361,6 +1376,7 @@
 .cal-week-clean-body {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -1628,25 +1644,28 @@
 }
 
 .swipe-row-act-btn.later {
-  background: #d97706;
+  background: #b45309;
 }
 
 .swipe-row-act-btn.del {
-  background: #dc2626;
+  background: var(--error-solid);
 }
 
 .swipe-row-content {
   position: relative;
   z-index: 2;
   background: var(--bg);
-  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.swipe-row-content.is-dragging {
+  transition: none;
 }
 
 /* Mobile Create Sheet */
 .mobile-create-nl-input {
   width: 100%;
   border: 0;
-  outline: 0;
   background: transparent;
   font-size: 1.0625rem;
   font-weight: 500;
@@ -1733,7 +1752,11 @@
 
   .clean-row-title {
     white-space: normal;
-    line-height: 1.32;
+    line-height: 1.4;
+  }
+
+  .qa-box input {
+    font-size: 1rem;
   }
 
   .clean-hover-act {
@@ -1824,6 +1847,141 @@
     place-items: center;
     z-index: 42;
     cursor: pointer;
+    transition: transform 140ms ease-out;
+  }
+
+  .mobile-nav-fab:not(:disabled):active {
+    transform: scale(0.96);
+  }
+}
+
+/* Home: Upcoming 3 days sub-groups */
+.home-upcoming-days {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-upcoming-day-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 2px 4px;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: var(--fg-2);
+}
+
+/* Calendar Month: Desktop full grid + Mobile Google Calendar dot grid + inline day agenda */
+.cal-month-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cal-month-dots {
+  display: none;
+}
+
+.cal-month-mobile-agenda {
+  display: none;
+}
+
+@media (max-width: 959px) {
+  .cal-month-shell {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .cal-month-clean {
+    flex: 0 0 auto;
+    grid-template-rows: 26px repeat(6, 54px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .cal-month-cell {
+    align-items: center;
+    justify-content: flex-start;
+    padding: 6px 2px 4px;
+    gap: 4px;
+    border-left: 0;
+  }
+
+  .cal-month-cell.is-selected:not(.is-today) .cal-month-dnum {
+    background: var(--accent);
+    color: var(--primary-text);
+    font-weight: 600;
+  }
+
+  .cal-month-cell .cal-ev-line,
+  .cal-month-cell .cal-ev-more {
+    display: none;
+  }
+
+  .cal-month-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 6px;
+  }
+
+  .cal-month-dots i {
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    display: block;
+  }
+
+  .cal-month-mobile-agenda {
+    display: flex;
+    flex-direction: column;
+    padding: 12px 16px 24px;
+    gap: 8px;
+  }
+
+  .cal-month-mobile-agenda-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--fg);
+  }
+
+  .cal-month-mobile-empty {
+    padding: 16px 4px;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+
+  .cal-month-mobile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+/* Gate touch-sticky hover states behind hover-capable pointers */
+@media (hover: none) {
+  .sidebar-search-btn:hover,
+  .left-rail .nav-item:hover,
+  .mini-cal-day:hover,
+  .clean-icon-btn:hover,
+  .clean-btn:hover,
+  .week-strip-btn:hover,
+  .clean-group-act:hover,
+  .clean-row:hover,
+  .clean-chk:hover,
+  .cal-ev-line:hover {
+    background: transparent;
+  }
+  .clean-btn.primary:hover,
+  .sched-block:hover {
+    filter: none;
   }
 }
 
@@ -2580,14 +2738,12 @@
   }
 }
 
-@media (max-width: 767px) {
+@media (max-width: 959px) {
   .modal-box.gc-create-box {
     border-radius: 26px 26px 0 0;
     max-height: min(92dvh, calc(100dvh - max(12px, env(safe-area-inset-top, 0px))));
   }
-}
 
-@media (max-width: 959px) {
   .gc-details-input {
     font-size: 1rem;
   }

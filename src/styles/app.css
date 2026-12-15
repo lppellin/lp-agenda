@@ -3401,7 +3401,7 @@ button, a {
     transform: scale(0.99);
   }
 
-  @media (max-width: 767px) {
+  @media (max-width: 959px) {
     .modal-dialog:not(.drawer-right) .modal-box:not(.sm) {
       transform: translateY(28px);
     }
@@ -3566,7 +3566,7 @@ button, a {
   .main-panel { padding-right: env(safe-area-inset-right, 0px); }
 }
 
-@media (max-width: 767px) {
+@media (max-width: 959px) {
   .top-bar {
     gap: 8px;
     margin: max(8px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) 0 max(10px, env(safe-area-inset-left, 0px));
@@ -3755,7 +3755,7 @@ button, a {
     cursor: pointer;
     transition: transform 140ms ease-out;
   }
-  .kanban-move-pill:active { transform: scale(0.96); }
+  .kanban-move-pill:not(:disabled):active { transform: scale(0.96); }
   .item-modal-main { padding: 16px; }
   .item-modal-aside { padding: 16px; }
   .event-modal-body { padding: 16px; }
@@ -3831,7 +3831,7 @@ button, a {
 
 .ptr-pill.ready,
 .ptr-pill.refreshing {
-  color: var(--text);
+  color: var(--fg);
   border-color: var(--primary);
 }
 

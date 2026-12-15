@@ -22,6 +22,7 @@ import { getChecklistStats, getReminderStatus, MONTHS_PT, toDateStr, WEEKDAYS_SH
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
 import { expandEventsForDate, expandTasksForDate, formatExpandedEventTime, type ExpandedCalendarEvent } from '../../utils/recurrence';
 import { shouldIgnoreSingleKeyShortcut } from '../../utils/shortcuts';
+import { usePresence } from '../../utils/usePresence';
 
 type CalEntry =
   | { kind: 'holiday'; time: '00:00'; allDay: true; raw: BrazilHoliday }
@@ -58,8 +59,10 @@ export function CalendarView() {
 
   const [quickDate, setQuickDate] = useState<string | null>(null);
   const [dayDetailDate, setDayDetailDate] = useState<string | null>(null);
+  const [selectedMonthDate, setSelectedMonthDate] = useState<string>(() => toDateStr(new Date()));
   const [mobileMiniOpen, setMobileMiniOpen] = useState(false);
   const [mobileViewMenuOpen, setMobileViewMenuOpen] = useState(false);
+  const { mounted: mobileViewMenuMounted, state: mobileViewMenuState } = usePresence(mobileViewMenuOpen, 150);
 
   const weekScrollRef = useRef<HTMLDivElement>(null);
   const todayColRef = useRef<HTMLDivElement>(null);
@@ -85,8 +88,18 @@ export function CalendarView() {
         setMobileViewMenuOpen(false);
       }
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMobileViewMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [mobileViewMenuOpen]);
 
   const getWeekStart = (d: Date): Date => {
@@ -137,6 +150,14 @@ export function CalendarView() {
     } else {
       setQuickDate(dateStr);
     }
+  };
+
+  const handleMonthDaySelect = (dateStr: string) => {
+    if (typeof window !== 'undefined' && window.innerWidth < 960) {
+      setSelectedMonthDate(dateStr);
+      return;
+    }
+    handleDayClick(dateStr);
   };
 
   useEffect(() => {
@@ -302,7 +323,16 @@ export function CalendarView() {
       cells.push(d);
     }
 
+    const selectedDayEntries = getEntriesForDate(selectedMonthDate);
+    const [selY, selM, selD] = selectedMonthDate.split('-').map(Number);
+    const selectedDayObj = new Date(selY, selM - 1, selD);
+    const selectedDayLabel =
+      selectedMonthDate === todayStr
+        ? `Hoje · ${selD} de ${MONTHS_PT[selM - 1].toLowerCase()}`
+        : `${WEEKDAYS_SHORT[selectedDayObj.getDay()]}, ${selD} de ${MONTHS_PT[selM - 1].toLowerCase()}`;
+
     return (
+      <div className="cal-month-shell">
       <div className="cal-month-clean">
         {orderedWeekdays.map((wd) => (
           <div key={wd} className="cal-month-wh">
@@ -314,6 +344,7 @@ export function CalendarView() {
           const dateStr = toDateStr(d);
           const isOut = d.getMonth() !== month;
           const isToday = dateStr === todayStr;
+          const isSelected = dateStr === selectedMonthDate;
           const dow = d.getDay();
           const isWeekend = dow === 0 || dow === 6;
           const col = idx % 7;
@@ -321,14 +352,33 @@ export function CalendarView() {
           const maxShow = 4;
           const visible = entries.length > maxShow ? entries.slice(0, maxShow - 1) : entries.slice(0, maxShow);
           const dayLabel = d.getDate() === 1 ? `1 ${MONTHS_PT[d.getMonth()].slice(0, 3).toLowerCase()}` : d.getDate();
+          const dotColors = entries.slice(0, 3).map((e) =>
+            e.kind === 'event' ? e.raw.color : e.kind === 'holiday' ? holidayColor : calendarLayers.reminders.color
+          );
 
           return (
             <div
               key={dateStr}
-              className={`cal-month-cell ${isOut ? 'is-out' : ''} ${isToday ? 'is-today' : ''} ${isWeekend ? 'is-weekend' : ''}`}
-              onClick={() => handleDayClick(dateStr)}
+              role="button"
+              tabIndex={0}
+              aria-label={`${d.getDate()} de ${MONTHS_PT[d.getMonth()]}, ${entries.length} ${entries.length === 1 ? 'compromisso' : 'compromissos'}`}
+              aria-pressed={isSelected}
+              className={`cal-month-cell ${isOut ? 'is-out' : ''} ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''} ${isWeekend ? 'is-weekend' : ''}`}
+              onClick={() => handleMonthDaySelect(dateStr)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleMonthDaySelect(dateStr);
+                }
+              }}
             >
               <span className="cal-month-dnum">{dayLabel}</span>
+
+              <span className="cal-month-dots" aria-hidden="true">
+                {dotColors.map((c, dotIdx) => (
+                  <i key={`${dateStr}_dot_${dotIdx}`} style={{ background: c }} />
+                ))}
+              </span>
 
               {visible.map((entry) => {
                 if (entry.kind === 'holiday') {
@@ -437,6 +487,89 @@ export function CalendarView() {
             </div>
           );
         })}
+      </div>
+
+      {/* Mobile inline agenda for the selected month day (Google Calendar style) */}
+      <div className="cal-month-mobile-agenda">
+        <div className="cal-month-mobile-agenda-head">
+          <span>{selectedDayLabel}</span>
+          <button
+            type="button"
+            className="clean-group-act"
+            onClick={() => setQuickDate(selectedMonthDate)}
+          >
+            + Novo
+          </button>
+        </div>
+        {selectedDayEntries.length === 0 ? (
+          <div className="cal-month-mobile-empty">Dia livre — toque em + Novo para agendar.</div>
+        ) : (
+          <div className="cal-month-mobile-list">
+            {selectedDayEntries.map((entry) => {
+              if (entry.kind === 'holiday') {
+                return (
+                  <div
+                    key={entry.raw.id}
+                    className="sched-block is-allday"
+                    style={{ '--ev-c': holidayColor } as React.CSSProperties}
+                  >
+                    <span className="sched-block-title">{entry.raw.name}</span>
+                  </div>
+                );
+              }
+              if (entry.kind === 'event') {
+                const ev = entry.raw;
+                return (
+                  <button
+                    key={`m_ev_${ev.sourceId}_${ev.occurrenceDate}`}
+                    type="button"
+                    className={`sched-block ${ev.allDay ? 'is-allday' : ''}`}
+                    style={{ '--ev-c': ev.color, textAlign: 'left', border: 0, cursor: 'pointer' } as React.CSSProperties}
+                    onClick={() => openEventModal(ev.sourceId, ev.occurrenceDate)}
+                  >
+                    <span className="sched-block-title">{ev.title}</span>
+                    {!ev.allDay && <span className="sched-block-time">{formatExpandedEventTime(ev)}</span>}
+                  </button>
+                );
+              }
+              const task = entry.raw;
+              const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
+              return (
+                <div key={`m_it_${task.id}_${entry.occurrenceDate}`} className="sched-block is-task">
+                  {!entry.isProjectedOccurrence && (
+                    <button
+                      type="button"
+                      className={`clean-chk ${task.starred ? 'p-high' : status === 'overdue' ? 'p-med' : ''} ${task.completed ? 'done' : ''}`}
+                      aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+                      onClick={() => void toggleItemCompleted(task.id)}
+                    >
+                      {task.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    style={{ flex: 1, minWidth: 0, textAlign: 'left', border: 0, background: 'transparent', cursor: 'pointer', color: 'inherit', padding: 0 }}
+                    onClick={() => openItemModal(task.id)}
+                  >
+                    <div
+                      className="sched-block-title"
+                      style={{
+                        textDecoration: task.completed ? 'line-through' : 'none',
+                        opacity: task.completed ? 0.65 : 1
+                      }}
+                    >
+                      {task.title}
+                    </div>
+                    <div className="sched-block-time" style={{ color: status === 'overdue' ? 'var(--error-text)' : undefined }}>
+                      {entry.allDay ? 'Dia inteiro' : entry.time}
+                    </div>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
       </div>
     );
   };
@@ -588,7 +721,7 @@ export function CalendarView() {
                             <button
                               type="button"
                               className={`clean-chk ${task.starred ? 'p-high' : status === 'overdue' ? 'p-med' : ''} ${task.completed ? 'done' : ''}`}
-                              style={{ width: 16, height: 16, flexShrink: 0 }}
+                              style={{ flexShrink: 0 }}
                               aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
                               onClick={() => void toggleItemCompleted(task.id)}
                             >
@@ -918,19 +1051,30 @@ export function CalendarView() {
             background: 'transparent',
             padding: 0,
             color: 'var(--fg)',
-            fontSize: '1.375rem',
-            fontWeight: 700,
-            letterSpacing: '-0.025em',
-            cursor: 'pointer'
+            cursor: 'pointer',
+            minWidth: 0
           }}
           aria-expanded={mobileMiniOpen}
           onClick={() => setMobileMiniOpen((o) => !o)}
         >
-          <span>{MONTHS_PT[cursor.getMonth()]}</span>
+          <h1
+            style={{
+              margin: 0,
+              fontSize: '1.3125rem',
+              fontWeight: 700,
+              letterSpacing: '-0.025em',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis'
+            }}
+          >
+            {MONTHS_PT[cursor.getMonth()]}
+          </h1>
           <ChevronDown
             size={18}
             color="var(--muted)"
             style={{
+              flexShrink: 0,
               transform: mobileMiniOpen ? 'rotate(180deg)' : 'none',
               transition: 'transform 180ms ease-out'
             }}
@@ -938,30 +1082,57 @@ export function CalendarView() {
           />
         </button>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
           <button
             type="button"
             className="clean-icon-btn"
-            style={{ width: 40, height: 40 }}
-            aria-label="Ir para hoje"
-            onClick={() => navigatePeriod('today')}
+            style={{ width: 34, height: 34 }}
+            aria-label="Período anterior"
+            onClick={() => navigatePeriod('prev')}
           >
-            <Calendar size={19} aria-hidden="true" />
+            <ChevronLeft size={18} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="clean-icon-btn"
+            style={{ width: 34, height: 34 }}
+            aria-label="Próximo período"
+            onClick={() => navigatePeriod('next')}
+          >
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="clean-icon-btn"
+            style={{ width: 36, height: 36 }}
+            aria-label="Ir para hoje"
+            onClick={() => {
+              navigatePeriod('today');
+              setSelectedMonthDate(todayStr);
+            }}
+          >
+            <Calendar size={18} aria-hidden="true" />
           </button>
 
           <div ref={mobileMenuRef} style={{ position: 'relative' }}>
             <button
               type="button"
               className="clean-icon-btn"
-              style={{ width: 40, height: 40 }}
+              style={{ width: 36, height: 36 }}
               aria-label="Alternar visualização"
+              aria-haspopup="menu"
               aria-expanded={mobileViewMenuOpen}
               onClick={() => setMobileViewMenuOpen((o) => !o)}
             >
-              <MoreHorizontal size={20} aria-hidden="true" />
+              <MoreHorizontal size={19} aria-hidden="true" />
             </button>
-            {mobileViewMenuOpen && (
-              <div className="dropdown-menu" style={{ top: 44, right: 0, left: 'auto', width: 168 }} role="menu">
+            {mobileViewMenuMounted && (
+              <div
+                className="dropdown-menu"
+                data-state={mobileViewMenuState}
+                style={{ top: 44, right: 0, left: 'auto', width: 168 }}
+                role="menu"
+              >
                 {viewOptions.map((opt) => (
                   <button
                     key={opt.id}
@@ -988,7 +1159,7 @@ export function CalendarView() {
       </header>
 
       {/* Mobile collapsible Mini-Month */}
-      <div className={`mobile-mini-cal-drawer ${mobileMiniOpen ? 'open' : ''}`}>
+      <div className={`mobile-mini-cal-drawer ${mobileMiniOpen ? 'open' : ''}`} inert={!mobileMiniOpen}>
         <div style={{ padding: '0 12px 8px', width: '100%' }}>
           <MiniCalendar
             cursor={cursor}

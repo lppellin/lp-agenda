@@ -128,7 +128,7 @@ export function PullToRefresh({ children }: { children: React.ReactNode }) {
           style={refreshing ? undefined : { transform: `rotate(${Math.round(progress * 180)}deg)` }}
           aria-hidden="true"
         />
-        <span>{refreshing ? 'Atualizando...' : ready ? 'Solte para atualizar' : 'Puxe para atualizar'}</span>
+        <span>{refreshing ? 'Atualizando…' : ready ? 'Solte para atualizar' : 'Puxe para atualizar'}</span>
       </div>
       {children}
     </div>

@@ -52,13 +52,15 @@ function SwipeableTaskRow({
   onDelete: () => void;
 }) {
   const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
   const startXRef = useRef<number | null>(null);
   const startYRef = useRef<number | null>(null);
   const lockedRef = useRef(false);
+  const suppressClickRef = useRef(false);
 
   return (
     <div className="swipe-row-wrap">
-      <div className="swipe-row-actions mobile-only" aria-hidden={offset === 0}>
+      <div className="swipe-row-actions mobile-only" inert={offset === 0}>
         <button
           type="button"
           className="swipe-row-act-btn later"
@@ -83,13 +85,25 @@ function SwipeableTaskRow({
         </button>
       </div>
       <div
-        className="swipe-row-content"
+        className={`swipe-row-content ${dragging ? 'is-dragging' : ''}`}
         style={{ transform: offset ? `translateX(${offset}px)` : undefined }}
+        onClickCapture={(e) => {
+          if (suppressClickRef.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            suppressClickRef.current = false;
+          } else if (offset !== 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            setOffset(0);
+          }
+        }}
         onTouchStart={(e) => {
           if (e.touches.length !== 1) return;
           startXRef.current = e.touches[0].clientX;
           startYRef.current = e.touches[0].clientY;
           lockedRef.current = false;
+          setDragging(false);
         }}
         onTouchMove={(e) => {
           if (startXRef.current === null || startYRef.current === null) return;
@@ -99,16 +113,28 @@ function SwipeableTaskRow({
             startXRef.current = null;
             return;
           }
-          if (dx < -12) {
+          if (dx < -10) {
             lockedRef.current = true;
+            setDragging(true);
             setOffset(Math.max(-148, dx));
-          } else if (offset < 0 && dx > 12) {
+          } else if (offset < 0 && dx > 10) {
+            lockedRef.current = true;
+            setDragging(true);
             setOffset(Math.min(0, -148 + dx));
           }
         }}
         onTouchEnd={() => {
+          const wasDragged = lockedRef.current;
           startXRef.current = null;
           startYRef.current = null;
+          lockedRef.current = false;
+          setDragging(false);
+          if (wasDragged) {
+            suppressClickRef.current = true;
+            window.setTimeout(() => {
+              suppressClickRef.current = false;
+            }, 60);
+          }
           setOffset((cur) => (cur < -64 ? -148 : 0));
         }}
       >
@@ -181,7 +207,7 @@ export function TasksView() {
       icon: Sun,
       count: items.filter((i) => !i.completed && i.reminderEnabled && i.reminderAt && i.reminderAt.slice(0, 10) <= todayStr).length
     },
-    { id: 'favorites', label: 'Favoritas', icon: Star, count: items.filter((i) => !i.completed && i.starred).length },
+    { id: 'favorites', label: 'Favoritos', icon: Star, count: items.filter((i) => !i.completed && i.starred).length },
     { id: 'projects', label: 'Projetos', icon: FolderKanban, count: items.filter((i) => !i.completed && i.isProject).length },
     { id: 'completed', label: 'Concluídas', icon: CheckCircle2, count: items.filter((i) => i.completed).length }
   ];
@@ -554,8 +580,8 @@ export function TasksView() {
         </p>
       </div>
 
-      {/* Mobile horizontal filter chips */}
-      <div className="mobile-filter-chips mobile-only" role="tablist" aria-label="Filtros rápidos">
+      {/* Mobile horizontal filter chips (smart views + custom lists) */}
+      <div className="mobile-filter-chips mobile-only" role="tablist" aria-label="Filtros e listas">
         {smartViews.map((sv) => {
           const active = activeFilter === sv.id;
           return (
@@ -574,6 +600,34 @@ export function TasksView() {
             </button>
           );
         })}
+        {lists.map((l) => {
+          const active = activeFilter === l.id;
+          const cnt = items.filter((i) => i.listId === l.id && !i.completed).length;
+          return (
+            <button
+              key={l.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`mobile-filter-chip ${active ? 'active' : ''}`}
+              onClick={() => handleSelectView(l.id)}
+            >
+              <span className="clean-list-dot" style={{ background: l.color }} aria-hidden="true" />
+              <span>{l.name}</span>
+              <span className="tabular" style={{ opacity: 0.72, fontSize: 12 }}>
+                {cnt}
+              </span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className="mobile-filter-chip"
+          onClick={() => setNewListOpen(true)}
+        >
+          <Plus size={13} aria-hidden="true" />
+          <span>Lista</span>
+        </button>
       </div>
 
       <div className="clean-scroll">

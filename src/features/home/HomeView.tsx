@@ -114,6 +114,10 @@ export function HomeView() {
   const [homeMode, setHomeModeState] = useState<HomeViewMode>(readHomeViewMode);
   const [selectedDateStr, setSelectedDateStr] = useState<string>(todayStr);
   const [overdueOpen, setOverdueOpen] = useState(true);
+  const [upcomingOpen, setUpcomingOpen] = useState(true);
+  const [untimedOpen, setUntimedOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 960 : true
+  );
   const [collapsedLists, setCollapsedLists] = useState<Record<string, boolean>>({});
 
   const setHomeMode = (mode: HomeViewMode) => {
@@ -178,6 +182,26 @@ export function HomeView() {
   const untimedItems = useMemo(
     () => items.filter((i) => !i.completed && (!i.reminderEnabled || !i.reminderAt)).slice(0, 8),
     [items]
+  );
+
+  const upcomingDays = useMemo(() => {
+    const out: Array<{ dateStr: string; label: string; entries: AgendaEntry[] }> = [];
+    for (let offset = 1; offset <= 3; offset++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+      const str = toDateStr(d);
+      const dayEntries = getEntriesForDate(str, events, items, showBrazilHolidays);
+      if (dayEntries.length === 0) continue;
+      const monthShort = MONTHS_PT[d.getMonth()].slice(0, 3).toLowerCase();
+      const dateText = `${WEEKDAYS_SHORT[d.getDay()]}, ${pad(d.getDate())} ${monthShort}`;
+      const label = offset === 1 ? `Amanhã · ${dateText}` : dateText;
+      out.push({ dateStr: str, label, entries: dayEntries });
+    }
+    return out;
+  }, [todayStr, events, items, showBrazilHolidays, holidaysVersion]);
+
+  const upcomingTotalCount = useMemo(
+    () => upcomingDays.reduce((acc, day) => acc + day.entries.length, 0),
+    [upcomingDays]
   );
 
   const listGroups = useMemo(() => {
@@ -274,12 +298,12 @@ export function HomeView() {
     : `${WEEKDAYS_SHORT[selectedDate.getDay()]}, ${selectedDate.getDate()} de ${MONTHS_PT[selectedDate.getMonth()].toLowerCase()}`;
   const pageSubtitle = `${WEEKDAYS_FULL[selectedDate.getDay()]}, ${selectedDate.getDate()} de ${MONTHS_PT[selectedDate.getMonth()].toLowerCase()}`;
 
-  const renderAgendaEntry = (entry: AgendaEntry) => {
+  const renderAgendaEntry = (entry: AgendaEntry, checkPast = isViewingToday) => {
     if (entry.kind === 'holiday') {
       const h = entry.raw;
       return (
         <div key={h.id} className="clean-row" title={`${h.name} — ${h.description}`}>
-          <span className="clean-row-time">Dia todo</span>
+          <span className="clean-row-time">Dia inteiro</span>
           <span className="clean-ev-bar" style={{ background: calendarLayers.holidays.color }} aria-hidden="true" />
           <div className="clean-row-main">
             <span className="clean-row-title">{h.name}</span>
@@ -294,10 +318,10 @@ export function HomeView() {
 
     if (entry.kind === 'event') {
       const ev = entry.raw;
-      const isPast = isViewingToday && !ev.allDay && (ev.endTime || ev.startTime) < nowTimeStr;
+      const isPast = checkPast && !ev.allDay && (ev.endTime || ev.startTime) < nowTimeStr;
       return (
         <div key={`ev_${ev.sourceId}_${ev.occurrenceDate}`} className={`clean-row ${isPast ? 'is-past' : ''}`}>
-          <span className="clean-row-time">{ev.allDay ? 'Dia todo' : ev.startTime}</span>
+          <span className="clean-row-time">{ev.allDay ? 'Dia inteiro' : ev.startTime}</span>
           <span className="clean-ev-bar" style={{ background: ev.color }} aria-hidden="true" />
           <Link
             to={`/calendario?event=${encodeURIComponent(ev.sourceId)}`}
@@ -334,7 +358,7 @@ export function HomeView() {
     const list = lists.find((l) => l.id === task.listId);
     const stats = getChecklistStats(task);
     const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
-    const isPast = isViewingToday && !entry.allDay && entry.time < nowTimeStr && !task.completed;
+    const isPast = checkPast && !entry.allDay && entry.time < nowTimeStr && !task.completed;
     const isSelected = editingItemId === task.id;
 
     return (
@@ -343,7 +367,7 @@ export function HomeView() {
         className={`clean-row ${task.completed ? 'done' : ''} ${isSelected ? 'selected' : ''}`}
       >
         <span className={`clean-row-time ${status === 'overdue' ? 'danger' : isPast ? 'warn' : ''}`}>
-          {entry.allDay ? 'Dia todo' : entry.time}
+          {entry.allDay ? 'Dia inteiro' : entry.time}
         </span>
 
         {!entry.isProjectedOccurrence ? (
@@ -696,9 +720,9 @@ export function HomeView() {
               )}
 
           {/* Unified Agenda section */}
-          <section className="clean-group" aria-label="Agenda">
+          <section className="clean-group" aria-label={isViewingToday ? 'Hoje' : 'Agenda'}>
             <div className="clean-group-head">
-              <span>Agenda</span>
+              <span>{isViewingToday ? 'Hoje' : 'Agenda'}</span>
               <span className="clean-group-cnt">{entries.length}</span>
               {remainingEventsCount > 0 && (
                 <span className="clean-group-meta">
@@ -708,7 +732,7 @@ export function HomeView() {
             </div>
 
             {entries.length === 0 ? (
-              <div style={{ padding: '24px 8px', color: 'var(--muted)', fontSize: '0.875rem', borderTop: '1px solid var(--border)' }}>
+              <div style={{ padding: '20px 8px', color: 'var(--muted)', fontSize: '0.875rem', borderTop: '1px solid var(--border)' }}>
                 Dia livre — nenhum evento ou tarefa agendada.
               </div>
             ) : (
@@ -720,20 +744,87 @@ export function HomeView() {
                         <span>{nowTimeStr}</span>
                       </div>
                     )}
-                    {renderAgendaEntry(entry)}
+                    {renderAgendaEntry(entry, isViewingToday)}
                   </div>
                 ))}
               </div>
             )}
           </section>
 
-          {/* Untimed tasks section */}
-          {isViewingToday && untimedItems.length > 0 && (
-            <section className="clean-group" aria-label="Sem horário">
+          {/* Upcoming 3 days section (visible when viewing Today) */}
+          {isViewingToday && (
+            <section
+              className={`clean-group ${upcomingOpen ? '' : 'collapsed'}`}
+              aria-label="Próximos 3 dias"
+            >
               <div className="clean-group-head">
-                <span>Sem horário</span>
-                <span className="clean-group-cnt">{untimedItems.length}</span>
+                <button
+                  type="button"
+                  className="clean-group-toggle"
+                  aria-expanded={upcomingOpen}
+                  onClick={() => setUpcomingOpen((v) => !v)}
+                >
+                  <ChevronDown size={14} className="chev" aria-hidden="true" />
+                  <span>Próximos 3 dias</span>
+                  <span className="clean-group-cnt">{upcomingTotalCount}</span>
+                </button>
+                <Link to="/calendario" className="clean-group-act">
+                  Ver calendário
+                </Link>
               </div>
+
+              {upcomingOpen && (
+                upcomingDays.length === 0 ? (
+                  <div style={{ padding: '18px 8px', color: 'var(--muted)', fontSize: '0.875rem', borderTop: '1px solid var(--border)' }}>
+                    Nenhum compromisso nos próximos 3 dias.
+                  </div>
+                ) : (
+                  <div className="home-upcoming-days">
+                    {upcomingDays.map((day) => (
+                      <div key={day.dateStr} className="home-upcoming-day">
+                        <div className="home-upcoming-day-head">
+                          <span>{day.label}</span>
+                          <span className="clean-group-cnt">{day.entries.length}</span>
+                        </div>
+                        <div className="clean-rows">
+                          {day.entries.map((entry, idx) => (
+                            <div
+                              key={
+                                entry.kind === 'holiday'
+                                  ? `${day.dateStr}_${entry.raw.id}`
+                                  : entry.kind === 'event'
+                                    ? `up_e_${day.dateStr}_${entry.raw.sourceId}_${idx}`
+                                    : `up_t_${day.dateStr}_${entry.raw.id}_${idx}`
+                              }
+                            >
+                              {renderAgendaEntry(entry, false)}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              )}
+            </section>
+          )}
+
+          {/* Untimed tasks section (collapsible; collapsed by default on mobile) */}
+          {isViewingToday && untimedItems.length > 0 && (
+            <section className={`clean-group ${untimedOpen ? '' : 'collapsed'}`} aria-label="Sem horário">
+              <div className="clean-group-head">
+                <button
+                  type="button"
+                  className="clean-group-toggle"
+                  aria-expanded={untimedOpen}
+                  onClick={() => setUntimedOpen((v) => !v)}
+                >
+                  <ChevronDown size={14} className="chev" aria-hidden="true" />
+                  <span>Sem horário</span>
+                  <span className="clean-group-cnt">{untimedItems.length}</span>
+                </button>
+              </div>
+              {untimedOpen && (
               <div className="clean-rows no-time">
                 {untimedItems.map((task) => {
                   const list = lists.find((l) => l.id === task.listId);
@@ -781,6 +872,7 @@ export function HomeView() {
                   );
                 })}
               </div>
+              )}
             </section>
           )}
             </>

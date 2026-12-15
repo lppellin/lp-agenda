@@ -152,7 +152,7 @@ export function AccountMenuControls({ placement = 'sidebar' }: { placement?: 'si
             </button>
             {notificationsPresence.mounted && (
               <div
-                className="dropdown-menu"
+                className="dropdown-menu notifications-dropdown"
                 data-state={notificationsPresence.state}
                 role="dialog"
                 aria-label="Histórico de notificações"
@@ -264,7 +264,7 @@ export function AccountMenuControls({ placement = 'sidebar' }: { placement?: 'si
             </button>
             {notificationsPresence.mounted && (
               <div
-                className="dropdown-menu"
+                className="dropdown-menu notifications-dropdown"
                 data-state={notificationsPresence.state}
                 role="dialog"
                 aria-label="Histórico de notificações"
@@ -389,7 +389,7 @@ export function AccountMenuControls({ placement = 'sidebar' }: { placement?: 'si
           <button
             type="button"
             className="clean-btn primary"
-            style={{ background: 'var(--error)' }}
+            style={{ background: 'var(--error-solid)' }}
             disabled={clearing}
             onClick={async () => {
               setClearing(true);
@@ -464,7 +464,7 @@ function NotificationsContent({
         </div>
       </div>
 
-      <div style={{ maxHeight: 300, overflowY: 'auto', padding: '4px 0' }}>
+      <div style={{ maxHeight: 300, overflowY: 'auto', overscrollBehavior: 'contain', padding: '4px 0' }}>
         {notifications.length === 0 ? (
           <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--muted)', fontSize: '0.8125rem' }}>
             <BellRing size={18} style={{ opacity: 0.5, marginBottom: 6 }} aria-hidden="true" />
@@ -475,27 +475,36 @@ function NotificationsContent({
             <div
               key={entry.id}
               className="dropdown-item"
-              style={{ alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}
-              onClick={() => onSelect(entry)}
+              style={{ alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, cursor: 'default' }}
             >
-              <div style={{ minWidth: 0, flex: 1 }}>
+              <button
+                type="button"
+                style={{
+                  minWidth: 0,
+                  flex: 1,
+                  border: 0,
+                  background: 'transparent',
+                  padding: 0,
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  color: 'inherit'
+                }}
+                onClick={() => onSelect(entry)}
+              >
                 <div style={{ fontWeight: entry.read ? 400 : 600, fontSize: 13 }}>{entry.title}</div>
                 {entry.body && (
                   <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>{entry.body}</div>
                 )}
-                <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 3 }}>
+                <div className="tabular" style={{ fontSize: 11, color: 'var(--muted)', marginTop: 3 }}>
                   {formatNotificationTime(entry.createdAt)}
                 </div>
-              </div>
+              </button>
               <button
                 type="button"
                 className="clean-icon-btn"
-                style={{ width: 24, height: 24 }}
+                style={{ width: 28, height: 28 }}
                 aria-label="Remover notificação"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete(entry.id);
-                }}
+                onClick={() => onDelete(entry.id)}
               >
                 <X size={12} aria-hidden="true" />
               </button>

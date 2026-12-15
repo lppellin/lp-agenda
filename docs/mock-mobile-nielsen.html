@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>LP Agenda — Mock Mobile (Heurísticas de Nielsen + Better Interface)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    /* ==========================================================================
+       LP AGENDA — MOBILE-FIRST REDESIGN MOCK
+       Baseado em: Apple Liquid Glass (tokens do projeto) + 10 Heurísticas de Nielsen
+       ========================================================================== */
+    :root {
+      color-scheme: dark;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+      --bg: #09090b;
+      --bg-outer: #040406;
+      --fg: #f4f4f5;
+      --muted: #a1a1aa;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-control: rgba(255, 255, 255, 0.14);
+
+      --primary: #0071e3;
+      --primary-fg: #ffffff;
+      --primary-text: #4da3ff;
+      --accent: rgba(10, 132, 255, 0.16);
+      --hover: rgba(255, 255, 255, 0.06);
+
+      --success: #30d158;
+      --warning: #ff9f0a;
+      --error: #ff453a;
+      --error-text: #ff6961;
+
+      --glass-bg: rgba(20, 20, 24, 0.76);
+      --glass-bg-strong: rgba(22, 22, 27, 0.94);
+      --glass-card: rgba(28, 28, 34, 0.72);
+      --glass-pill: rgba(255, 255, 255, 0.07);
+      --glass-active-pill: rgba(255, 255, 255, 0.14);
+      --glass-border-outer: rgba(255, 255, 255, 0.10);
+      --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+      --glass-shadow-float: 0 18px 44px rgba(0, 0, 0, 0.54);
+
+      --blur-bar: blur(20px) saturate(140%);
+      --blur-popover: blur(28px) saturate(150%);
+
+      --radius-sm: 10px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --radius-sheet: 26px;
+
+      /* Touch Target Token — Mobile First (Nielsen #5 Error Prevention / WCAG 2.5.8 + 44px) */
+      --touch-min: 44px;
+      --touch-cta: 48px;
+    }
+
+    [data-theme='light'] {
+      color-scheme: light;
+      --bg: #f2f3f7;
+      --bg-outer: #e5e7ef;
+      --fg: #1d1d1f;
+      --muted: #5e5e63;
+      --border: rgba(15, 23, 42, 0.08);
+      --border-control: rgba(15, 23, 42, 0.16);
+
+      --primary: #0071e3;
+      --primary-fg: #ffffff;
+      --primary-text: #0066cc;
+      --accent: rgba(0, 113, 227, 0.12);
+      --hover: rgba(15, 23, 42, 0.05);
+
+      --success: #248a3d;
+      --warning: #c93400;
+      --error: #d70015;
+      --error-text: #c91224;
+
+      --glass-bg: rgba(255, 255, 255, 0.78);
+      --glass-bg-strong: rgba(255, 255, 255, 0.94);
+      --glass-card: rgba(255, 255, 255, 0.86);
+      --glass-pill: rgba(255, 255, 255, 0.72);
+      --glass-active-pill: rgba(255, 255, 255, 0.98);
+      --glass-border-outer: rgba(15, 23, 42, 0.09);
+      --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      --glass-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+      --glass-shadow-float: 0 18px 44px rgba(15, 23, 42, 0.16);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-sans);
+      background: var(--bg-outer);
+      color: var(--fg);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      min-height: 100dvh;
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--primary-text);
+      outline-offset: 2px;
+    }
+
+    /* ==========================================================================
+       PRESENTATION SHELL (Desktop wrapper + Phone simulator)
+       ========================================================================== */
+    .stage {
+      min-height: 100dvh;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+      padding: 20px;
+      max-width: 1240px;
+      margin: 0 auto;
+      align-items: start;
+    }
+
+    @media (min-width: 980px) {
+      .stage {
+        grid-template-columns: 420px minmax(0, 1fr);
+        padding: 28px;
+      }
+    }
+
+    /* Controls & Nielsen Panel */
+    .inspector-panel {
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-outer);
+      border-radius: 24px;
+      padding: 22px;
+      box-shadow: var(--glass-specular), var(--glass-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .inspector-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .inspector-title {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .inspector-sub {
+      margin: 4px 0 0;
+      font-size: 0.875rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill-btn {
+      min-height: 38px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--glass-border-outer);
+      background: var(--glass-pill);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 150ms ease-out, transform 150ms ease-out;
+    }
+    .pill-btn:not(:disabled):active { transform: scale(0.96); }
+    .pill-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: transparent;
+    }
+
+    .heuristics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 10px;
+    }
+
+    .h-card {
+      padding: 12px 14px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: rgba(127, 127, 127, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .h-card-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+    }
+
+    .h-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--primary-text);
+      font-size: 0.75rem;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .h-desc {
+      margin: 0;
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .demo-triggers {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ==========================================================================
+       PHONE VIEWPORT FRAME (390px default or 320px stress test)
+       ========================================================================== */
+    .phone-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .phone-frame {
+      position: relative;
+      width: 390px;
+      max-width: 100%;
+      height: 812px;
+      max-height: 90dvh;
+      border-radius: 44px;
+      border: 8px solid #18181b;
+      background: var(--bg);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: width 220ms ease-out;
+    }
+
+    .phone-frame.compact-320 {
+      width: 320px;
+    }
+
+    /* Simulated Status Bar */
+    .ios-status {
+      height: 32px;
+      padding: 8px 22px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+      background: var(--bg);
+      z-index: 10;
+    }
+
+    /* ==========================================================================
+       MOBILE-FIRST TOP HEADER (44px touch targets, no shrunk desktop bar)
+       ========================================================================== */
+    .m-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 14px;
+      background: var(--glass-bg);
+      backdrop-filter: var(--blur-bar);
+      -webkit-backdrop-filter: var(--blur-bar);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      z-index: 15;
+    }
+
+    .m-header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .m-brand-dot {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .m-page-title {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .m-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* Every interactive icon button has >= 44x44px hit area */
+    .m-icon-btn {
+      position: relative;
+      width: var(--touch-min);
+      height: var(--touch-min);
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--fg);
+      background: var(--glass-pill);
+      border: 1px solid var(--glass-border-outer);
+      transition: transform 150ms ease-out, background-color 150ms ease-out;
+    }
+    .m-icon-btn:not(:disabled):active { transform: scale(0.96); }
+
+    .m-badge {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      min-width: 17px;
+      height: 17px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--error);
+      color: #fff;
+      font-size: 0.65rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid var(--bg);
+    }
+
+    /* ==========================================================================
+       SCROLLABLE CONTENT AREA
+       ========================================================================== */
+    .m-main {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 14px 16px 104px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .m-screen { display: none; flex-direction: column; gap: 16px; }
+    .m-screen.active { display: flex; }
+
+    /* Quick Capture (16px font-size prevents iOS Safari auto-zoom) */
+    .m-capture {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 6px 4px 14px;
+      min-height: 48px;
+      border-radius: 16px;
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular);
+    }
+    .m-capture:focus-within {
+      border-color: var(--primary-text);
+    }
+    .m-capture input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      font-size: 1rem; /* 16px floor for iOS */
+      outline: none;
+    }
+    .m-capture-btn {
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: 12px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.875rem;
+      font-weight: 600;
+      flex-shrink: 0;
+      transition: transform 150ms ease-out;
+    }
+    .m-capture-btn:not(:disabled):active { transform: scale(0.96); }
+
+    /* KPI Strip */
+    .m-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .m-kpi {
+      padding: 12px 10px;
+      border-radius: 16px;
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-outer);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .m-kpi-val {
+      font-size: 1.25rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+    .m-kpi-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    /* Section Header */
+    .m-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .m-section-title {
+      margin: 0;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    /* Touch-friendly Cards & Task Rows (>= 44px tap targets, no dead zones) */
+    .m-card-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .m-task-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 6px 6px 4px;
+      min-height: 54px;
+      border-radius: 16px;
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular);
+    }
+
+    .m-check-btn {
+      width: var(--touch-min);
+      height: var(--touch-min);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      border-radius: 12px;
+    }
+    .m-check-circle {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: 2px solid var(--border-control);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 150ms ease-out, border-color 150ms ease-out;
+    }
+    .m-task-row.done .m-check-circle {
+      background: var(--success);
+      border-color: var(--success);
+      color: #fff;
+    }
+    .m-task-row.done .m-task-title {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .m-task-main {
+      flex: 1;
+      min-width: 0;
+      text-align: left;
+      padding: 6px 4px;
+      min-height: var(--touch-min);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+    }
+    .m-task-title {
+      font-size: 0.9375rem;
+      font-weight: 500;
+      line-height: 1.3;
+      overflow-wrap: break-word;
+    }
+    .m-task-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .m-tag {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      background: var(--accent);
+      color: var(--primary-text);
+    }
+    .m-tag.danger {
+      background: rgba(255, 69, 58, 0.16);
+      color: var(--error-text);
+    }
+
+    .m-more-btn {
+      width: var(--touch-min);
+      height: var(--touch-min);
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    /* Segmented Control (44px height) */
+    .m-segmented {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      padding: 3px;
+      border-radius: 14px;
+      background: var(--glass-pill);
+      border: 1px solid var(--glass-border-outer);
+      gap: 3px;
+    }
+    .m-seg-btn {
+      min-height: 38px;
+      border-radius: 11px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--muted);
+      transition: background-color 150ms ease-out, color 150ms ease-out;
+    }
+    .m-seg-btn.active {
+      background: var(--glass-active-pill);
+      color: var(--fg);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    }
+
+    /* Mobile Calendar — NO min-width: 560px overflow! */
+    .m-cal-strip {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 4px;
+      padding: 8px;
+      border-radius: 18px;
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-outer);
+    }
+    .m-cal-day {
+      min-height: 56px;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+    .m-cal-day.active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .m-cal-dow { font-size: 0.6875rem; opacity: 0.75; }
+    .m-cal-num { font-size: 0.9375rem; font-weight: 700; }
+    .m-cal-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--primary-text);
+    }
+    .m-cal-day.active .m-cal-dot { background: #fff; }
+
+    /* Kanban Snap Carousel with 24px next-column peek (Nielsen #6 / better-layout) */
+    .m-kanban-track {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      padding-bottom: 8px;
+      margin: 0 -16px;
+      padding-inline: 16px 40px;
+    }
+    .m-kanban-col {
+      flex: 0 0 84%;
+      scroll-snap-align: start;
+      border-radius: 20px;
+      padding: 14px;
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-outer);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .m-kanban-card {
+      padding: 12px;
+      border-radius: 14px;
+      background: rgba(127, 127, 127, 0.08);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* ==========================================================================
+       BOTTOM NAVIGATION DOCK + FAB (Thumb Zone)
+       ========================================================================== */
+    .m-dock {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .m-nav {
+      pointer-events: auto;
+      flex: 1;
+      height: 62px;
+      padding: 5px;
+      border-radius: 999px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      align-items: center;
+      background: var(--glass-bg);
+      backdrop-filter: var(--blur-bar);
+      -webkit-backdrop-filter: var(--blur-bar);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular), var(--glass-shadow-float);
+    }
+
+    .m-nav-item {
+      height: 50px;
+      border-radius: 999px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 0.6875rem;
+      font-weight: 500;
+      color: var(--muted);
+      transition: transform 150ms ease-out, color 150ms ease-out, background-color 150ms ease-out;
+    }
+    .m-nav-item:not(:disabled):active { transform: scale(0.96); }
+    .m-nav-item.active {
+      background: var(--glass-active-pill);
+      color: var(--primary-text);
+      font-weight: 600;
+    }
+
+    .m-fab {
+      pointer-events: auto;
+      width: 58px;
+      height: 58px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: var(--glass-shadow-float);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      transition: transform 150ms ease-out;
+    }
+    .m-fab:not(:disabled):active { transform: scale(0.96); }
+
+    /* ==========================================================================
+       CENTERED MODALS & BOTTOM SHEETS (Popups que sobem na tela CENTRALIZADOS)
+       ========================================================================== */
+    .m-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.56);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: none;
+      padding: 16px;
+    }
+    .m-overlay.open {
+      display: flex;
+    }
+
+    /* Variant 1: Centered Modal (Alert / DateTimePicker / Search) */
+    .m-overlay.centered {
+      align-items: center;
+      justify-content: center;
+    }
+    .m-modal-card {
+      width: 100%;
+      max-width: 348px;
+      max-height: calc(100% - 32px);
+      border-radius: 24px;
+      background: var(--glass-bg-strong);
+      backdrop-filter: var(--blur-popover);
+      -webkit-backdrop-filter: var(--blur-popover);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-specular), var(--glass-shadow-float);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    /* Variant 2: Bottom Sheet (Sobe na tela, centralizado horizontalmente) */
+    .m-overlay.sheet {
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px 8px 0;
+    }
+    .m-sheet-card {
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      max-height: 88%;
+      border-radius: 26px 26px 0 0;
+      background: var(--glass-bg-strong);
+      backdrop-filter: var(--blur-popover);
+      -webkit-backdrop-filter: var(--blur-popover);
+      border: 1px solid var(--glass-border-outer);
+      border-bottom: 0;
+      box-shadow: var(--glass-specular), var(--glass-shadow-float);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .m-overlay.sheet.open .m-sheet-card {
+        animation: sheet-up 260ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      .m-overlay.centered.open .m-modal-card {
+        animation: modal-pop 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
+    }
+    @keyframes sheet-up {
+      from { opacity: 0; transform: translateY(36px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes modal-pop {
+      from { opacity: 0; transform: scale(0.98); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .m-sheet-handle {
+      width: 38px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-control);
+      margin: 10px auto 2px;
+      flex-shrink: 0;
+    }
+
+    .m-dialog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px 12px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .m-dialog-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .m-dialog-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .m-dialog-foot {
+      padding: 12px 16px 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .m-btn {
+      min-height: var(--touch-cta);
+      padding: 10px 18px;
+      border-radius: 14px;
+      font-size: 0.9375rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 150ms ease-out;
+    }
+    .m-btn:not(:disabled):active { transform: scale(0.96); }
+    .m-btn-primary { background: var(--primary); color: #fff; flex: 1; }
+    .m-btn-secondary {
+      background: var(--glass-pill);
+      border: 1px solid var(--glass-border-outer);
+      color: var(--fg);
+    }
+    .m-btn-danger { background: var(--error); color: #fff; flex: 1; }
+
+    .m-field { display: flex; flex-direction: column; gap: 6px; }
+    .m-label { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+    .m-input {
+      min-height: 46px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border-control);
+      background: rgba(127, 127, 127, 0.08);
+      font-size: 1rem; /* 16px */
+      width: 100%;
+    }
+
+    /* Undo Toast (Nielsen #3 User Control & Freedom) */
+    .m-toast {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 84px;
+      z-index: 40;
+      padding: 10px 14px;
+      border-radius: 16px;
+      background: var(--glass-bg-strong);
+      border: 1px solid var(--glass-border-outer);
+      box-shadow: var(--glass-shadow-float);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.875rem;
+    }
+    .m-toast.open { display: flex; }
+    .m-toast-undo {
+      min-height: 36px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--primary-text);
+      font-weight: 700;
+      font-size: 0.8125rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <!-- ==================== LEFT: INTERACTIVE PHONE MOCK ==================== -->
+    <div class="phone-wrap">
+      <div class="phone-frame" id="phoneFrame" role="region" aria-label="Simulador Mobile LP Agenda">
+        <div class="ios-status">
+          <span>12:54</span>
+          <span>5G · 94%</span>
+        </div>
+
+        <!-- Mobile-First Header -->
+        <header class="m-header">
+          <div class="m-header-left">
+            <div class="m-brand-dot" aria-hidden="true">LP</div>
+            <h1 class="m-page-title" id="headerTitle">Início</h1>
+          </div>
+          <div class="m-header-actions">
+            <button type="button" class="m-icon-btn" aria-label="Buscar tarefas e eventos" onclick="openCenteredModal('searchModal')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </button>
+            <button type="button" class="m-icon-btn" aria-label="Notificações (2 não lidas)" onclick="openSheet('notifSheet')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+              <span class="m-badge">2</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Scrollable Main -->
+        <main class="m-main" id="mainScroll">
+          <!-- SCREEN 1: HOME -->
+          <section class="m-screen active" id="screen-home" aria-label="Início">
+            <form class="m-capture" onsubmit="addQuickTask(event)">
+              <input id="quickInput" type="text" placeholder="Nova tarefa rápida..." aria-label="Nova tarefa rápida" />
+              <button type="submit" class="m-capture-btn">Criar</button>
+            </form>
+
+            <div class="m-kpi-grid">
+              <div class="m-kpi">
+                <span class="m-kpi-val" id="kpiToday">4</span>
+                <span class="m-kpi-label">Hoje</span>
+              </div>
+              <div class="m-kpi">
+                <span class="m-kpi-val" style="color: var(--error-text)">1</span>
+                <span class="m-kpi-label">Atrasada</span>
+              </div>
+              <div class="m-kpi">
+                <span class="m-kpi-val" style="color: var(--success)">3</span>
+                <span class="m-kpi-label">Eventos</span>
+              </div>
+            </div>
+
+            <div class="m-section-head">
+              <h2 class="m-section-title">Foco de Hoje</h2>
+              <button type="button" style="font-size:0.8125rem;font-weight:600;color:var(--primary-text);min-height:36px;padding:0 6px" onclick="switchTab('tasks')">Ver todas</button>
+            </div>
+
+            <div class="m-card-list" id="homeTaskList">
+              <div class="m-task-row" data-id="t1">
+                <button type="button" class="m-check-btn" aria-label="Concluir Revisar versão mobile" onclick="toggleTask(this)">
+                  <span class="m-check-circle"></span>
+                </button>
+                <button type="button" class="m-task-main" onclick="openSheet('taskSheet')">
+                  <span class="m-task-title">Revisar botões e modais mobile</span>
+                  <span class="m-task-meta">
+                    <span>14:00</span>
+                    <span class="m-tag danger">Urgente</span>
+                  </span>
+                </button>
+                <button type="button" class="m-more-btn" aria-label="Ações da tarefa" onclick="openSheet('taskSheet')">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+                </button>
+              </div>
+
+              <div class="m-task-row" data-id="t2">
+                <button type="button" class="m-check-btn" aria-label="Concluir Validar contraste light e dark" onclick="toggleTask(this)">
+                  <span class="m-check-circle"></span>
+                </button>
+                <button type="button" class="m-task-main" onclick="openSheet('taskSheet')">
+                  <span class="m-task-title">Validar contraste em 320px</span>
+                  <span class="m-task-meta">
+                    <span>16:30</span>
+                    <span class="m-tag">Design</span>
+                  </span>
+                </button>
+                <button type="button" class="m-more-btn" aria-label="Ações da tarefa" onclick="openSheet('taskSheet')">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- SCREEN 2: CALENDÁRIO (Sem scroll horizontal forçado de 560px) -->
+          <section class="m-screen" id="screen-cal" aria-label="Calendário">
+            <div class="m-segmented" role="tablist" aria-label="Modo do calendário">
+              <button type="button" class="m-seg-btn active" role="tab" aria-selected="true">Agenda</button>
+              <button type="button" class="m-seg-btn" role="tab" aria-selected="false">Semana</button>
+              <button type="button" class="m-seg-btn" role="tab" aria-selected="false">Mês</button>
+            </div>
+
+            <div class="m-cal-strip" role="group" aria-label="Dias da semana">
+              <button type="button" class="m-cal-day"><span class="m-cal-dow">Seg</span><span class="m-cal-num">14</span></button>
+              <button type="button" class="m-cal-day active"><span class="m-cal-dow">Ter</span><span class="m-cal-num">15</span><span class="m-cal-dot"></span></button>
+              <button type="button" class="m-cal-day"><span class="m-cal-dow">Qua</span><span class="m-cal-num">16</span><span class="m-cal-dot"></span></button>
+              <button type="button" class="m-cal-day"><span class="m-cal-dow">Qui</span><span class="m-cal-num">17</span></button>
+              <button type="button" class="m-cal-day"><span class="m-cal-dow">Sex</span><span class="m-cal-num">18</span><span class="m-cal-dot"></span></button>
+              <button type="button" class="m-cal-day"><span class="m-cal-dow">Sáb</span><span class="m-cal-num">19</span></button>
+              <button type="button" class="m-cal-day"><span class="m-cal-dow">Dom</span><span class="m-cal-num">20</span></button>
+            </div>
+
+            <div class="m-card-list">
+              <div class="m-task-row">
+                <button type="button" class="m-task-main" style="padding-left:12px" onclick="openCenteredModal('dtModal')">
+                  <span class="m-task-title">Daily Sync — Produto</span>
+                  <span class="m-task-meta">09:30 – 10:00 · Google Meet</span>
+                </button>
+                <button type="button" class="m-more-btn" aria-label="Editar data e hora" onclick="openCenteredModal('dtModal')">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                </button>
+              </div>
+              <div class="m-task-row">
+                <button type="button" class="m-task-main" style="padding-left:12px" onclick="openCenteredModal('dtModal')">
+                  <span class="m-task-title">Review UX Mobile</span>
+                  <span class="m-task-meta">14:00 – 15:00 · Sala 2</span>
+                </button>
+                <button type="button" class="m-more-btn" aria-label="Editar data e hora" onclick="openCenteredModal('dtModal')">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- SCREEN 3: TAREFAS -->
+          <section class="m-screen" id="screen-tasks" aria-label="Tarefas">
+            <div class="m-segmented">
+              <button type="button" class="m-seg-btn active">Hoje</button>
+              <button type="button" class="m-seg-btn">Em breve</button>
+              <button type="button" class="m-seg-btn">Entrada</button>
+            </div>
+            <p class="inspector-sub" style="margin:0">Toque no círculo para concluir (exibe <strong>Desfazer</strong>), ou na linha para abrir o Bottom Sheet centralizado.</p>
+            <div class="m-card-list">
+              <div class="m-task-row">
+                <button type="button" class="m-check-btn" aria-label="Concluir Ajustar DateTimePicker mobile" onclick="toggleTask(this)">
+                  <span class="m-check-circle"></span>
+                </button>
+                <button type="button" class="m-task-main" onclick="openSheet('taskSheet')">
+                  <span class="m-task-title">Ajustar DateTimePicker para 320px</span>
+                  <span class="m-task-meta"><span>Hoje</span><span class="m-tag">Dev</span></span>
+                </button>
+                <button type="button" class="m-more-btn" aria-label="Excluir tarefa" onclick="openCenteredModal('confirmModal')">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- SCREEN 4: QUADRO (KANBAN COM PEEK + BOTÃO MOVER) -->
+          <section class="m-screen" id="screen-kanban" aria-label="Quadro">
+            <div class="m-section-head">
+              <h2 class="m-section-title">Deslize para colunas</h2>
+              <span style="font-size:0.75rem;color:var(--muted)">1 de 3</span>
+            </div>
+            <div class="m-kanban-track">
+              <div class="m-kanban-col">
+                <div class="m-section-head">
+                  <strong>A Fazer</strong>
+                  <span class="m-tag">2</span>
+                </div>
+                <div class="m-kanban-card">
+                  <span class="m-task-title">Aumentar botões para 44px</span>
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <span class="m-tag">Mobile</span>
+                    <button type="button" class="pill-btn" style="min-height:36px" onclick="openSheet('taskSheet')">Mover…</button>
+                  </div>
+                </div>
+                <div class="m-kanban-card">
+                  <span class="m-task-title">Centralizar modais e sheets</span>
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <span class="m-tag danger">Urgente</span>
+                    <button type="button" class="pill-btn" style="min-height:36px" onclick="openSheet('taskSheet')">Mover…</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="m-kanban-col">
+                <div class="m-section-head">
+                  <strong>Em Progresso</strong>
+                  <span class="m-tag">1</span>
+                </div>
+                <div class="m-kanban-card">
+                  <span class="m-task-title">Mock baseado em Nielsen</span>
+                  <button type="button" class="pill-btn" style="min-height:36px;align-self:flex-end" onclick="openSheet('taskSheet')">Mover…</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <!-- Undo Toast -->
+        <div class="m-toast" id="undoToast" role="status" aria-live="polite">
+          <span id="toastText">Tarefa concluída</span>
+          <button type="button" class="m-toast-undo" onclick="undoLast()">Desfazer</button>
+        </div>
+
+        <!-- Bottom Floating Dock + FAB -->
+        <div class="m-dock">
+          <nav class="m-nav" aria-label="Navegação principal mobile">
+            <button type="button" class="m-nav-item active" data-tab="home" onclick="switchTab('home')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+              <span>Início</span>
+            </button>
+            <button type="button" class="m-nav-item" data-tab="cal" onclick="switchTab('cal')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              <span>Calendário</span>
+            </button>
+            <button type="button" class="m-nav-item" data-tab="tasks" onclick="switchTab('tasks')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              <span>Tarefas</span>
+            </button>
+            <button type="button" class="m-nav-item" data-tab="kanban" onclick="switchTab('kanban')">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="15" rx="1"/></svg>
+              <span>Quadro</span>
+            </button>
+          </nav>
+          <button type="button" class="m-fab" aria-label="Criar novo item" onclick="openSheet('taskSheet')">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+
+        <!-- ==================== OVERLAY 1: BOTTOM SHEET CENTRALIZADO (Editar Tarefa) ==================== -->
+        <div class="m-overlay sheet" id="taskSheet" role="dialog" aria-modal="true" aria-labelledby="taskSheetTitle" onclick="closeOnBackdrop(event, 'taskSheet')">
+          <div class="m-sheet-card" onclick="event.stopPropagation()">
+            <div class="m-sheet-handle" aria-hidden="true"></div>
+            <div class="m-dialog-head">
+              <h2 class="m-dialog-title" id="taskSheetTitle">Editar Tarefa</h2>
+              <button type="button" class="m-icon-btn" aria-label="Fechar" onclick="closeOverlay('taskSheet')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div class="m-dialog-body">
+              <div class="m-field">
+                <label class="m-label" for="sheetTaskTitle">Título</label>
+                <input id="sheetTaskTitle" class="m-input" type="text" value="Revisar botões e modais mobile" />
+              </div>
+              <div class="m-field">
+                <label class="m-label" for="sheetTaskCol">Coluna do Quadro</label>
+                <select id="sheetTaskCol" class="m-input">
+                  <option>A Fazer</option>
+                  <option>Em Progresso</option>
+                  <option>Concluído</option>
+                </select>
+              </div>
+            </div>
+            <div class="m-dialog-foot">
+              <button type="button" class="m-btn m-btn-secondary" onclick="closeOverlay('taskSheet')">Cancelar</button>
+              <button type="button" class="m-btn m-btn-primary" onclick="closeOverlay('taskSheet'); showToast('Alterações salvas')">Salvar tarefa</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== OVERLAY 2: BOTTOM SHEET (Notificações Centralizadas) ==================== -->
+        <div class="m-overlay sheet" id="notifSheet" role="dialog" aria-modal="true" aria-labelledby="notifTitle" onclick="closeOnBackdrop(event, 'notifSheet')">
+          <div class="m-sheet-card" onclick="event.stopPropagation()">
+            <div class="m-sheet-handle" aria-hidden="true"></div>
+            <div class="m-dialog-head">
+              <h2 class="m-dialog-title" id="notifTitle">Notificações</h2>
+              <button type="button" class="m-icon-btn" aria-label="Fechar notificações" onclick="closeOverlay('notifSheet')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div class="m-dialog-body">
+              <div class="m-task-row" style="padding:12px">
+                <div class="m-task-main">
+                  <span class="m-task-title">Review UX Mobile em 15 min</span>
+                  <span class="m-task-meta">Hoje, 13:45</span>
+                </div>
+              </div>
+              <div class="m-task-row" style="padding:12px">
+                <div class="m-task-main">
+                  <span class="m-task-title">1 tarefa atrasada</span>
+                  <span class="m-task-meta">Ontem, 18:00</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== OVERLAY 3: MODAL CENTRALIZADO (DateTimePicker Responsivo) ==================== -->
+        <div class="m-overlay centered" id="dtModal" role="dialog" aria-modal="true" aria-labelledby="dtTitle" onclick="closeOnBackdrop(event, 'dtModal')">
+          <div class="m-modal-card" onclick="event.stopPropagation()">
+            <div class="m-dialog-head">
+              <h2 class="m-dialog-title" id="dtTitle">Data e Hora</h2>
+              <button type="button" class="m-icon-btn" aria-label="Fechar" onclick="closeOverlay('dtModal')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div class="m-dialog-body">
+              <div class="m-field">
+                <label class="m-label" for="dtDate">Data</label>
+                <input id="dtDate" class="m-input" type="date" value="2026-12-15" />
+              </div>
+              <div class="m-field">
+                <label class="m-label" for="dtTime">Horário</label>
+                <input id="dtTime" class="m-input" type="time" value="14:00" />
+              </div>
+            </div>
+            <div class="m-dialog-foot">
+              <button type="button" class="m-btn m-btn-secondary" onclick="closeOverlay('dtModal')">Cancelar</button>
+              <button type="button" class="m-btn m-btn-primary" onclick="closeOverlay('dtModal'); showToast('Data atualizada')">Aplicar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== OVERLAY 4: MODAL CENTRALIZADO (Confirmação Destrutiva) ==================== -->
+        <div class="m-overlay centered" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" onclick="closeOnBackdrop(event, 'confirmModal')">
+          <div class="m-modal-card" onclick="event.stopPropagation()">
+            <div class="m-dialog-head">
+              <h2 class="m-dialog-title" id="confirmTitle" style="color:var(--error-text)">Excluir tarefa?</h2>
+              <button type="button" class="m-icon-btn" aria-label="Fechar" onclick="closeOverlay('confirmModal')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div class="m-dialog-body">
+              <p style="margin:0;font-size:0.9375rem;line-height:1.5;color:var(--muted)">
+                “Ajustar DateTimePicker para 320px” será removida permanentemente da sua lista.
+              </p>
+            </div>
+            <div class="m-dialog-foot">
+              <button type="button" class="m-btn m-btn-secondary" onclick="closeOverlay('confirmModal')">Cancelar</button>
+              <button type="button" class="m-btn m-btn-danger" onclick="closeOverlay('confirmModal'); showToast('Tarefa excluída')">Excluir tarefa</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== OVERLAY 5: MODAL CENTRALIZADO (Busca) ==================== -->
+        <div class="m-overlay centered" id="searchModal" role="dialog" aria-modal="true" aria-labelledby="searchTitle" onclick="closeOnBackdrop(event, 'searchModal')">
+          <div class="m-modal-card" onclick="event.stopPropagation()">
+            <div class="m-dialog-head">
+              <h2 class="m-dialog-title" id="searchTitle">Busca rápida</h2>
+              <button type="button" class="m-icon-btn" aria-label="Fechar busca" onclick="closeOverlay('searchModal')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div class="m-dialog-body">
+              <input class="m-input" type="search" placeholder="Buscar tarefas, eventos ou tags..." aria-label="Termo de busca" autofocus />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== RIGHT: NIELSEN + BETTER-INTERFACE PANEL ==================== -->
+    <aside class="inspector-panel">
+      <div class="inspector-head">
+        <div>
+          <h2 class="inspector-title">Mock Mobile — Heurísticas de Nielsen</h2>
+          <p class="inspector-sub">Teste os controles ao lado (390px vs 320px, Light/Dark, Bottom Sheets e Modais Centralizados).</p>
+        </div>
+        <div class="toolbar-row">
+          <button type="button" class="pill-btn" onclick="toggleTheme()">Alternar Tema</button>
+          <button type="button" class="pill-btn" id="btn320" onclick="toggle320()">Testar 320px</button>
+        </div>
+      </div>
+
+      <div class="demo-triggers">
+        <button type="button" class="pill-btn active" onclick="openSheet('taskSheet')">Abrir Bottom Sheet (Sobe)</button>
+        <button type="button" class="pill-btn" onclick="openCenteredModal('dtModal')">Modal Data/Hora</button>
+        <button type="button" class="pill-btn" onclick="openCenteredModal('confirmModal')">Modal Destrutivo</button>
+        <button type="button" class="pill-btn" onclick="openSheet('notifSheet')">Sheet Notificações</button>
+      </div>
+
+      <div class="heuristics-grid">
+        <div class="h-card">
+          <div class="h-card-head"><span class="h-num">1</span>Visibilidade do Status</div>
+          <p class="h-desc">Contadores com <code>tabular-nums</code>, badge de notificações, estado concluído e toast imediato ao salvar/concluir.</p>
+        </div>
+        <div class="h-card">
+          <div class="h-card-head"><span class="h-num">2</span>Sistema vs Mundo Real</div>
+          <p class="h-desc">Bottom sheets que sobem com alça física (drag handle) e calendário em tira semanal natural para polegar.</p>
+        </div>
+        <div class="h-card">
+          <div class="h-card-head"><span class="h-num">3</span>Controle e Liberdade</div>
+          <p class="h-desc">Toast com <strong>Desfazer</strong> ao concluir tarefa, botão Cancelar explícito e fechamento por toque no backdrop.</p>
+        </div>
+        <div class="h-card">
+          <div class="h-card-head"><span class="h-num">4</span>Consistência e Padrões</div>
+          <p class="h-desc">Mesmos nomes entre desktop/mobile (Calendário), escala de toque uniforme (44px) e <code>scale(0.96)</code> único.</p>
+        </div>
+        <div class="h-card">
+          <div class="h-card-head"><span class="h-num">5</span>Prevenção de Erros</div>
+          <p class="h-desc">Alvos ≥ 44×44px, inputs em <code>16px</code> (sem zoom no iOS) e zero <code>min-width</code> fixo que corte o picker em 320px.</p>
+        </div>
+        <div class="h-card">
+          <div class="h-card-head"><span class="h-num">6</span>Reconhecimento vs Lembrança</div>
+          <p class="h-desc">Kanban com peek de 24px da próxima coluna e menu “Mover…” visível no card em vez de depender só de drag.</p>
+        </div>
+        <div class="h-card">
+          <div class="h-card-head"><span class="h-num">7</span>Flexibilidade e Eficiência</div>
+          <p class="h-desc">Captura rápida no topo + FAB no alcance do polegar + navegação inferior fixa de 4 abas.</p>
+        </div>
+        <div class="h-card">
+          <div class="h-card-head"><span class="h-num">8</span>Design Minimalista</div>
+          <p class="h-desc">Header enxuto (título + busca + notificações); ações secundárias movidas para o Bottom Sheet da tarefa.</p>
+        </div>
+        <div class="h-card">
+          <div class="h-card-head"><span class="h-num">9</span>Recuperação de Erros</div>
+          <p class="h-desc">Confirmação destrutiva nomeia a tarefa exata e oferece verbo claro (“Excluir tarefa” vs “Cancelar”).</p>
+        </div>
+        <div class="h-card">
+          <div class="h-card-head"><span class="h-num">10</span>Ajuda e Documentação</div>
+          <p class="h-desc">Microcopy contextual discreta na tela de Tarefas explicando o gesto de toque e o desfazer.</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const TITLES = { home: 'Início', cal: 'Calendário', tasks: 'Tarefas', kanban: 'Quadro' };
+    let lastToggledRow = null;
+    let toastTimer = null;
+
+    function switchTab(tab) {
+      document.querySelectorAll('.m-screen').forEach((el) => el.classList.remove('active'));
+      document.getElementById('screen-' + tab).classList.add('active');
+      document.querySelectorAll('.m-nav-item').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      document.getElementById('headerTitle').textContent = TITLES[tab];
+      document.getElementById('mainScroll').scrollTop = 0;
+    }
+
+    function openSheet(id) {
+      document.getElementById(id).classList.add('open');
+    }
+
+    function openCenteredModal(id) {
+      document.getElementById(id).classList.add('open');
+    }
+
+    function closeOverlay(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+
+    function closeOnBackdrop(e, id) {
+      if (e.target.id === id) closeOverlay(id);
+    }
+
+    function showToast(msg, withUndo = false) {
+      const toast = document.getElementById('undoToast');
+      document.getElementById('toastText').textContent = msg;
+      toast.querySelector('.m-toast-undo').style.display = withUndo ? 'inline-flex' : 'none';
+      toast.classList.add('open');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('open'), 3800);
+    }
+
+    function toggleTask(btn) {
+      const row = btn.closest('.m-task-row');
+      const done = row.classList.toggle('done');
+      const circle = btn.querySelector('.m-check-circle');
+      circle.innerHTML = done ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg>' : '';
+      lastToggledRow = row;
+      showToast(done ? 'Tarefa concluída' : 'Tarefa reaberta', true);
+    }
+
+    function undoLast() {
+      if (!lastToggledRow) return;
+      const btn = lastToggledRow.querySelector('.m-check-btn');
+      toggleTask(btn);
+      document.getElementById('undoToast').classList.remove('open');
+    }
+
+    function addQuickTask(e) {
+      e.preventDefault();
+      const input = document.getElementById('quickInput');
+      const val = input.value.trim();
+      if (!val) return;
+      const list = document.getElementById('homeTaskList');
+      const row = document.createElement('div');
+      row.className = 'm-task-row';
+      row.innerHTML = `
+        <button type="button" class="m-check-btn" aria-label="Concluir ${val}" onclick="toggleTask(this)">
+          <span class="m-check-circle"></span>
+        </button>
+        <button type="button" class="m-task-main" onclick="openSheet('taskSheet')">
+          <span class="m-task-title"></span>
+          <span class="m-task-meta"><span>Agora</span><span class="m-tag">Nova</span></span>
+        </button>
+        <button type="button" class="m-more-btn" aria-label="Ações da tarefa" onclick="openSheet('taskSheet')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+        </button>`;
+      row.querySelector('.m-task-title').textContent = val;
+      list.prepend(row);
+      input.value = '';
+      showToast('Tarefa criada');
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
+    }
+
+    function toggle320() {
+      const frame = document.getElementById('phoneFrame');
+      const active = frame.classList.toggle('compact-320');
+      document.getElementById('btn320').classList.toggle('active', active);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.m-overlay.open').forEach((el) => el.classList.remove('open'));
+      }
+    });
+  </script>
+</body>
+</html>

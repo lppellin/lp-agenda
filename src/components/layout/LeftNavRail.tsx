@@ -35,7 +35,7 @@ const MAIN_NAV_ITEMS = [
 
 const MOBILE_NAV_ITEMS = [
   { to: '/', mobileLabel: 'Home', icon: Home, match: (p: string) => p === '/' },
-  { to: '/calendario', mobileLabel: 'Agenda', icon: Calendar, match: (p: string) => p.startsWith('/calendario') },
+  { to: '/calendario', mobileLabel: 'Calendário', icon: Calendar, match: (p: string) => p.startsWith('/calendario') },
   { to: '/tarefas', mobileLabel: 'Tarefas', icon: CheckSquare, match: (p: string) => p.startsWith('/tarefas') },
   { to: '/kanban', mobileLabel: 'Quadro', icon: Kanban, match: (p: string) => p.startsWith('/kanban') }
 ];

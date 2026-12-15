@@ -21,7 +21,7 @@ import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../../components/modals/SimpleListModal';
 import { CustomSelect } from '../../components/ui/CustomSelect';
-import { QuickAddBar } from '../../components/ui/QuickAddBar';
+import { NewItemMenuButton } from '../../components/ui/NewItemMenuButton';
 import { AccountMenuControls } from '../../components/layout/AccountMenuControls';
 import {
   formatReminderShort,
@@ -144,7 +144,6 @@ export function TasksView() {
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const viewMenuRef = useRef<HTMLDivElement>(null);
   const viewTriggerRef = useRef<HTMLButtonElement>(null);
-  const qaInputRef = useRef<HTMLInputElement>(null);
   const { mounted: viewMenuMounted, state: viewMenuState } = usePresence(viewMenuOpen, 150);
 
   useEffect(() => {
@@ -536,15 +535,14 @@ export function TasksView() {
             />
           </div>
 
-          <button
-            type="button"
-            className="clean-btn primary desktop-only"
-            onClick={() => qaInputRef.current?.focus()}
-          >
-            <Plus size={15} aria-hidden="true" />
-            <span>Novo</span>
-            <kbd>N</kbd>
-          </button>
+          <NewItemMenuButton
+            taskDefaults={{
+              listId: activeCustomList?.id,
+              starred: activeFilter === 'favorites',
+              reminderEnabled: activeFilter === 'today',
+              reminderAt: activeFilter === 'today' ? `${todayStr}T12:00` : undefined
+            }}
+          />
 
           <AccountMenuControls placement="mobile-header" />
         </div>
@@ -580,19 +578,6 @@ export function TasksView() {
 
       <div className="clean-scroll">
         <div className="clean-narrow">
-          {activeFilter !== 'completed' && (
-            <div className="desktop-only">
-              <QuickAddBar
-                ref={qaInputRef}
-                placeholder={`Adicionar em "${activeTitle}", ex.: Pagar boleto sex #Pessoal`}
-                defaultListId={activeCustomList?.id}
-                defaultDateStr={activeFilter === 'today' ? todayStr : undefined}
-                defaultIsProject={activeFilter === 'projects'}
-                defaultStarred={activeFilter === 'favorites'}
-              />
-            </div>
-          )}
-
           {filtered.length === 0 ? (
             <div style={{ padding: '40px 8px', textAlign: 'center', color: 'var(--muted)', fontSize: '0.875rem' }}>
               Nenhuma tarefa nesta visão.

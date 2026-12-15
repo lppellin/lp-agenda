@@ -17,6 +17,7 @@ import type { TaskItem } from '../../../shared/types';
 import { useWorkspace, type CalViewMode } from '../../context/WorkspaceContext';
 import { ModalDialog } from '../../components/modals/ModalDialog';
 import { MiniCalendar } from '../../components/ui/MiniCalendar';
+import { NewItemMenuButton } from '../../components/ui/NewItemMenuButton';
 import { AccountMenuControls } from '../../components/layout/AccountMenuControls';
 import { getChecklistStats, getReminderStatus, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
@@ -905,14 +906,7 @@ export function CalendarView() {
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className="clean-btn primary"
-            onClick={() => openNewEventModal(toDateStr(cursor))}
-          >
-            <Plus size={15} aria-hidden="true" />
-            <span>Novo</span>
-          </button>
+          <NewItemMenuButton defaultDateStr={toDateStr(cursor)} className="" />
         </div>
       </header>
 

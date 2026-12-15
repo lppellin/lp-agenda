@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, CheckSquare, ChevronDown, Clock, Plus, Repeat, Star } from 'lucide-react';
+import { Check, CheckSquare, ChevronDown, Clock, Repeat, Star } from 'lucide-react';
 import type { CalendarEvent, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import {
@@ -16,7 +16,7 @@ import {
 } from '../../utils/dates';
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
 import { expandEventsForDate, expandTasksForDate, type ExpandedCalendarEvent } from '../../utils/recurrence';
-import { QuickAddBar } from '../../components/ui/QuickAddBar';
+import { NewItemMenuButton } from '../../components/ui/NewItemMenuButton';
 import { AccountMenuControls } from '../../components/layout/AccountMenuControls';
 
 type AgendaEntry =
@@ -115,7 +115,6 @@ export function HomeView() {
   const [selectedDateStr, setSelectedDateStr] = useState<string>(todayStr);
   const [overdueOpen, setOverdueOpen] = useState(true);
   const [collapsedLists, setCollapsedLists] = useState<Record<string, boolean>>({});
-  const qaInputRef = useRef<HTMLInputElement>(null);
 
   const setHomeMode = (mode: HomeViewMode) => {
     setHomeModeState(mode);
@@ -431,15 +430,7 @@ export function HomeView() {
               Por lista
             </button>
           </div>
-          <button
-            type="button"
-            className="clean-btn primary desktop-only"
-            onClick={() => qaInputRef.current?.focus()}
-          >
-            <Plus size={15} aria-hidden="true" />
-            <span>Novo</span>
-            <kbd>N</kbd>
-          </button>
+          <NewItemMenuButton defaultDateStr={isViewingToday ? undefined : selectedDateStr} />
           <AccountMenuControls placement="mobile-header" />
         </div>
       </header>
@@ -468,10 +459,6 @@ export function HomeView() {
 
       <div className="clean-scroll">
         <div className="clean-narrow">
-          <div className="desktop-only">
-            <QuickAddBar ref={qaInputRef} showHint defaultDateStr={isViewingToday ? undefined : selectedDateStr} />
-          </div>
-
           {homeMode === 'list' ? (
             <>
               {overdueItems.length > 0 && (

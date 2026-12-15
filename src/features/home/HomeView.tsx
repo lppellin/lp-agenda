@@ -114,7 +114,6 @@ export function HomeView() {
   const [homeMode, setHomeModeState] = useState<HomeViewMode>(readHomeViewMode);
   const [selectedDateStr, setSelectedDateStr] = useState<string>(todayStr);
   const [overdueOpen, setOverdueOpen] = useState(true);
-  const [upcomingOpen, setUpcomingOpen] = useState(true);
   const [untimedOpen, setUntimedOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 960 : true
   );
@@ -182,26 +181,6 @@ export function HomeView() {
   const untimedItems = useMemo(
     () => items.filter((i) => !i.completed && (!i.reminderEnabled || !i.reminderAt)).slice(0, 8),
     [items]
-  );
-
-  const upcomingDays = useMemo(() => {
-    const out: Array<{ date: Date; dateStr: string; label: string; entries: AgendaEntry[] }> = [];
-    for (let offset = 1; offset <= 3; offset++) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-      const str = toDateStr(d);
-      const dayEntries = getEntriesForDate(str, events, items, showBrazilHolidays);
-      if (dayEntries.length === 0) continue;
-      const monthShort = MONTHS_PT[d.getMonth()].slice(0, 3).toLowerCase();
-      const dateText = `${WEEKDAYS_SHORT[d.getDay()]}, ${pad(d.getDate())} ${monthShort}`;
-      const label = offset === 1 ? `Amanhã · ${dateText}` : dateText;
-      out.push({ date: d, dateStr: str, label, entries: dayEntries });
-    }
-    return out;
-  }, [todayStr, events, items, showBrazilHolidays, holidaysVersion]);
-
-  const upcomingTotalCount = useMemo(
-    () => upcomingDays.reduce((acc, day) => acc + day.entries.length, 0),
-    [upcomingDays]
   );
 
   const listGroups = useMemo(() => {
@@ -755,64 +734,6 @@ export function HomeView() {
               </div>
             </div>
           </section>
-
-          {/* Upcoming 3 days section (Calendar Schedule card design) */}
-          {isViewingToday && (
-            <section
-              className={`clean-group ${upcomingOpen ? '' : 'collapsed'}`}
-              aria-label="Próximos 3 dias"
-            >
-              <div className="clean-group-head">
-                <button
-                  type="button"
-                  className="clean-group-toggle"
-                  aria-expanded={upcomingOpen}
-                  onClick={() => setUpcomingOpen((v) => !v)}
-                >
-                  <ChevronDown size={14} className="chev" aria-hidden="true" />
-                  <span>Próximos 3 dias</span>
-                  <span className="clean-group-cnt">{upcomingTotalCount}</span>
-                </button>
-                <Link to="/calendario" className="clean-group-act">
-                  Ver calendário
-                </Link>
-              </div>
-
-              {upcomingOpen && (
-                upcomingDays.length === 0 ? (
-                  <div style={{ padding: '16px 4px', color: 'var(--muted)', fontSize: '0.875rem', borderTop: '1px solid var(--border)' }}>
-                    Nenhum compromisso nos próximos 3 dias.
-                  </div>
-                ) : (
-                  <div className="home-upcoming-sched">
-                    {upcomingDays.map((day) => (
-                      <div key={day.dateStr} className="sched-day-row home-sched-row">
-                        <div className="sched-day-badge">
-                          <small>{WEEKDAYS_SHORT[day.date.getDay()]}</small>
-                          <b>{day.date.getDate()}</b>
-                        </div>
-                        <div className="sched-day-list">
-                          {day.entries.map((entry, idx) => (
-                            <div
-                              key={
-                                entry.kind === 'holiday'
-                                  ? `${day.dateStr}_${entry.raw.id}`
-                                  : entry.kind === 'event'
-                                    ? `up_e_${day.dateStr}_${entry.raw.sourceId}_${idx}`
-                                    : `up_t_${day.dateStr}_${entry.raw.id}_${idx}`
-                              }
-                            >
-                              {renderAgendaEntry(entry, false)}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )
-              )}
-            </section>
-          )}
 
           {/* Untimed tasks section (collapsible; Calendar task card style) */}
           {isViewingToday && untimedItems.length > 0 && (

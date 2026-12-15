@@ -77,6 +77,18 @@ function getEntriesForDate(
   return entries;
 }
 
+type HomeViewMode = 'day' | 'list';
+
+const HOME_MODE_STORAGE_KEY = 'lp_agenda_home_view_mode';
+
+function readHomeViewMode(): HomeViewMode {
+  try {
+    return localStorage.getItem(HOME_MODE_STORAGE_KEY) === 'list' ? 'list' : 'day';
+  } catch {
+    return 'day';
+  }
+}
+
 export function HomeView() {
   const {
     events,
@@ -99,9 +111,20 @@ export function HomeView() {
   const todayStr = toDateStr(now);
   const nowTimeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
 
+  const [homeMode, setHomeModeState] = useState<HomeViewMode>(readHomeViewMode);
   const [selectedDateStr, setSelectedDateStr] = useState<string>(todayStr);
   const [overdueOpen, setOverdueOpen] = useState(true);
+  const [collapsedLists, setCollapsedLists] = useState<Record<string, boolean>>({});
   const qaInputRef = useRef<HTMLInputElement>(null);
+
+  const setHomeMode = (mode: HomeViewMode) => {
+    setHomeModeState(mode);
+    try {
+      localStorage.setItem(HOME_MODE_STORAGE_KEY, mode);
+    } catch {
+      // ignore
+    }
+  };
 
   const selectedDate = useMemo(() => {
     const [y, m, d] = selectedDateStr.split('-').map(Number);
@@ -157,6 +180,63 @@ export function HomeView() {
     () => items.filter((i) => !i.completed && (!i.reminderEnabled || !i.reminderAt)).slice(0, 8),
     [items]
   );
+
+  const listGroups = useMemo(() => {
+    const openItems = items.filter((i) => !i.completed);
+    const sortByUrgency = (a: TaskItem, b: TaskItem) => {
+      const rank = (t: TaskItem) => {
+        const s = getReminderStatus(t);
+        if (s === 'overdue') return 0;
+        if (s === 'past-time') return 1;
+        if (t.reminderEnabled && t.reminderAt && t.reminderAt.slice(0, 10) === todayStr) return 2;
+        if (t.reminderEnabled && t.reminderAt) return 3;
+        return 4;
+      };
+      const ra = rank(a);
+      const rb = rank(b);
+      if (ra !== rb) return ra - rb;
+      if (a.reminderEnabled && a.reminderAt && b.reminderEnabled && b.reminderAt) {
+        return getReminderSortTimestamp(a) - getReminderSortTimestamp(b);
+      }
+      if (a.starred !== b.starred) return a.starred ? -1 : 1;
+      return a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' });
+    };
+
+    const groups: Array<{
+      id: string;
+      name: string;
+      color: string;
+      items: TaskItem[];
+      overdueCount: number;
+    }> = [];
+
+    for (const list of lists) {
+      const listItems = openItems.filter((i) => i.listId === list.id).sort(sortByUrgency);
+      if (listItems.length > 0) {
+        groups.push({
+          id: list.id,
+          name: list.name,
+          color: list.color,
+          items: listItems,
+          overdueCount: listItems.filter((i) => isOverdue(i)).length
+        });
+      }
+    }
+
+    const knownListIds = new Set(lists.map((l) => l.id));
+    const uncategorized = openItems.filter((i) => !i.listId || !knownListIds.has(i.listId)).sort(sortByUrgency);
+    if (uncategorized.length > 0) {
+      groups.push({
+        id: '__none__',
+        name: 'Sem lista',
+        color: 'var(--muted)',
+        items: uncategorized,
+        overdueCount: uncategorized.filter((i) => isOverdue(i)).length
+      });
+    }
+
+    return groups;
+  }, [items, lists, todayStr]);
 
   const handleRescheduleAllOverdue = async () => {
     if (!overdueItems.length) return;
@@ -338,11 +418,19 @@ export function HomeView() {
         </div>
 
         <div className="clean-view-actions">
-          {!isViewingToday && (
-            <button type="button" className="clean-btn outline" onClick={() => setSelectedDateStr(todayStr)}>
+          {homeMode === 'day' && !isViewingToday && (
+            <button type="button" className="clean-btn outline desktop-only" onClick={() => setSelectedDateStr(todayStr)}>
               Voltar para hoje
             </button>
           )}
+          <div className="clean-seg desktop-only" role="group" aria-label="Modo de visualização da Home">
+            <button type="button" aria-pressed={homeMode === 'day'} onClick={() => setHomeMode('day')}>
+              Por dia
+            </button>
+            <button type="button" aria-pressed={homeMode === 'list'} onClick={() => setHomeMode('list')}>
+              Por lista
+            </button>
+          </div>
           <button
             type="button"
             className="clean-btn primary desktop-only"
@@ -356,129 +444,269 @@ export function HomeView() {
         </div>
       </header>
 
+      {/* Mobile Por dia / Por lista switcher */}
+      <div className="mobile-only" style={{ padding: '0 16px 8px', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div className="clean-seg" role="group" aria-label="Modo de visualização da Home">
+          <button type="button" aria-pressed={homeMode === 'day'} onClick={() => setHomeMode('day')}>
+            Por dia
+          </button>
+          <button type="button" aria-pressed={homeMode === 'list'} onClick={() => setHomeMode('list')}>
+            Por lista
+          </button>
+        </div>
+        {homeMode === 'day' && !isViewingToday && (
+          <button
+            type="button"
+            className="clean-btn outline"
+            style={{ height: 30, fontSize: 12.5, padding: '0 10px' }}
+            onClick={() => setSelectedDateStr(todayStr)}
+          >
+            Hoje
+          </button>
+        )}
+      </div>
+
       <div className="clean-scroll">
         <div className="clean-narrow">
           <div className="desktop-only">
             <QuickAddBar ref={qaInputRef} showHint defaultDateStr={isViewingToday ? undefined : selectedDateStr} />
           </div>
 
-          {/* 7-day Week Strip */}
-          <div className="week-strip" role="group" aria-label="Dias da semana">
-            {weekDays.map((d) => {
-              const selected = d.str === selectedDateStr;
-              return (
-                <button
-                  key={d.str}
-                  type="button"
-                  className={`week-strip-btn ${d.isToday ? 'is-today' : ''} ${selected ? 'is-selected' : ''}`}
-                  aria-current={d.isToday ? 'date' : undefined}
-                  aria-pressed={selected}
-                  onClick={() => setSelectedDateStr(d.str)}
+          {homeMode === 'list' ? (
+            <>
+              {overdueItems.length > 0 && (
+                <div
+                  className="mobile-overdue-alert"
+                  style={{ cursor: 'default', marginTop: 14 }}
+                  role="status"
                 >
-                  <span className="week-strip-wd">{d.wd}</span>
-                  <span className="week-strip-dn">{d.num}</span>
-                  <span className="week-strip-dots" aria-hidden="true">
-                    {d.dots.map((c, idx) => (
-                      <i key={`${d.str}_${idx}`} style={{ background: c }} />
-                    ))}
+                  <Clock size={16} aria-hidden="true" />
+                  <span>
+                    {overdueItems.length} {overdueItems.length === 1 ? 'tarefa atrasada' : 'tarefas atrasadas'}
                   </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Mobile 1-line overdue alert */}
-          {overdueItems.length > 0 && (
-            <button
-              type="button"
-              className="mobile-overdue-alert mobile-only"
-              onClick={() => void handleRescheduleAllOverdue()}
-            >
-              <Clock size={16} aria-hidden="true" />
-              <span>
-                {overdueItems.length} {overdueItems.length === 1 ? 'tarefa atrasada' : 'tarefas atrasadas'}
-              </span>
-              <span style={{ flex: 1 }} />
-              <strong style={{ fontWeight: 600 }}>Reagendar</strong>
-            </button>
-          )}
-
-          {/* Desktop collapsible Overdue section */}
-          {overdueItems.length > 0 && (
-            <section className={`clean-group desktop-only ${overdueOpen ? '' : 'collapsed'}`} aria-label="Atrasadas">
-              <div className="clean-group-head">
-                <button
-                  type="button"
-                  className="clean-group-toggle"
-                  aria-expanded={overdueOpen}
-                  onClick={() => setOverdueOpen((v) => !v)}
-                >
-                  <ChevronDown size={14} className="chev" aria-hidden="true" />
-                  <span>Atrasadas</span>
-                  <span className="clean-group-cnt danger">{overdueItems.length}</span>
-                </button>
-                <button
-                  type="button"
-                  className="clean-group-act"
-                  onClick={() => void handleRescheduleAllOverdue()}
-                >
-                  Reagendar para hoje
-                </button>
-              </div>
-              {overdueOpen && (
-                <div className="clean-rows">
-                  {overdueItems.map((task) => {
-                    const list = lists.find((l) => l.id === task.listId);
-                    const isSelected = editingItemId === task.id;
-                    return (
-                      <div key={task.id} className={`clean-row ${isSelected ? 'selected' : ''}`}>
-                        <span className="clean-row-time danger">
-                          {formatReminderShort(task.reminderAt, Boolean(task.reminderAllDay)).split(/[,\s]/)[0]}
-                        </span>
-                        <button
-                          type="button"
-                          className={`clean-chk ${task.starred ? 'p-high' : 'p-med'}`}
-                          aria-label={`Concluir ${task.title}`}
-                          onClick={() => void toggleItemCompleted(task.id)}
-                        />
-                        <Link
-                          to={`/?item=${encodeURIComponent(task.id)}`}
-                          onClick={(e) => {
-                            if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-                              e.preventDefault();
-                              openItemModal(task.id);
-                            }
-                          }}
-                          className="clean-row-main"
-                        >
-                          <span className="clean-row-title">{task.title}</span>
-                          {list && (
-                            <span className="clean-row-meta">
-                              <span className="clean-row-meta-item">
-                                <i className="clean-list-dot" style={{ background: list.color }} />
-                                {list.name}
-                              </span>
-                            </span>
-                          )}
-                        </Link>
-                        <span className="clean-row-right">
-                          <button
-                            type="button"
-                            className={`clean-icon-btn ${task.starred ? 'star-active' : 'clean-hover-act'}`}
-                            style={{ width: 26, height: 26 }}
-                            aria-label={task.starred ? 'Remover dos favoritos' : 'Favoritar'}
-                            onClick={() => void toggleItemStarred(task.id)}
-                          >
-                            <Star size={14} fill={task.starred ? 'currentColor' : 'none'} aria-hidden="true" />
-                          </button>
-                        </span>
-                      </div>
-                    );
-                  })}
+                  <span style={{ flex: 1 }} />
+                  <button
+                    type="button"
+                    className="clean-group-act"
+                    style={{ color: 'var(--error-text)', fontWeight: 600, padding: '2px 6px' }}
+                    onClick={() => void handleRescheduleAllOverdue()}
+                  >
+                    Reagendar para hoje
+                  </button>
                 </div>
               )}
-            </section>
-          )}
+
+              {listGroups.length === 0 ? (
+                <div style={{ padding: '40px 8px', textAlign: 'center', color: 'var(--muted)', fontSize: '0.875rem' }}>
+                  Nenhuma tarefa pendente nas suas listas.
+                </div>
+              ) : (
+                listGroups.map((grp) => {
+                  const isCollapsed = Boolean(collapsedLists[grp.id]);
+                  return (
+                    <section
+                      key={grp.id}
+                      className={`clean-group ${isCollapsed ? 'collapsed' : ''}`}
+                      aria-label={grp.name}
+                    >
+                      <div className="clean-group-head">
+                        <button
+                          type="button"
+                          className="clean-group-toggle"
+                          aria-expanded={!isCollapsed}
+                          onClick={() => setCollapsedLists((prev) => ({ ...prev, [grp.id]: !prev[grp.id] }))}
+                        >
+                          <ChevronDown size={14} className="chev" aria-hidden="true" />
+                          <span className="clean-list-dot" style={{ background: grp.color, width: 8, height: 8 }} />
+                          <span>{grp.name}</span>
+                          <span className="clean-group-cnt">{grp.items.length}</span>
+                        </button>
+                        {grp.overdueCount > 0 && (
+                          <span
+                            className="qa-chip red"
+                            style={{ marginLeft: 'auto', height: 22, fontSize: 11.5 }}
+                          >
+                            {grp.overdueCount} {grp.overdueCount === 1 ? 'atrasada' : 'atrasadas'}
+                          </span>
+                        )}
+                      </div>
+
+                      {!isCollapsed && (
+                        <div className="clean-rows no-time">
+                          {grp.items.map((task) => {
+                            const status = getReminderStatus(task);
+                            const stats = getChecklistStats(task);
+                            const isSelected = editingItemId === task.id;
+                            const isTodayRem =
+                              task.reminderEnabled && task.reminderAt && task.reminderAt.slice(0, 10) === todayStr;
+
+                            return (
+                              <div
+                                key={task.id}
+                                className={`clean-row ${task.completed ? 'done' : ''} ${isSelected ? 'selected' : ''}`}
+                              >
+                                <button
+                                  type="button"
+                                  className={`clean-chk ${task.starred ? 'p-high' : status === 'overdue' ? 'p-med' : ''} ${task.completed ? 'done' : ''}`}
+                                  aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
+                                  aria-pressed={task.completed}
+                                  onClick={() => void toggleItemCompleted(task.id)}
+                                >
+                                  {task.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
+                                </button>
+
+                                <Link
+                                  to={`/?item=${encodeURIComponent(task.id)}`}
+                                  onClick={(e) => {
+                                    if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                                      e.preventDefault();
+                                      openItemModal(task.id);
+                                    }
+                                  }}
+                                  className="clean-row-main"
+                                >
+                                  <span className="clean-row-title">{task.title}</span>
+                                  {stats.total > 0 && (
+                                    <span className="clean-row-meta">
+                                      <span className="clean-row-meta-item tabular">
+                                        <CheckSquare size={11} aria-hidden="true" />
+                                        {stats.done}/{stats.total}
+                                      </span>
+                                    </span>
+                                  )}
+                                </Link>
+
+                                <span className="clean-row-right">
+                                  <button
+                                    type="button"
+                                    className={`clean-icon-btn ${task.starred ? 'star-active' : 'clean-hover-act'}`}
+                                    style={{ width: 26, height: 26 }}
+                                    aria-label={task.starred ? 'Remover dos favoritos' : 'Favoritar'}
+                                    onClick={() => void toggleItemStarred(task.id)}
+                                  >
+                                    <Star size={14} fill={task.starred ? 'currentColor' : 'none'} aria-hidden="true" />
+                                  </button>
+                                  {task.reminderEnabled && task.reminderAt && (
+                                    <span className={status === 'overdue' ? 'danger' : isTodayRem ? 'accent' : ''}>
+                                      {isTodayRem && !task.reminderAllDay
+                                        ? `Hoje, ${task.reminderAt.slice(11, 16)}`
+                                        : formatReminderShort(task.reminderAt, Boolean(task.reminderAllDay))}
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })
+              )}
+            </>
+          ) : (
+            <>
+              {/* 7-day Week Strip */}
+              <div className="week-strip" role="group" aria-label="Dias da semana">
+                {weekDays.map((d) => {
+                  const selected = d.str === selectedDateStr;
+                  return (
+                    <button
+                      key={d.str}
+                      type="button"
+                      className={`week-strip-btn ${d.isToday ? 'is-today' : ''} ${selected ? 'is-selected' : ''}`}
+                      aria-current={d.isToday ? 'date' : undefined}
+                      aria-pressed={selected}
+                      onClick={() => setSelectedDateStr(d.str)}
+                    >
+                      <span className="week-strip-wd">{d.wd}</span>
+                      <span className="week-strip-dn">{d.num}</span>
+                      <span className="week-strip-dots" aria-hidden="true">
+                        {d.dots.map((c, idx) => (
+                          <i key={`${d.str}_${idx}`} style={{ background: c }} />
+                        ))}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Overdue section (visible on both desktop and mobile!) */}
+              {overdueItems.length > 0 && (
+                <section className={`clean-group ${overdueOpen ? '' : 'collapsed'}`} aria-label="Atrasadas">
+                  <div className="clean-group-head">
+                    <button
+                      type="button"
+                      className="clean-group-toggle"
+                      aria-expanded={overdueOpen}
+                      onClick={() => setOverdueOpen((v) => !v)}
+                    >
+                      <ChevronDown size={14} className="chev" aria-hidden="true" />
+                      <span style={{ color: 'var(--error-text)' }}>Atrasadas</span>
+                      <span className="clean-group-cnt danger">{overdueItems.length}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="clean-group-act"
+                      onClick={() => void handleRescheduleAllOverdue()}
+                    >
+                      Reagendar para hoje
+                    </button>
+                  </div>
+                  {overdueOpen && (
+                    <div className="clean-rows">
+                      {overdueItems.map((task) => {
+                        const list = lists.find((l) => l.id === task.listId);
+                        const isSelected = editingItemId === task.id;
+                        return (
+                          <div key={task.id} className={`clean-row ${isSelected ? 'selected' : ''}`}>
+                            <span className="clean-row-time danger">
+                              {formatReminderShort(task.reminderAt, Boolean(task.reminderAllDay)).split(/[,\s]/)[0]}
+                            </span>
+                            <button
+                              type="button"
+                              className={`clean-chk ${task.starred ? 'p-high' : 'p-med'}`}
+                              aria-label={`Concluir ${task.title}`}
+                              onClick={() => void toggleItemCompleted(task.id)}
+                            />
+                            <Link
+                              to={`/?item=${encodeURIComponent(task.id)}`}
+                              onClick={(e) => {
+                                if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                                  e.preventDefault();
+                                  openItemModal(task.id);
+                                }
+                              }}
+                              className="clean-row-main"
+                            >
+                              <span className="clean-row-title">{task.title}</span>
+                              {list && (
+                                <span className="clean-row-meta">
+                                  <span className="clean-row-meta-item">
+                                    <i className="clean-list-dot" style={{ background: list.color }} />
+                                    {list.name}
+                                  </span>
+                                </span>
+                              )}
+                            </Link>
+                            <span className="clean-row-right">
+                              <button
+                                type="button"
+                                className={`clean-icon-btn ${task.starred ? 'star-active' : 'clean-hover-act'}`}
+                                style={{ width: 26, height: 26 }}
+                                aria-label={task.starred ? 'Remover dos favoritos' : 'Favoritar'}
+                                onClick={() => void toggleItemStarred(task.id)}
+                              >
+                                <Star size={14} fill={task.starred ? 'currentColor' : 'none'} aria-hidden="true" />
+                              </button>
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
 
           {/* Unified Agenda section */}
           <section className="clean-group" aria-label="Agenda">
@@ -567,6 +795,8 @@ export function HomeView() {
                 })}
               </div>
             </section>
+          )}
+            </>
           )}
         </div>
       </div>

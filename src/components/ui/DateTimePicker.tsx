@@ -1,8 +1,6 @@
-import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Calendar, ChevronLeft, ChevronRight, Clock } from 'lucide-react';
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { MONTHS_PT, toDateStr } from '../../utils/dates';
-import { usePresence } from '../../utils/usePresence';
 
 export type DateTimePickerMode = 'datetime' | 'date' | 'time';
 
@@ -21,12 +19,18 @@ interface DateTimePickerProps {
   timePresets?: string[];
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  weekStartsOn?: 0 | 1;
+  variant?: 'card' | 'plain';
 }
 
-const WEEKDAYS_INITIAL = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+const WEEKDAYS_FULL_SHORT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const MONTHS_SHORT_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const WEEKDAYS_SUN = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+const WEEKDAYS_MON = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
-const DEFAULT_TIME_PRESETS = ['08:00', '12:00', '19:00'];
+const ITEM_HEIGHT = 40;
 
 function parseIsoDate(iso: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
@@ -34,10 +38,18 @@ function parseIsoDate(iso: string): Date | null {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
-function formatDisplayDate(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!m) return '';
-  return `${m[3]}/${m[2]}/${m[1]}`;
+function formatReadableDate(iso: string): string {
+  const d = parseIsoDate(iso);
+  if (!d) return '';
+  const nowYear = new Date().getFullYear();
+  const base = `${WEEKDAYS_FULL_SHORT[d.getDay()]}, ${d.getDate()} ${MONTHS_SHORT_PT[d.getMonth()]}`;
+  return d.getFullYear() !== nowYear ? `${base} ${d.getFullYear()}` : base;
+}
+
+function formatAriaDate(iso: string): string {
+  const d = parseIsoDate(iso);
+  if (!d) return iso;
+  return `${d.getDate()} de ${MONTHS_PT[d.getMonth()]} de ${d.getFullYear()}`;
 }
 
 function parsePickerValue(value: string, mode: DateTimePickerMode): { date: string; time: string } {
@@ -54,12 +66,194 @@ function parsePickerValue(value: string, mode: DateTimePickerMode): { date: stri
   return { date: '', time: '09:00' };
 }
 
-function scrollColToSelected(col: HTMLDivElement | null, smooth: boolean) {
-  if (!col) return;
-  const el = col.querySelector<HTMLElement>('[aria-pressed="true"]');
-  if (!el) return;
-  const targetTop = el.offsetTop - col.clientHeight / 2 + el.offsetHeight / 2;
-  col.scrollTo({ top: targetTop, behavior: smooth ? 'smooth' : 'auto' });
+function closestMinuteIndex(mm: string): number {
+  const exact = MINUTES.indexOf(mm);
+  if (exact !== -1) return exact;
+  const num = Number(mm);
+  if (Number.isNaN(num)) return 0;
+  return Math.min(MINUTES.length - 1, Math.max(0, Math.round(num / 5) % 12));
+}
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+interface WheelColumnProps {
+  items: string[];
+  selectedIndex: number;
+  ariaLabel: string;
+  onSelectIndex: (idx: number) => void;
+  active: boolean;
+}
+
+function WheelColumn({ items, selectedIndex, ariaLabel, onSelectIndex, active }: WheelColumnProps) {
+  const colRef = useRef<HTMLDivElement>(null);
+  const [liveIdx, setLiveIdx] = useState(selectedIndex);
+  const liveIdxRef = useRef(selectedIndex);
+  const onSelectRef = useRef(onSelectIndex);
+  onSelectRef.current = onSelectIndex;
+
+  const ignoreScrollUntilRef = useRef(0);
+  const settleTimerRef = useRef<number | null>(null);
+  const wheelAccRef = useRef(0);
+  const wheelTargetRef = useRef<number | null>(null);
+
+  const syncLive = (idx: number) => {
+    const clamped = Math.max(0, Math.min(items.length - 1, idx));
+    liveIdxRef.current = clamped;
+    setLiveIdx(clamped);
+    return clamped;
+  };
+
+  // Position immediately when panel opens or when value changes externally
+  useEffect(() => {
+    if (!active) return;
+    syncLive(selectedIndex);
+    const col = colRef.current;
+    if (!col) return;
+    const targetTop = selectedIndex * ITEM_HEIGHT;
+    if (Math.abs(col.scrollTop - targetTop) > 1) {
+      ignoreScrollUntilRef.current = performance.now() + 180;
+      const raf = requestAnimationFrame(() => {
+        col.scrollTo({ top: targetTop, behavior: 'auto' });
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, selectedIndex]);
+
+  // Desktop mouse wheel: crisp 1-step-per-notch scrolling
+  useEffect(() => {
+    const col = colRef.current;
+    if (!col || !active) return;
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.deltaY === 0) return;
+
+      let dir = 0;
+      if (Math.abs(e.deltaY) >= 40 || e.deltaMode !== 0) {
+        dir = Math.sign(e.deltaY);
+        wheelAccRef.current = 0;
+      } else {
+        const nextAcc = wheelAccRef.current + e.deltaY;
+        if (Math.abs(nextAcc) >= ITEM_HEIGHT * 0.75) {
+          dir = Math.sign(nextAcc);
+          wheelAccRef.current = nextAcc - dir * ITEM_HEIGHT * 0.75;
+        } else {
+          wheelAccRef.current = nextAcc;
+        }
+      }
+
+      if (dir !== 0) {
+        const base = wheelTargetRef.current ?? liveIdxRef.current;
+        const next = Math.max(0, Math.min(items.length - 1, base + dir));
+        wheelTargetRef.current = next;
+        syncLive(next);
+        ignoreScrollUntilRef.current = performance.now() + 260;
+        col.scrollTo({
+          top: next * ITEM_HEIGHT,
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+        });
+        onSelectRef.current(next);
+
+        if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current);
+        settleTimerRef.current = window.setTimeout(() => {
+          wheelTargetRef.current = null;
+        }, 220);
+      }
+    };
+
+    col.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      col.removeEventListener('wheel', onWheel);
+      if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, items.length]);
+
+  const handleScroll = () => {
+    const col = colRef.current;
+    if (!col) return;
+    const nearest = Math.max(0, Math.min(items.length - 1, Math.round(col.scrollTop / ITEM_HEIGHT)));
+    if (nearest !== liveIdxRef.current) {
+      syncLive(nearest);
+    }
+
+    if (performance.now() < ignoreScrollUntilRef.current) return;
+
+    if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current);
+    settleTimerRef.current = window.setTimeout(() => {
+      const settled = Math.max(0, Math.min(items.length - 1, Math.round(col.scrollTop / ITEM_HEIGHT)));
+      syncLive(settled);
+      if (settled !== selectedIndex) {
+        onSelectRef.current(settled);
+      }
+    }, 95);
+  };
+
+  const handleOptionClick = (idx: number) => {
+    const col = colRef.current;
+    syncLive(idx);
+    wheelTargetRef.current = null;
+    ignoreScrollUntilRef.current = performance.now() + 280;
+    col?.scrollTo({
+      top: idx * ITEM_HEIGHT,
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+    });
+    onSelectIndex(idx);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    let next: number | null = null;
+    if (e.key === 'ArrowDown') next = Math.min(items.length - 1, liveIdxRef.current + 1);
+    else if (e.key === 'ArrowUp') next = Math.max(0, liveIdxRef.current - 1);
+    else if (e.key === 'PageDown') next = Math.min(items.length - 1, liveIdxRef.current + 3);
+    else if (e.key === 'PageUp') next = Math.max(0, liveIdxRef.current - 3);
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = items.length - 1;
+
+    if (next !== null) {
+      e.preventDefault();
+      handleOptionClick(next);
+    }
+  };
+
+  return (
+    <div
+      ref={colRef}
+      className="gdt-wheel-col"
+      role="spinbutton"
+      tabIndex={0}
+      aria-label={ariaLabel}
+      aria-valuemin={0}
+      aria-valuemax={items.length - 1}
+      aria-valuenow={liveIdx}
+      aria-valuetext={items[liveIdx]}
+      onScroll={handleScroll}
+      onKeyDown={handleKeyDown}
+    >
+      <div className="gdt-wheel-spacer" aria-hidden="true" />
+      {items.map((item, idx) => {
+        const dist = Math.abs(idx - liveIdx);
+        const distClass =
+          dist === 0 ? 'd0' : dist === 1 ? 'd1' : dist === 2 ? 'd2' : 'd3';
+        return (
+          <button
+            key={item}
+            type="button"
+            tabIndex={-1}
+            aria-pressed={dist === 0}
+            className={`gdt-wheel-opt ${distClass}`}
+            onClick={() => handleOptionClick(idx)}
+          >
+            {item}
+          </button>
+        );
+      })}
+      <div className="gdt-wheel-spacer" aria-hidden="true" />
+    </div>
+  );
 }
 
 export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>(
@@ -76,51 +270,37 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
       ariaLabel,
       ariaInvalid,
       ariaDescribedBy,
-      timePresets = DEFAULT_TIME_PRESETS,
       defaultOpen = false,
-      onOpenChange
+      onOpenChange,
+      weekStartsOn = 0,
+      variant = 'card'
     },
     forwardedRef
   ) {
-    const [open, setOpen] = useState(defaultOpen);
-    const [portalHost, setPortalHost] = useState<Element | null>(null);
+    const showCalendar = mode !== 'time';
+    const showTime = mode !== 'date';
+
+    const initialPanel = defaultOpen ? (showTime ? 'time' : 'date') : null;
+    const [panel, setPanel] = useState<'date' | 'time' | null>(initialPanel);
+    const wrapRef = useRef<HTMLDivElement>(null);
+    const dateBtnRef = useRef<HTMLButtonElement | null>(null);
+    const timeBtnRef = useRef<HTMLButtonElement | null>(null);
     const onOpenChangeRef = useRef(onOpenChange);
     onOpenChangeRef.current = onOpenChange;
 
-    useEffect(() => {
-      setPortalHost(wrapRef.current?.closest('dialog') ?? document.body);
-    }, []);
-
-    useEffect(() => {
-      onOpenChangeRef.current?.(open);
-    }, [open]);
-    const wrapRef = useRef<HTMLDivElement>(null);
-    const popoverRef = useRef<HTMLDivElement>(null);
-    const calRef = useRef<HTMLDivElement>(null);
-    const internalTriggerRef = useRef<HTMLButtonElement>(null);
-    const hoursColRef = useRef<HTMLDivElement>(null);
-    const minsColRef = useRef<HTMLDivElement>(null);
-    const skipScrollSyncRef = useRef(false);
-    const { mounted, state } = usePresence(open, 150);
-    const popoverReady = mounted && portalHost !== null;
-
     const { date: datePart, time: timePart } = parsePickerValue(value, mode);
     const [hh, mm] = timePart.split(':');
+    const todayStr = toDateStr(new Date());
+
     const [viewMonth, setViewMonth] = useState<Date>(() => parseIsoDate(datePart) || new Date());
     const [monthAnim, setMonthAnim] = useState<'next' | 'prev' | null>(null);
 
-    const stepMonth = (dir: number) => {
-      if (dir === 0) return;
-      setMonthAnim(dir > 0 ? 'next' : 'prev');
-      setViewMonth((d) => new Date(d.getFullYear(), d.getMonth() + dir, 1));
-    };
-
-    const showCalendar = mode !== 'time';
-    const showTime = mode !== 'date';
-    const todayStr = toDateStr(new Date());
-
-    const setTriggerRef = (node: HTMLButtonElement | null) => {
-      internalTriggerRef.current = node;
+    const setPrimaryRef = (node: HTMLButtonElement | null) => {
+      if (showCalendar) {
+        dateBtnRef.current = node;
+      } else {
+        timeBtnRef.current = node;
+      }
       if (typeof forwardedRef === 'function') {
         forwardedRef(node);
       } else if (forwardedRef) {
@@ -128,235 +308,76 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
       }
     };
 
-    const emitChange = (nextDate: string, nextTime: string) => {
-      if (mode === 'date') {
-        onChange(nextDate);
-      } else if (mode === 'time') {
-        onChange(nextTime);
-      } else {
-        onChange(nextDate ? `${nextDate}T${nextTime || '09:00'}` : '');
+    // React to defaultOpen becoming true (e.g. toggling reminder switch on)
+    useEffect(() => {
+      if (defaultOpen) {
+        setPanel(showTime ? 'time' : 'date');
       }
-    };
+    }, [defaultOpen, showTime]);
 
-    const latestTimeRef = useRef({ datePart, hh, mm, todayStr, emitChange });
-    latestTimeRef.current = { datePart, hh, mm, todayStr, emitChange };
+    // Collapse time panel if mode switches to 'date' (e.g. All-day toggled ON)
+    useEffect(() => {
+      if (!showTime && panel === 'time') {
+        setPanel(null);
+      }
+      if (!showCalendar && panel === 'date') {
+        setPanel(null);
+      }
+    }, [showTime, showCalendar, panel]);
 
     useEffect(() => {
-      if (open && showCalendar) {
+      onOpenChangeRef.current?.(panel !== null);
+    }, [panel]);
+
+    useEffect(() => {
+      if (panel === 'date' && showCalendar) {
         setMonthAnim(null);
         setViewMonth(parseIsoDate(datePart) || new Date());
       }
-    }, [open, datePart, showCalendar]);
+    }, [panel, datePart, showCalendar]);
 
+    // Escape closes expanded inline panel without closing parent modal
     useEffect(() => {
-      if (!open) return;
-      const onPointerDown = (e: MouseEvent) => {
-        const target = e.target as Node;
-        const inWrap = wrapRef.current?.contains(target);
-        const inPopover = popoverRef.current?.contains(target);
-        if (!inWrap && !inPopover) {
-          setOpen(false);
-        }
-      };
+      if (!panel) return;
       const onKeyDown = (e: KeyboardEvent) => {
         if (e.key === 'Escape') {
           e.preventDefault();
           e.stopPropagation();
-          setOpen(false);
-          internalTriggerRef.current?.focus();
+          const prev = panel;
+          setPanel(null);
+          if (prev === 'time') timeBtnRef.current?.focus();
+          else dateBtnRef.current?.focus();
         }
       };
-      document.addEventListener('mousedown', onPointerDown);
       document.addEventListener('keydown', onKeyDown, true);
-      return () => {
-        document.removeEventListener('mousedown', onPointerDown);
-        document.removeEventListener('keydown', onKeyDown, true);
-      };
-    }, [open]);
+      return () => document.removeEventListener('keydown', onKeyDown, true);
+    }, [panel]);
 
-    useEffect(() => {
-      if (!open || !popoverReady || !showTime) return;
-      const raf = requestAnimationFrame(() => {
-        scrollColToSelected(hoursColRef.current, false);
-        scrollColToSelected(minsColRef.current, false);
-      });
-      return () => cancelAnimationFrame(raf);
-    }, [open, popoverReady, showTime]);
-
-    useEffect(() => {
-      if (!open || !popoverReady || !showTime) return;
-      if (skipScrollSyncRef.current) {
-        skipScrollSyncRef.current = false;
-        return;
-      }
-      const raf = requestAnimationFrame(() => {
-        scrollColToSelected(hoursColRef.current, true);
-        scrollColToSelected(minsColRef.current, true);
-      });
-      return () => cancelAnimationFrame(raf);
-    }, [hh, mm, open, popoverReady, showTime]);
-
-    useEffect(() => {
-      if (!open || !popoverReady || !showTime) return;
-      const ITEM_HEIGHT = 32;
-      const cols = [hoursColRef.current, minsColRef.current].filter(
-        (c): c is HTMLDivElement => Boolean(c)
-      );
-      const accMap = new WeakMap<HTMLDivElement, number>();
-      const targetIdxMap = new WeakMap<HTMLDivElement, number>();
-      const animRafMap = new WeakMap<HTMLDivElement, number>();
-      const settleTimerMap = new WeakMap<HTMLDivElement, number>();
-
-      const selectIndex = (col: HTMLDivElement, idx: number) => {
-        const { datePart: d, hh: curH, mm: curM, todayStr: today, emitChange: emit } =
-          latestTimeRef.current;
-        const targetDate = d || today;
-        if (col === hoursColRef.current) {
-          const nextH = HOURS[idx];
-          if (nextH && nextH !== curH) {
-            skipScrollSyncRef.current = true;
-            emit(targetDate, `${nextH}:${curM}`);
-          }
-        } else if (col === minsColRef.current) {
-          const nextM = MINUTES[idx];
-          if (nextM && nextM !== curM) {
-            skipScrollSyncRef.current = true;
-            emit(targetDate, `${curH}:${nextM}`);
-          }
-        }
-      };
-
-      const smoothScrollTo = (col: HTMLDivElement, to: number, duration = 240) => {
-        const prevRaf = animRafMap.get(col);
-        if (prevRaf) cancelAnimationFrame(prevRaf);
-        const from = col.scrollTop;
-        const diff = to - from;
-        if (Math.abs(diff) < 0.5) {
-          col.scrollTop = to;
-          delete col.dataset.wheelScrolling;
-          return;
-        }
-        const start = performance.now();
-        col.dataset.wheelScrolling = '1';
-        const step = (now: number) => {
-          const t = Math.min(1, (now - start) / duration);
-          const eased = 1 - Math.pow(1 - t, 3);
-          col.scrollTop = from + diff * eased;
-          if (t < 1) {
-            animRafMap.set(col, requestAnimationFrame(step));
-          } else {
-            animRafMap.delete(col);
-            delete col.dataset.wheelScrolling;
-          }
-        };
-        animRafMap.set(col, requestAnimationFrame(step));
-      };
-
-      const onScrollReset = (e: Event) => {
-        const col = e.currentTarget as HTMLDivElement;
-        if (col.dataset.wheelScrolling) return;
-        const nearestIdx = Math.round(col.scrollTop / ITEM_HEIGHT);
-        targetIdxMap.set(col, nearestIdx);
-        const prevTimer = settleTimerMap.get(col);
-        if (prevTimer) window.clearTimeout(prevTimer);
-        settleTimerMap.set(
-          col,
-          window.setTimeout(() => {
-            const maxIndex = Math.max(
-              0,
-              Math.round((col.scrollHeight - col.clientHeight) / ITEM_HEIGHT)
-            );
-            const clampedIdx = Math.max(0, Math.min(maxIndex, Math.round(col.scrollTop / ITEM_HEIGHT)));
-            targetIdxMap.set(col, clampedIdx);
-            smoothScrollTo(col, clampedIdx * ITEM_HEIGHT, 160);
-            selectIndex(col, clampedIdx);
-          }, 90)
-        );
-      };
-      const onWheel = (e: WheelEvent) => {
-        e.preventDefault();
-        if (e.deltaY === 0) return;
-        const col = e.currentTarget as HTMLDivElement;
-
-        let dir = 0;
-        if (Math.abs(e.deltaY) >= 40 || e.deltaMode !== 0) {
-          dir = Math.sign(e.deltaY);
-          accMap.set(col, 0);
+    const emitChange = useCallback(
+      (nextDate: string, nextTime: string) => {
+        if (mode === 'date') {
+          onChange(nextDate);
+        } else if (mode === 'time') {
+          onChange(nextTime);
         } else {
-          const nextAcc = (accMap.get(col) ?? 0) + e.deltaY;
-          if (Math.abs(nextAcc) >= ITEM_HEIGHT) {
-            dir = Math.sign(nextAcc);
-            accMap.set(col, nextAcc - dir * ITEM_HEIGHT);
-          } else {
-            accMap.set(col, nextAcc);
-          }
+          onChange(nextDate ? `${nextDate}T${nextTime || '09:00'}` : '');
         }
+      },
+      [mode, onChange]
+    );
 
-        if (dir !== 0) {
-          const maxIndex = Math.max(0, Math.round((col.scrollHeight - col.clientHeight) / ITEM_HEIGHT));
-          const baseIndex = targetIdxMap.get(col) ?? Math.round(col.scrollTop / ITEM_HEIGHT);
-          const nextIndex = Math.max(0, Math.min(maxIndex, baseIndex + dir));
-          targetIdxMap.set(col, nextIndex);
-          smoothScrollTo(col, nextIndex * ITEM_HEIGHT, 240);
-          selectIndex(col, nextIndex);
-        }
-      };
-      cols.forEach((col) => {
-        col.addEventListener('wheel', onWheel, { passive: false });
-        col.addEventListener('scroll', onScrollReset, { passive: true });
-      });
-      return () => {
-        cols.forEach((col) => {
-          const raf = animRafMap.get(col);
-          if (raf) cancelAnimationFrame(raf);
-          const timer = settleTimerMap.get(col);
-          if (timer) window.clearTimeout(timer);
-          col.removeEventListener('wheel', onWheel);
-          col.removeEventListener('scroll', onScrollReset);
-        });
-      };
-    }, [open, popoverReady, showTime]);
+    const stepMonth = (dir: number) => {
+      if (dir === 0) return;
+      setMonthAnim(dir > 0 ? 'next' : 'prev');
+      setViewMonth((d) => new Date(d.getFullYear(), d.getMonth() + dir, 1));
+    };
 
-    useEffect(() => {
-      if (!open || !popoverReady || !showCalendar) return;
-      const cal = calRef.current;
-      if (!cal) return;
-      let acc = 0;
-      let lastStep = 0;
-      const onWheel = (e: WheelEvent) => {
-        e.preventDefault();
-        const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-        if (delta === 0) return;
-
-        const now = Date.now();
-        if (now - lastStep < 220) return;
-
-        let dir = 0;
-        if (Math.abs(delta) >= 40 || e.deltaMode !== 0) {
-          dir = Math.sign(delta);
-          acc = 0;
-        } else {
-          acc += delta;
-          if (Math.abs(acc) >= 48) {
-            dir = Math.sign(acc);
-            acc = 0;
-          }
-        }
-
-        if (dir !== 0) {
-          lastStep = now;
-          stepMonth(dir);
-        }
-      };
-      cal.addEventListener('wheel', onWheel, { passive: false });
-      return () => cal.removeEventListener('wheel', onWheel);
-    }, [open, popoverReady, showCalendar]);
-
-    const buildCells = (month: Date) => {
-      const y = month.getFullYear();
-      const m = month.getMonth();
+    const cells = useMemo(() => {
+      if (!showCalendar) return [];
+      const y = viewMonth.getFullYear();
+      const m = viewMonth.getMonth();
       const first = new Date(y, m, 1);
-      const offset = first.getDay();
+      const offset = (first.getDay() - weekStartsOn + 7) % 7;
       const start = new Date(y, m, 1 - offset);
       const list: { date: Date; iso: string; inMonth: boolean }[] = [];
       for (let i = 0; i < 42; i++) {
@@ -364,163 +385,140 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
         list.push({ date: d, iso: toDateStr(d), inMonth: d.getMonth() === m });
       }
       return list;
-    };
+    }, [viewMonth, showCalendar, weekStartsOn]);
 
-    const cells = useMemo(
-      () => (showCalendar ? buildCells(viewMonth) : []),
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [viewMonth, showCalendar]
+    const hourIdx = Math.max(0, HOURS.indexOf(hh));
+    const minIdx = closestMinuteIndex(mm);
+    const weekdays = weekStartsOn === 1 ? WEEKDAYS_MON : WEEKDAYS_SUN;
+    const monthLabel = `${MONTHS_PT[viewMonth.getMonth()]} ${viewMonth.getFullYear()}`;
+    const readableDate = formatReadableDate(datePart);
+
+    const handleSelectHour = useCallback(
+      (idx: number) => {
+        const nextH = HOURS[idx];
+        if (!nextH) return;
+        emitChange(datePart || todayStr, `${nextH}:${mm}`);
+      },
+      [datePart, todayStr, mm, emitChange]
     );
 
-    const toggleOpen = () => {
-      if (disabled) return;
-      setOpen((o) => !o);
+    const handleSelectMinute = useCallback(
+      (idx: number) => {
+        const nextM = MINUTES[idx];
+        if (!nextM) return;
+        emitChange(datePart || todayStr, `${hh}:${nextM}`);
+      },
+      [datePart, todayStr, hh, emitChange]
+    );
+
+    const handleToday = () => {
+      const target = min && todayStr < min ? min : todayStr;
+      setViewMonth(parseIsoDate(target) || new Date());
+      emitChange(target, timePart);
+      if (mode === 'date') setPanel(null);
     };
-
-    const closeAndFocus = () => {
-      setOpen(false);
-      internalTriggerRef.current?.focus();
-    };
-
-    const handleNowOrToday = () => {
-      const now = new Date();
-      const nextDate = min && todayStr < min ? min : todayStr;
-      if (mode === 'date') {
-        emitChange(nextDate, timePart);
-        closeAndFocus();
-        return;
-      }
-      const nextH = String(now.getHours()).padStart(2, '0');
-      const nextM = String(Math.floor(now.getMinutes() / 5) * 5).padStart(2, '0');
-      setViewMonth(now);
-      emitChange(nextDate || todayStr, `${nextH}:${nextM}`);
-    };
-
-    const monthLabel = `${MONTHS_PT[viewMonth.getMonth()]} ${viewMonth.getFullYear()}`;
-    const displayDate = formatDisplayDate(datePart);
-    const defaultPlaceholder =
-      mode === 'date' ? 'dd/mm/aaaa' : mode === 'time' ? '09:00' : 'dd/mm/aaaa · hh:mm';
-    const displayValue =
-      mode === 'date'
-        ? displayDate
-        : mode === 'time'
-          ? timePart
-          : displayDate
-            ? `${displayDate} · ${timePart}`
-            : '';
-
-    const dialogLabel =
-      mode === 'date'
-        ? 'Selecionar data'
-        : mode === 'time'
-          ? 'Selecionar horário'
-          : 'Selecionar data e horário';
 
     return (
-      <div ref={wrapRef} className="ui-picker-wrap">
-        <button
-          id={id}
-          ref={setTriggerRef}
-          type="button"
-          disabled={disabled}
-          aria-label={ariaLabel}
-          aria-invalid={ariaInvalid}
-          aria-describedby={ariaDescribedBy}
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          className={`ui-picker-trigger mono ${open ? 'open' : ''} ${ariaInvalid ? 'invalid' : ''}`}
-          onClick={toggleOpen}
-        >
-          <span className={displayValue ? '' : 'ui-picker-placeholder'}>
-            {displayValue || placeholder || defaultPlaceholder}
-          </span>
-          <span className="ui-picker-icons" aria-hidden="true">
-            {showCalendar && (
-              <Calendar
-                size={14}
-                strokeWidth={1.75}
-                absoluteStrokeWidth
-                className="ui-picker-icon"
-              />
-            )}
-            {showTime && (
-              <Clock
-                size={14}
-                strokeWidth={1.75}
-                absoluteStrokeWidth
-                className="ui-picker-icon"
-              />
-            )}
-          </span>
-        </button>
+      <div
+        ref={wrapRef}
+        className={`gdt-wrap ${variant === 'plain' ? 'gdt-plain' : ''} ${panel ? 'is-expanded' : ''} ${ariaInvalid ? 'is-invalid' : ''}`}
+      >
+        <div className="gdt-row">
+          {showCalendar && (
+            <button
+              id={id}
+              ref={setPrimaryRef}
+              type="button"
+              disabled={disabled}
+              aria-label={ariaLabel ? `${ariaLabel} — data` : undefined}
+              aria-invalid={ariaInvalid}
+              aria-describedby={ariaDescribedBy}
+              aria-expanded={panel === 'date'}
+              className={`gdt-trigger gdt-trigger-date ${panel === 'date' ? 'active' : ''} ${!readableDate ? 'is-placeholder' : ''}`}
+              onClick={() => setPanel((cur) => (cur === 'date' ? null : 'date'))}
+            >
+              <span>{readableDate || placeholder || 'Escolher data'}</span>
+            </button>
+          )}
 
-        {mounted &&
-          portalHost &&
-          createPortal(
-            <div
-              className="ui-dt-backdrop"
-              data-state={state}
-              onMouseDown={(e) => {
-                if (e.target === e.currentTarget) {
-                  setOpen(false);
-                }
+          {clearable && showCalendar && datePart && !disabled && (
+            <button
+              type="button"
+              className="gdt-clear-btn"
+              aria-label="Limpar data"
+              title="Limpar data"
+              onClick={() => {
+                emitChange('', timePart);
+                setPanel(null);
               }}
             >
-              <div
-                ref={popoverRef}
-                role="dialog"
-                aria-label={dialogLabel}
-                data-state={state}
-                className={`ui-popover ui-dt-popover mode-${mode}`}
-              >
-            <div className="ui-dt-body">
-              {showCalendar && (
-                <div className="ui-dt-cal" ref={calRef}>
-                  <div className="ui-date-header">
+              <X size={14} aria-hidden="true" />
+            </button>
+          )}
+
+          {showTime && (
+            <button
+              id={showCalendar ? undefined : id}
+              ref={showCalendar ? (node) => { timeBtnRef.current = node; } : setPrimaryRef}
+              type="button"
+              disabled={disabled}
+              aria-label={ariaLabel ? `${ariaLabel} — horário` : `Horário ${timePart}`}
+              aria-invalid={ariaInvalid}
+              aria-describedby={ariaDescribedBy}
+              aria-expanded={panel === 'time'}
+              className={`gdt-trigger gdt-trigger-time ${panel === 'time' ? 'active' : ''}`}
+              onClick={() => setPanel((cur) => (cur === 'time' ? null : 'time'))}
+            >
+              <span>{timePart}</span>
+            </button>
+          )}
+        </div>
+
+        {/* Inline Calendar Accordion */}
+        {showCalendar && (
+          <div className={`gdt-drawer ${panel === 'date' ? 'open' : ''}`} inert={panel !== 'date'}>
+            <div className="gdt-drawer-inner">
+              <div className="gdt-cal">
+                <div className="gdt-cal-head">
+                  <span className="gdt-cal-month">{monthLabel}</span>
+                  <div className="gdt-cal-nav">
                     <button
                       type="button"
-                      className="btn btn-ghost btn-icon btn-sm ui-date-nav"
+                      className="gdt-cal-today-btn"
+                      disabled={Boolean(min && todayStr < min)}
+                      onClick={handleToday}
+                    >
+                      Hoje
+                    </button>
+                    <button
+                      type="button"
+                      className="gdt-cal-nav-btn"
                       aria-label="Mês anterior"
                       onClick={() => stepMonth(-1)}
                     >
-                      <ChevronLeft
-                        size={14}
-                        strokeWidth={1.75}
-                        absoluteStrokeWidth
-                        aria-hidden="true"
-                      />
+                      <ChevronLeft size={16} aria-hidden="true" />
                     </button>
-                    <span
-                      key={`m-${viewMonth.getFullYear()}-${viewMonth.getMonth()}`}
-                      className="ui-date-month"
-                    >
-                      {monthLabel}
-                    </span>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-icon btn-sm ui-date-nav"
+                      className="gdt-cal-nav-btn"
                       aria-label="Próximo mês"
                       onClick={() => stepMonth(1)}
                     >
-                      <ChevronRight
-                        size={14}
-                        strokeWidth={1.75}
-                        absoluteStrokeWidth
-                        aria-hidden="true"
-                      />
+                      <ChevronRight size={16} aria-hidden="true" />
                     </button>
                   </div>
+                </div>
 
-                  <div className="ui-date-weekdays" aria-hidden="true">
-                    {WEEKDAYS_INITIAL.map((w, i) => (
-                      <span key={i}>{w}</span>
-                    ))}
-                  </div>
+                <div className="gdt-cal-weekdays" aria-hidden="true">
+                  {weekdays.map((w, i) => (
+                    <span key={`${w}_${i}`}>{w}</span>
+                  ))}
+                </div>
 
-                  <div className="ui-date-stage">
+                <div className="ui-date-stage">
                   <div
                     key={`g-${viewMonth.getFullYear()}-${viewMonth.getMonth()}`}
-                    className={`ui-date-grid ${monthAnim ? `enter-${monthAnim}` : ''}`}
+                    className={`gdt-cal-grid ${monthAnim ? `enter-${monthAnim}` : ''}`}
                   >
                     {cells.map((cell) => {
                       const isSelected = cell.iso === datePart;
@@ -531,13 +529,13 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
                           key={cell.iso}
                           type="button"
                           disabled={isBeforeMin}
-                          aria-label={formatDisplayDate(cell.iso)}
+                          aria-label={formatAriaDate(cell.iso)}
                           aria-pressed={isSelected}
-                          className={`ui-date-cell ${cell.inMonth ? '' : 'outside'} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}`}
+                          className={`gdt-cal-day ${cell.inMonth ? '' : 'outside'} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}`}
                           onClick={() => {
                             emitChange(cell.iso, timePart);
                             if (mode === 'date') {
-                              closeAndFocus();
+                              setPanel(null);
                             }
                           }}
                         >
@@ -546,131 +544,38 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
                       );
                     })}
                   </div>
-                  </div>
                 </div>
-              )}
-
-              {showCalendar && showTime && <div className="ui-dt-divider" aria-hidden="true" />}
-
-              {showTime && (
-                <div className="ui-dt-time">
-                  <div className="ui-dt-time-heads" aria-hidden="true">
-                    <span>Hora</span>
-                    <span>Min</span>
-                  </div>
-                  <div className="ui-dt-time-viewport">
-                    <div className="ui-dt-time-band" aria-hidden="true" />
-                    <div className="ui-dt-time-fade top" aria-hidden="true" />
-                    <div className="ui-dt-time-fade bottom" aria-hidden="true" />
-                    <div className="ui-dt-time-cols">
-                      <div
-                        className="ui-dt-time-col"
-                        ref={hoursColRef}
-                        role="group"
-                        aria-label="Horas"
-                      >
-                        <div className="ui-dt-time-spacer" aria-hidden="true" />
-                        {HOURS.map((h) => {
-                          const selected = h === hh;
-                          return (
-                            <button
-                              key={h}
-                              type="button"
-                              aria-pressed={selected}
-                              className={`ui-dt-time-opt mono ${selected ? 'selected' : ''}`}
-                              onClick={() => emitChange(datePart || todayStr, `${h}:${mm}`)}
-                            >
-                              {h}
-                            </button>
-                          );
-                        })}
-                        <div className="ui-dt-time-spacer" aria-hidden="true" />
-                      </div>
-                      <div
-                        className="ui-dt-time-col with-border"
-                        ref={minsColRef}
-                        role="group"
-                        aria-label="Minutos"
-                      >
-                        <div className="ui-dt-time-spacer" aria-hidden="true" />
-                        {MINUTES.map((m) => {
-                          const selected = m === mm;
-                          return (
-                            <button
-                              key={m}
-                              type="button"
-                              aria-pressed={selected}
-                              className={`ui-dt-time-opt mono ${selected ? 'selected' : ''}`}
-                              onClick={() => emitChange(datePart || todayStr, `${hh}:${m}`)}
-                            >
-                              {m}
-                            </button>
-                          );
-                        })}
-                        <div className="ui-dt-time-spacer" aria-hidden="true" />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="ui-dt-footer">
-              <div className="ui-dt-foot-left">
-                {clearable && showCalendar && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm ui-date-foot-btn"
-                    onClick={() => {
-                      emitChange('', timePart);
-                      closeAndFocus();
-                    }}
-                  >
-                    Limpar
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm ui-date-foot-btn primary"
-                  disabled={mode === 'date' && Boolean(min && todayStr < min)}
-                  onClick={handleNowOrToday}
-                >
-                  {mode === 'date' ? 'Hoje' : 'Agora'}
-                </button>
-              </div>
-
-              <div className="ui-dt-foot-right">
-                {showTime && timePresets.length > 0 && (
-                  <div className="ui-dt-presets" role="group" aria-label="Horários sugeridos">
-                    {timePresets.map((preset) => {
-                      const active = preset === `${hh}:${mm}`;
-                      return (
-                        <button
-                          key={preset}
-                          type="button"
-                          aria-pressed={active}
-                          className={`ui-dt-preset-btn mono ${active ? 'active' : ''}`}
-                          onClick={() => emitChange(datePart || todayStr, preset)}
-                        >
-                          {preset}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm ui-dt-ok-btn"
-                  onClick={closeAndFocus}
-                >
-                  OK
-                </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Inline Google / iOS Drum Wheel Time Picker */}
+        {showTime && (
+          <div className={`gdt-drawer ${panel === 'time' ? 'open' : ''}`} inert={panel !== 'time'}>
+            <div className="gdt-drawer-inner">
+              <div className="gdt-wheel" role="group" aria-label="Selecionar horário">
+                <div className="gdt-wheel-band" aria-hidden="true" />
+                <div className="gdt-wheel-cols">
+                  <WheelColumn
+                    items={HOURS}
+                    selectedIndex={hourIdx}
+                    ariaLabel="Horas"
+                    onSelectIndex={handleSelectHour}
+                    active={panel === 'time'}
+                  />
+                  <WheelColumn
+                    items={MINUTES}
+                    selectedIndex={minIdx}
+                    ariaLabel="Minutos"
+                    onSelectIndex={handleSelectMinute}
+                    active={panel === 'time'}
+                  />
+                </div>
               </div>
-            </div>,
-            portalHost
-          )}
+            </div>
+          </div>
+        )}
       </div>
     );
   }

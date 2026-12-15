@@ -1,97 +1,663 @@
-import { CalendarPlus, CheckCircle2, FolderKanban, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlignLeft,
+  ChevronDown,
+  ChevronsUpDown,
+  Clock,
+  Kanban,
+  List,
+  Repeat,
+  Star,
+  X
+} from 'lucide-react';
+import { COLOR_PALETTE, type RecurrenceFreq } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
+import { DateTimePicker } from '../ui/DateTimePicker';
+import { addHoursToTime, pad, toDateStr, uid } from '../../utils/dates';
+import { RECURRENCE_OPTIONS } from '../../utils/recurrence';
+
+export type CreateSheetMode = 'event' | 'task' | 'project';
 
 interface MobileCreateSheetProps {
   open: boolean;
   onClose: () => void;
-  defaultMode?: 'task' | 'event';
+  defaultMode?: CreateSheetMode;
   defaultDateStr?: string;
 }
 
-export function MobileCreateSheet({ open, onClose, defaultDateStr }: MobileCreateSheetProps) {
-  const { openNewItemModal, openNewEventModal } = useWorkspace();
+function getSmartDefaultSlot(): { start: string; end: string } {
+  const now = new Date();
+  const nextHour = now.getHours() + 1;
+  if (nextHour >= 23) {
+    return { start: '23:00', end: '23:55' };
+  }
+  const start = `${pad(nextHour)}:00`;
+  const end = addHoursToTime(start, 1);
+  return { start, end };
+}
+
+function parseTimeToMinutes(timeStr: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(timeStr.trim());
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export function MobileCreateSheet({
+  open,
+  onClose,
+  defaultMode = 'task',
+  defaultDateStr
+}: MobileCreateSheetProps) {
+  const { lists, kanbanColumns, weekStartsOn, saveItem, saveEvent } = useWorkspace();
+
+  const defaultTodoColumnId =
+    kanbanColumns.find((c) => /a fazer|todo/i.test(c.name))?.id || kanbanColumns[0]?.id || '';
+
+  const [mode, setMode] = useState<CreateSheetMode>(defaultMode);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [allDay, setAllDay] = useState(false);
+  const [hasDate, setHasDate] = useState(true);
+  const [date, setDate] = useState(() => defaultDateStr || toDateStr(new Date()));
+  const [endDate, setEndDate] = useState('');
+  const [startTime, setStartTime] = useState('10:00');
+  const [endTime, setEndTime] = useState('11:00');
+  const [recurrence, setRecurrence] = useState<RecurrenceFreq>('none');
+  const [recurrenceEnd, setRecurrenceEnd] = useState('');
+  const [color, setColor] = useState<string>(COLOR_PALETTE[0]?.hex || '#2563eb');
+  const [listId, setListId] = useState<string>(lists[0]?.id || '');
+  const [kanbanColumnId, setKanbanColumnId] = useState<string>(defaultTodoColumnId);
+  const [kanbanTouched, setKanbanTouched] = useState(false);
+  const [starred, setStarred] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const [timeError, setTimeError] = useState<string | null>(null);
+
+  const titleRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const slot = getSmartDefaultSlot();
+    const initialDate = defaultDateStr || toDateStr(new Date());
+    setMode(defaultMode);
+    setTitle('');
+    setDescription('');
+    setAllDay(false);
+    setHasDate(true);
+    setDate(initialDate);
+    setEndDate('');
+    setStartTime(slot.start);
+    setEndTime(slot.end);
+    setRecurrence('none');
+    setRecurrenceEnd('');
+    setColor(COLOR_PALETTE[0]?.hex || '#2563eb');
+    setListId(lists[0]?.id || '');
+    setKanbanColumnId(defaultTodoColumnId);
+    setKanbanTouched(false);
+    setStarred(false);
+    setSaving(false);
+    setTitleError(null);
+    setTimeError(null);
+
+    const timer = window.setTimeout(() => titleRef.current?.focus(), 60);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, defaultMode, defaultDateStr]);
+
+  const handleToggleHasDate = (next: boolean) => {
+    setHasDate(next);
+    if (!kanbanTouched) {
+      setKanbanColumnId(next ? defaultTodoColumnId : '');
+    }
+    if (!next) {
+      setRecurrence('none');
+      setRecurrenceEnd('');
+    }
+  };
+
+  const handleEventStartChange = (next: string) => {
+    if (allDay) {
+      const nextEnd = endDate && endDate < next ? next : endDate;
+      setDate(next);
+      setEndDate(nextEnd);
+      setTimeError(null);
+      return;
+    }
+    const [nextDate, nextTime = startTime] = next.split('T');
+    const nextEndDate = endDate && endDate < nextDate ? nextDate : endDate;
+    const nextEndTime = nextTime !== startTime && nextTime ? addHoursToTime(nextTime, 1) : endTime;
+    setDate(nextDate);
+    setEndDate(nextEndDate);
+    setStartTime(nextTime);
+    setEndTime(nextEndTime);
+    setTimeError(null);
+  };
+
+  const handleEventEndChange = (next: string) => {
+    if (allDay) {
+      setEndDate(next && next > date ? next : '');
+      setTimeError(null);
+      return;
+    }
+    const [nextEndDate, nextEndTime = endTime] = next.split('T');
+    const normalizedEndDate = nextEndDate && nextEndDate > date ? nextEndDate : '';
+    setEndDate(normalizedEndDate);
+    setEndTime(nextEndTime);
+    if (!normalizedEndDate) {
+      const startMins = parseTimeToMinutes(startTime);
+      const endMins = parseTimeToMinutes(nextEndTime);
+      if (startMins !== null && endMins !== null && endMins <= startMins) {
+        setTimeError('O horário final precisa ser posterior ao início.');
+        return;
+      }
+    }
+    setTimeError(null);
+  };
+
+  const handleTaskDateTimeChange = (next: string) => {
+    if (allDay) {
+      setDate(next);
+      return;
+    }
+    const [nextDate, nextTime = startTime] = next.split('T');
+    if (nextDate) setDate(nextDate);
+    if (nextTime) setStartTime(nextTime);
+  };
+
+  const handleSave = async () => {
+    const trimmed = title.trim();
+    if (!trimmed) {
+      setTitleError(
+        mode === 'event'
+          ? 'Informe um título para o evento.'
+          : mode === 'project'
+            ? 'Informe um título para o projeto.'
+            : 'Informe um título para a tarefa.'
+      );
+      titleRef.current?.focus();
+      return;
+    }
+
+    if (mode === 'event') {
+      const normalizedEndDate = endDate && endDate > date ? endDate : '';
+      if (!allDay && !normalizedEndDate) {
+        const startMins = parseTimeToMinutes(startTime);
+        const endMins = parseTimeToMinutes(endTime);
+        if (startMins !== null && endMins !== null && endMins <= startMins) {
+          setTimeError('O horário final precisa ser posterior ao início.');
+          return;
+        }
+      }
+      setSaving(true);
+      try {
+        await saveEvent(
+          {
+            id: uid('ev'),
+            title: trimmed,
+            description: description.trim(),
+            date,
+            endDate: normalizedEndDate,
+            startTime,
+            endTime,
+            allDay,
+            color,
+            recurrence,
+            recurrenceEnd: recurrence === 'none' ? '' : recurrenceEnd,
+            recurrenceExceptions: []
+          },
+          true
+        );
+        onClose();
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    const isProject = mode === 'project';
+    setSaving(true);
+    try {
+      await saveItem(
+        {
+          id: uid('item'),
+          title: trimmed,
+          description: description.trim(),
+          isProject,
+          completed: false,
+          starred,
+          reminderEnabled: hasDate,
+          reminderAt: hasDate ? `${date}T${allDay ? '00:00' : startTime}` : '',
+          reminderAllDay: hasDate ? allDay : false,
+          recurrence: isProject || !hasDate ? 'none' : recurrence,
+          recurrenceEnd: isProject || !hasDate || recurrence === 'none' ? '' : recurrenceEnd,
+          listId,
+          kanbanColumnId,
+          kanbanPosition: 0,
+          checklists: [],
+          comments: [],
+          createdAt: new Date().toISOString()
+        },
+        true
+      );
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const recurrenceLabel =
+    RECURRENCE_OPTIONS.find((opt) => opt.value === recurrence)?.label || 'Não se repete';
+  const kanbanLabel =
+    kanbanColumns.find((c) => c.id === kanbanColumnId)?.name || 'Não exibir no Quadro';
 
   return (
     <ModalDialog
       open={open}
-      onClose={onClose}
-      ariaLabelledBy="mobile-create-sheet-title"
-      boxClassName="modal-box"
+      onClose={() => {
+        if (!saving) onClose();
+      }}
+      ariaLabel={
+        mode === 'event' ? 'Criar evento' : mode === 'project' ? 'Criar projeto' : 'Criar tarefa'
+      }
+      boxClassName="modal-box gc-create-box"
     >
-      <div className="mobile-sheet-handle" aria-hidden="true" />
-      <div className="modal-header">
-        <h2 id="mobile-create-sheet-title" className="modal-title">
-          Criar novo
-        </h2>
+      {/* Top Grabber + Google Header (Close circle | Save pill) */}
+      <div className="gc-sheet-grab" aria-hidden="true">
+        <ChevronDown size={18} strokeWidth={2} />
+      </div>
+
+      <div className="gc-sheet-head">
         <button
           type="button"
-          className="clean-icon-btn"
+          className="gc-close-btn"
           aria-label="Fechar"
+          disabled={saving}
           onClick={onClose}
         >
-          <X size={16} aria-hidden="true" />
+          <X size={20} strokeWidth={1.9} aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          className="gc-save-btn"
+          disabled={saving}
+          onClick={() => void handleSave()}
+        >
+          {saving ? 'Salvando…' : 'Salvar'}
         </button>
       </div>
-      <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <button
-          type="button"
-          className="mobile-sheet-action"
-          onClick={() => {
-            onClose();
-            openNewEventModal(defaultDateStr);
-          }}
-        >
-          <span className="mobile-sheet-action-ico" style={{ color: 'var(--primary-text)' }}>
-            <CalendarPlus size={18} strokeWidth={1.9} aria-hidden="true" />
-          </span>
-          <span className="mobile-sheet-action-text">
-            <strong>Novo evento</strong>
-            <span>Compromisso na agenda com horário</span>
-          </span>
-        </button>
 
-        <button
-          type="button"
-          className="mobile-sheet-action"
-          onClick={() => {
-            onClose();
-            openNewItemModal({
-              isProject: false,
-              reminderEnabled: Boolean(defaultDateStr),
-              reminderAt: defaultDateStr ? `${defaultDateStr}T12:00` : undefined
-            });
-          }}
-        >
-          <span className="mobile-sheet-action-ico" style={{ color: 'var(--success)' }}>
-            <CheckCircle2 size={18} strokeWidth={1.9} aria-hidden="true" />
-          </span>
-          <span className="mobile-sheet-action-text">
-            <strong>Nova tarefa</strong>
-            <span>Simples, com lembrete ou recorrência</span>
-          </span>
-        </button>
+      {/* Scrollable Body */}
+      <div className="gc-sheet-body">
+        {/* Hero Title + Type Chips */}
+        <div className="gc-hero">
+          <input
+            ref={titleRef}
+            type="text"
+            className="gc-title-input"
+            aria-label="Título"
+            aria-invalid={Boolean(titleError)}
+            aria-describedby={titleError ? 'gc-title-error' : undefined}
+            value={title}
+            placeholder="Adicionar título"
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (titleError && e.target.value.trim()) setTitleError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                void handleSave();
+              }
+            }}
+          />
+          {titleError && (
+            <p id="gc-title-error" className="gc-inline-error" role="alert">
+              {titleError}
+            </p>
+          )}
 
-        <button
-          type="button"
-          className="mobile-sheet-action"
-          onClick={() => {
-            onClose();
-            openNewItemModal({
-              isProject: true,
-              reminderEnabled: Boolean(defaultDateStr),
-              reminderAt: defaultDateStr ? `${defaultDateStr}T12:00` : undefined
-            });
-          }}
-        >
-          <span className="mobile-sheet-action-ico" style={{ color: 'var(--warning)' }}>
-            <FolderKanban size={18} strokeWidth={1.9} aria-hidden="true" />
+          <div className="gc-type-pills" role="group" aria-label="Tipo de item">
+            {(
+              [
+                { id: 'event', label: 'Evento' },
+                { id: 'task', label: 'Tarefa' },
+                { id: 'project', label: 'Projeto' }
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`gc-pill ${mode === opt.id ? 'active' : ''}`}
+                aria-pressed={mode === opt.id}
+                onClick={() => {
+                  setMode(opt.id);
+                  setTitleError(null);
+                  setTimeError(null);
+                  if (opt.id === 'project') {
+                    setRecurrence('none');
+                    setRecurrenceEnd('');
+                  }
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Details row right below title for Tasks/Projects (matching Google Tasks screenshot) */}
+        {mode !== 'event' && (
+          <div className="gc-row">
+            <span className="gc-row-ico" aria-hidden="true">
+              <AlignLeft size={19} strokeWidth={1.75} />
+            </span>
+            <div className="gc-row-content">
+              <textarea
+                rows={1}
+                className="gc-details-input"
+                aria-label="Detalhes"
+                value={description}
+                placeholder="Adicionar detalhes"
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  e.currentTarget.style.height = 'auto';
+                  e.currentTarget.style.height = `${Math.min(160, e.currentTarget.scrollHeight)}px`;
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Schedule / Date & Time Block */}
+        <div className="gc-row">
+          <span className="gc-row-ico" aria-hidden="true">
+            <Clock size={19} strokeWidth={1.75} />
           </span>
-          <span className="mobile-sheet-action-text">
-            <strong>Novo projeto</strong>
-            <span>Notas em Markdown, checklist e comentários</span>
-          </span>
-        </button>
+          <div className="gc-row-content gc-schedule-stack">
+            {mode === 'event' ? (
+              <>
+                <label className="gc-switch-row">
+                  <span>Dia inteiro</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    className="gc-switch"
+                    aria-checked={allDay}
+                    aria-label="Evento de dia inteiro"
+                    onClick={() => {
+                      setAllDay((v) => !v);
+                      setTimeError(null);
+                    }}
+                  >
+                    <span className="gc-switch-thumb" aria-hidden="true" />
+                  </button>
+                </label>
+
+                <DateTimePicker
+                  variant="plain"
+                  weekStartsOn={weekStartsOn}
+                  ariaLabel="Início do evento"
+                  mode={allDay ? 'date' : 'datetime'}
+                  value={allDay ? date : `${date}T${startTime}`}
+                  onChange={handleEventStartChange}
+                />
+
+                <DateTimePicker
+                  variant="plain"
+                  weekStartsOn={weekStartsOn}
+                  ariaLabel="Fim do evento"
+                  mode={allDay ? 'date' : 'datetime'}
+                  min={date}
+                  ariaInvalid={Boolean(timeError)}
+                  ariaDescribedBy={timeError ? 'gc-time-error' : undefined}
+                  value={allDay ? endDate || date : `${endDate || date}T${endTime}`}
+                  onChange={handleEventEndChange}
+                />
+
+                {timeError && (
+                  <p id="gc-time-error" className="gc-inline-error" role="alert">
+                    {timeError}
+                  </p>
+                )}
+              </>
+            ) : hasDate ? (
+              <>
+                <label className="gc-switch-row">
+                  <span>Dia inteiro</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    className="gc-switch"
+                    aria-checked={allDay}
+                    aria-label="Lembrete de dia inteiro"
+                    onClick={() => setAllDay((v) => !v)}
+                  >
+                    <span className="gc-switch-thumb" aria-hidden="true" />
+                  </button>
+                </label>
+
+                <DateTimePicker
+                  variant="plain"
+                  weekStartsOn={weekStartsOn}
+                  ariaLabel="Data e hora da tarefa"
+                  mode={allDay ? 'date' : 'datetime'}
+                  value={allDay ? date : `${date}T${startTime}`}
+                  onChange={handleTaskDateTimeChange}
+                />
+
+                <button
+                  type="button"
+                  className="gc-sub-action"
+                  onClick={() => handleToggleHasDate(false)}
+                >
+                  Sem data e horário
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="gc-placeholder-btn"
+                onClick={() => handleToggleHasDate(true)}
+              >
+                Adicionar data e hora
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Event Color Chips (matches Google Calendar chips row) */}
+        {mode === 'event' && (
+          <div className="gc-row">
+            <span className="gc-row-ico" aria-hidden="true" />
+            <div className="gc-row-content">
+              <div className="gc-chip-strip" role="group" aria-label="Cor do evento">
+                {COLOR_PALETTE.map((c) => {
+                  const active = color === c.hex;
+                  return (
+                    <button
+                      key={c.hex}
+                      type="button"
+                      className={`gc-pill gc-dot-pill ${active ? 'active' : ''}`}
+                      aria-pressed={active}
+                      onClick={() => setColor(c.hex)}
+                    >
+                      <span className="gc-dot" style={{ background: c.hex }} aria-hidden="true" />
+                      <span>{c.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Recurrence row (Event & Scheduled Task) */}
+        {(mode === 'event' || (mode === 'task' && hasDate)) && (
+          <div className="gc-row">
+            <span className="gc-row-ico" aria-hidden="true">
+              <Repeat size={19} strokeWidth={1.75} />
+            </span>
+            <div className="gc-row-content gc-schedule-stack">
+              <div className="gc-native-select-wrap">
+                <span className="gc-native-select-label">{recurrenceLabel}</span>
+                <ChevronsUpDown size={16} className="gc-native-select-chev" aria-hidden="true" />
+                <select
+                  className="gc-native-select"
+                  aria-label="Repetição"
+                  value={recurrence}
+                  onChange={(e) => {
+                    const next = e.target.value as RecurrenceFreq;
+                    setRecurrence(next);
+                    if (next === 'none') setRecurrenceEnd('');
+                  }}
+                >
+                  {RECURRENCE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {recurrence !== 'none' && (
+                <DateTimePicker
+                  variant="plain"
+                  weekStartsOn={weekStartsOn}
+                  mode="date"
+                  clearable
+                  min={date}
+                  placeholder="Termina em (opcional)"
+                  ariaLabel="Data final da repetição"
+                  value={recurrenceEnd}
+                  onChange={setRecurrenceEnd}
+                />
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Task / Project List chips */}
+        {mode !== 'event' && (
+          <div className="gc-row">
+            <span className="gc-row-ico" aria-hidden="true">
+              <List size={19} strokeWidth={1.75} />
+            </span>
+            <div className="gc-row-content">
+              <div className="gc-chip-strip" role="group" aria-label="Lista">
+                {lists.map((l) => {
+                  const active = listId === l.id;
+                  return (
+                    <button
+                      key={l.id}
+                      type="button"
+                      className={`gc-pill gc-dot-pill ${active ? 'active' : ''}`}
+                      aria-pressed={active}
+                      onClick={() => setListId(l.id)}
+                    >
+                      <span className="gc-dot" style={{ background: l.color }} aria-hidden="true" />
+                      <span>{l.name}</span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  className={`gc-pill ${listId === '' ? 'active' : ''}`}
+                  aria-pressed={listId === ''}
+                  onClick={() => setListId('')}
+                >
+                  Sem lista
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Task / Project Kanban Column */}
+        {mode !== 'event' && kanbanColumns.length > 0 && (
+          <div className="gc-row">
+            <span className="gc-row-ico" aria-hidden="true">
+              <Kanban size={19} strokeWidth={1.75} />
+            </span>
+            <div className="gc-row-content">
+              <div className="gc-native-select-wrap">
+                <span className={`gc-native-select-label ${!kanbanColumnId ? 'muted' : ''}`}>
+                  {kanbanLabel}
+                </span>
+                <ChevronsUpDown size={16} className="gc-native-select-chev" aria-hidden="true" />
+                <select
+                  className="gc-native-select"
+                  aria-label="Coluna no Quadro"
+                  value={kanbanColumnId}
+                  onChange={(e) => {
+                    setKanbanTouched(true);
+                    setKanbanColumnId(e.target.value);
+                  }}
+                >
+                  <option value="">Não exibir no Quadro</option>
+                  {kanbanColumns.map((col) => (
+                    <option key={col.id} value={col.id}>
+                      {col.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Task / Project Starred / High Priority */}
+        {mode !== 'event' && (
+          <div className="gc-row">
+            <span className="gc-row-ico" aria-hidden="true">
+              <Star
+                size={19}
+                strokeWidth={1.75}
+                color={starred ? 'var(--warning)' : undefined}
+                fill={starred ? 'var(--warning)' : 'none'}
+              />
+            </span>
+            <div className="gc-row-content">
+              <label className="gc-switch-row">
+                <span>Prioridade alta (Favorito)</span>
+                <button
+                  type="button"
+                  role="switch"
+                  className="gc-switch"
+                  aria-checked={starred}
+                  aria-label="Marcar como prioridade alta"
+                  onClick={() => setStarred((v) => !v)}
+                >
+                  <span className="gc-switch-thumb" aria-hidden="true" />
+                </button>
+              </label>
+            </div>
+          </div>
+        )}
+
+        {/* Details row for Event (at the bottom, clean like Google Calendar) */}
+        {mode === 'event' && (
+          <div className="gc-row">
+            <span className="gc-row-ico" aria-hidden="true">
+              <AlignLeft size={19} strokeWidth={1.75} />
+            </span>
+            <div className="gc-row-content">
+              <textarea
+                rows={1}
+                className="gc-details-input"
+                aria-label="Detalhes do evento"
+                value={description}
+                placeholder="Adicionar detalhes"
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  e.currentTarget.style.height = 'auto';
+                  e.currentTarget.style.height = `${Math.min(160, e.currentTarget.scrollHeight)}px`;
+                }}
+              />
+            </div>
+          </div>
+        )}
       </div>
     </ModalDialog>
   );

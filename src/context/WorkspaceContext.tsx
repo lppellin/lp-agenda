@@ -439,6 +439,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     root.classList.add('theme-switching');
     root.setAttribute('data-theme', theme);
     localStorage.setItem('lp_agenda_theme', theme);
+    const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', theme === 'light' ? '#ffffff' : '#111113');
+    }
     void root.offsetHeight;
     const raf = requestAnimationFrame(() => {
       root.classList.remove('theme-switching');

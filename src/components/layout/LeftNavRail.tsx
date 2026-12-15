@@ -668,6 +668,7 @@ export function LeftNavRail() {
 
 export function MobileBottomNav() {
   const { pathname } = useLocation();
+  const { calendarCursor } = useWorkspace();
   const [createSheetOpen, setCreateSheetOpen] = useState(false);
 
   return (
@@ -710,6 +711,7 @@ export function MobileBottomNav() {
         open={createSheetOpen}
         onClose={() => setCreateSheetOpen(false)}
         defaultMode={pathname.startsWith('/calendario') ? 'event' : 'task'}
+        defaultDateStr={pathname.startsWith('/calendario') ? toDateStr(calendarCursor) : undefined}
       />
     </>
   );

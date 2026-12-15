@@ -32,6 +32,7 @@ function formatDuration(startTime: string, endTime: string): string | null {
 export function EventModal() {
   const {
     events,
+    weekStartsOn,
     editingEventId,
     editingEventOccurrenceDate,
     newEventDate,
@@ -326,13 +327,14 @@ export function EventModal() {
             </label>
           </div>
 
-          <div className="form-grid-2">
+          <div className="event-when-rows">
             <div>
               <label htmlFor="event-date-input" className="item-field-label">
                 {draft.allDay ? 'Data início' : 'Início'}
               </label>
               <DateTimePicker
                 id="event-date-input"
+                weekStartsOn={weekStartsOn}
                 mode={draft.allDay ? 'date' : 'datetime'}
                 value={draft.allDay ? draft.date : `${draft.date}T${draft.startTime}`}
                 onChange={(next) => {
@@ -353,6 +355,7 @@ export function EventModal() {
               <DateTimePicker
                 id="event-end-input"
                 ref={endTimeRef}
+                weekStartsOn={weekStartsOn}
                 mode={draft.allDay ? 'date' : 'datetime'}
                 min={draft.date}
                 ariaInvalid={Boolean(timeError)}
@@ -399,8 +402,8 @@ export function EventModal() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: draft.recurrence && draft.recurrence !== 'none' ? '1fr 1fr' : '1fr',
-              gap: 8,
+              gridTemplateColumns: '1fr',
+              gap: 10,
               paddingTop: 8,
               borderTop: '1px solid var(--border)'
             }}
@@ -448,6 +451,7 @@ export function EventModal() {
                 </div>
                 <DateTimePicker
                   id="event-recurrence-end"
+                  weekStartsOn={weekStartsOn}
                   mode="date"
                   clearable
                   min={draft.date}

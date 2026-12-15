@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Bell,
   Calendar,
   Check,
-  CheckSquare,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -16,6 +14,7 @@ import {
 import type { TaskItem } from '../../../shared/types';
 import { useWorkspace, type CalViewMode } from '../../context/WorkspaceContext';
 import { ModalDialog } from '../../components/modals/ModalDialog';
+import { MobileCreateSheet } from '../../components/modals/MobileCreateSheet';
 import { MiniCalendar } from '../../components/ui/MiniCalendar';
 import { NewItemMenuButton } from '../../components/ui/NewItemMenuButton';
 import { AccountMenuControls } from '../../components/layout/AccountMenuControls';
@@ -52,13 +51,10 @@ export function CalendarView() {
     calendarLayers,
     openEventModal,
     openItemModal,
-    openNewEventModal,
-    openNewItemModal,
     toggleItemCompleted
   } = useWorkspace();
 
   const holidayColor = calendarLayers.holidays.color;
-  const reminderColor = calendarLayers.reminders.color;
 
   const [quickDate, setQuickDate] = useState<string | null>(null);
   const [dayDetailDate, setDayDetailDate] = useState<string | null>(null);
@@ -1109,72 +1105,13 @@ export function CalendarView() {
         </div>
       </ModalDialog>
 
-      {/* Quick Create Choice Modal when clicking empty day */}
-      <ModalDialog
+      {/* Unified Google-style Create Sheet when clicking empty day or "+ Novo" */}
+      <MobileCreateSheet
         open={quickDate !== null}
         onClose={() => setQuickDate(null)}
-        ariaLabelledBy="cal-quick-date-title"
-        boxClassName="modal-box"
-        boxStyle={{ maxWidth: 360 }}
-      >
-        <div className="modal-header">
-          <h2 id="cal-quick-date-title" className="modal-title">
-            Adicionar em {quickDate ? quickDate.split('-').reverse().join('/') : ''}
-          </h2>
-          <button type="button" className="clean-icon-btn" aria-label="Fechar" onClick={() => setQuickDate(null)}>
-            <X size={16} aria-hidden="true" />
-          </button>
-        </div>
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <button
-            type="button"
-            className="clean-btn outline"
-            style={{ justifyContent: 'flex-start', height: 42 }}
-            onClick={() => {
-              const d = quickDate;
-              setQuickDate(null);
-              openNewEventModal(d || undefined);
-            }}
-          >
-            <Calendar size={16} color="var(--primary-text)" aria-hidden="true" />
-            Novo evento
-          </button>
-          <button
-            type="button"
-            className="clean-btn outline"
-            style={{ justifyContent: 'flex-start', height: 42 }}
-            onClick={() => {
-              const d = quickDate;
-              setQuickDate(null);
-              openNewItemModal({
-                isProject: false,
-                reminderEnabled: true,
-                reminderAt: d ? `${d}T12:00` : undefined
-              });
-            }}
-          >
-            <Bell size={16} color={reminderColor} aria-hidden="true" />
-            Nova tarefa com lembrete
-          </button>
-          <button
-            type="button"
-            className="clean-btn outline"
-            style={{ justifyContent: 'flex-start', height: 42 }}
-            onClick={() => {
-              const d = quickDate;
-              setQuickDate(null);
-              openNewItemModal({
-                isProject: true,
-                reminderEnabled: true,
-                reminderAt: d ? `${d}T12:00` : undefined
-              });
-            }}
-          >
-            <CheckSquare size={16} color="var(--success)" aria-hidden="true" />
-            Novo projeto
-          </button>
-        </div>
-      </ModalDialog>
+        defaultMode="event"
+        defaultDateStr={quickDate || undefined}
+      />
     </div>
   );
 }

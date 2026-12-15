@@ -32,6 +32,7 @@ export function ItemModal() {
     items,
     lists,
     kanbanColumns,
+    weekStartsOn,
     editingItemId,
     newItemDefaults,
     closeItemModal,
@@ -811,6 +812,7 @@ export function ItemModal() {
                   </label>
                   <DateTimePicker
                     id="item-rem-date"
+                    weekStartsOn={weekStartsOn}
                     defaultOpen={remAutoOpen}
                     onOpenChange={(isOpen) => {
                       if (!isOpen) setRemAutoOpen(false);
@@ -887,6 +889,7 @@ export function ItemModal() {
                         </div>
                         <DateTimePicker
                           id="item-recurrence-end"
+                          weekStartsOn={weekStartsOn}
                           mode="date"
                           clearable
                           min={remDate}

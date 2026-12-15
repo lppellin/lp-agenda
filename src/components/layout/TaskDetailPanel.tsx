@@ -27,6 +27,7 @@ export function TaskDetailPanel() {
     items,
     lists,
     kanbanColumns,
+    weekStartsOn,
     editingItemId,
     closeItemModal,
     saveItem,
@@ -223,8 +224,9 @@ export function TaskDetailPanel() {
           </dt>
           <dd>
             {item.reminderEnabled ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, width: '100%' }}>
                 <DateTimePicker
+                  weekStartsOn={weekStartsOn}
                   mode={item.reminderAllDay ? 'date' : 'datetime'}
                   value={
                     item.reminderAllDay
@@ -241,7 +243,7 @@ export function TaskDetailPanel() {
                 <button
                   type="button"
                   className="clean-icon-btn"
-                  style={{ width: 24, height: 24 }}
+                  style={{ width: 28, height: 28, marginTop: 8 }}
                   title="Remover data"
                   aria-label="Remover data"
                   onClick={() => void patch({ reminderEnabled: false, reminderAt: '' })}

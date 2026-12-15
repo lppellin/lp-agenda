@@ -1,15 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
-import { Calendar, Check, Repeat, Trash2, X } from 'lucide-react';
-import { COLOR_PALETTE, type CalendarEvent, type RecurrenceEditScope, type RecurrenceFreq } from '../../../shared/types';
+import { AlignLeft, ChevronDown, ChevronsUpDown, Clock, Repeat, Trash2, X } from 'lucide-react';
+import {
+  COLOR_PALETTE,
+  type CalendarEvent,
+  type RecurrenceEditScope,
+  type RecurrenceFreq
+} from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { usePresence } from '../../utils/usePresence';
 import { MarkdownEditor } from '../MarkdownEditor';
-import { CustomSelect } from '../ui/CustomSelect';
 import { DateTimePicker } from '../ui/DateTimePicker';
-import { addHoursToTime, uid } from '../../utils/dates';
 import { QuickTimeChips } from '../ui/QuickTimeChips';
-import { addDaysToDateStr, diffDaysBetween, getEventSpanDays, isRecurringEvent, RECURRENCE_OPTIONS } from '../../utils/recurrence';
+import { addHoursToTime, uid } from '../../utils/dates';
+import {
+  addDaysToDateStr,
+  diffDaysBetween,
+  getEventSpanDays,
+  isRecurringEvent,
+  RECURRENCE_OPTIONS
+} from '../../utils/recurrence';
 
 function parseTimeToMinutes(timeStr: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(timeStr.trim());
@@ -54,6 +64,7 @@ export function EventModal() {
   const [titleError, setTitleError] = useState<string | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
   const [descDefaultMode, setDescDefaultMode] = useState<'edit' | 'preview'>('edit');
+  const [saving, setSaving] = useState(false);
 
   const titleRef = useRef<HTMLInputElement>(null);
   const endTimeRef = useRef<HTMLButtonElement>(null);
@@ -117,12 +128,13 @@ export function EventModal() {
       setIsExistingRecurring(false);
       setOccurrenceDate(newEventDate);
       setDescDefaultMode('edit');
-      setTimeout(() => titleRef.current?.focus(), 30);
+      setTimeout(() => titleRef.current?.focus(), 40);
     }
     setPendingScopeAction(null);
     setSelectedScope('single');
     setTitleError(null);
     setTimeError(null);
+    setSaving(false);
   }, [isOpen, mounted, editingEventId, editingEventOccurrenceDate, newEventDate, events]);
 
   if (!mounted || !draft) return null;
@@ -134,7 +146,6 @@ export function EventModal() {
     : !draft.allDay
       ? formatDuration(draft.startTime, draft.endTime)
       : null;
-  const selectedColor = COLOR_PALETTE.find((c) => c.hex === draft.color);
 
   const handleStartDateTimeChange = (next: string) => {
     const [nextDate, nextTime = draft.startTime] = next.split('T');
@@ -172,7 +183,7 @@ export function EventModal() {
 
   const handleSave = async () => {
     if (!draft.title.trim()) {
-      setTitleError('Informe um nome para o evento.');
+      setTitleError('Informe um título para o evento.');
       titleRef.current?.focus();
       return;
     }
@@ -197,8 +208,13 @@ export function EventModal() {
       setPendingScopeAction('save');
       return;
     }
-    await saveEvent(cleanedDraft, isNew);
-    closeEventModal();
+    setSaving(true);
+    try {
+      await saveEvent(cleanedDraft, isNew);
+      closeEventModal();
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -228,113 +244,138 @@ export function EventModal() {
   };
 
   const formattedOccDate = (occurrenceDate || draft.date).split('-').reverse().join('/');
+  const recurrenceLabel =
+    RECURRENCE_OPTIONS.find((opt) => opt.value === (draft.recurrence || 'none'))?.label || 'Não se repete';
 
   return (
     <>
       <ModalDialog
         open={isOpen}
-        onClose={closeEventModal}
-        ariaLabelledBy="event-modal-title"
-        boxClassName="modal-box event-modal-box"
+        onClose={() => {
+          if (!saving) closeEventModal();
+        }}
+        ariaLabel={isNew ? 'Novo evento' : 'Editar evento'}
+        boxClassName="modal-box gc-create-box"
       >
-      {/* HEADER */}
-      <div className="modal-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          <Calendar size={15} color="var(--muted)" aria-hidden="true" />
-          <h2 id="event-modal-title" className="item-modal-subtitle" style={{ color: 'var(--fg)', fontWeight: 600 }}>
-            {isNew ? 'Novo evento' : 'Editando evento'}
-          </h2>
-        </div>
-        <button
-          type="button"
-          className="btn btn-ghost btn-icon btn-sm"
-          aria-label="Fechar modal"
-          onClick={closeEventModal}
-        >
-          <X size={16} aria-hidden="true" />
-        </button>
-      </div>
-
-      {/* BODY */}
-      <div className="event-modal-body">
-        {/* Hero Title */}
-        <div>
-          <div className="item-hero-row">
-            <span className="event-color-dot" style={{ background: draft.color }} aria-hidden="true" />
-            <input
-              id="event-title-input"
-              ref={titleRef}
-              type="text"
-              className="item-hero-input"
-              aria-label="Nome do evento"
-              aria-invalid={Boolean(titleError)}
-              aria-describedby={titleError ? 'event-title-error' : undefined}
-              value={draft.title}
-              onChange={(e) => {
-                setDraft({ ...draft, title: e.target.value });
-                if (titleError && e.target.value.trim()) {
-                  setTitleError(null);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                  e.preventDefault();
-                  void handleSave();
-                }
-              }}
-              placeholder="Ex.: Reunião de planejamento…"
-            />
-          </div>
-          {titleError && (
-            <p id="event-title-error" className="item-field-error" style={{ marginLeft: 26 }} role="alert">
-              {titleError}
-            </p>
-          )}
+        <div className="gc-sheet-grab" aria-hidden="true">
+          <ChevronDown size={18} strokeWidth={2} />
         </div>
 
-        {/* When / Schedule Card */}
-        <div className="event-when-card">
-          <div className="event-when-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="item-modal-aside-heading">Quando</span>
-              {durationLabel && <span className="event-duration-pill">{durationLabel}</span>}
-            </div>
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                fontSize: '0.75rem',
-                fontWeight: 500,
-                color: 'var(--muted)',
-                cursor: 'pointer'
-              }}
-            >
-              <span>Dia inteiro</span>
+        {/* Unified Google Header */}
+        <div className="gc-sheet-head">
+          <button
+            type="button"
+            className="gc-close-btn"
+            aria-label="Fechar"
+            disabled={saving}
+            onClick={closeEventModal}
+          >
+            <X size={20} strokeWidth={1.9} aria-hidden="true" />
+          </button>
+
+          <div className="gc-head-right">
+            {!isNew && (
               <button
                 type="button"
-                role="switch"
-                className="item-switch"
-                aria-checked={draft.allDay}
-                aria-label="Evento de dia inteiro"
-                onClick={() => {
-                  setDraft({ ...draft, allDay: !draft.allDay });
-                  setTimeError(null);
-                }}
+                className="gc-delete-btn"
+                aria-label="Excluir evento"
+                title="Excluir"
+                disabled={saving}
+                onClick={() => void handleDelete()}
               >
-                <span className="item-switch-thumb" aria-hidden="true" />
+                <Trash2 size={18} strokeWidth={1.85} aria-hidden="true" />
               </button>
-            </label>
+            )}
+            <button
+              type="button"
+              className="gc-save-btn"
+              disabled={saving}
+              onClick={() => void handleSave()}
+            >
+              {saving ? 'Salvando…' : 'Salvar'}
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="gc-sheet-body">
+          {/* Hero Title + Color Dot */}
+          <div className="gc-hero-with-lead">
+            <div className="gc-hero-lead-row">
+              <span className="gc-hero-lead-slot">
+                <span
+                  className="gc-dot"
+                  style={{ background: draft.color, width: 12, height: 12 }}
+                  aria-hidden="true"
+                />
+              </span>
+              <input
+                id="event-title-input"
+                ref={titleRef}
+                type="text"
+                className="gc-title-input"
+                aria-label="Nome do evento"
+                aria-invalid={Boolean(titleError)}
+                aria-describedby={titleError ? 'event-title-error' : undefined}
+                value={draft.title}
+                placeholder="Adicionar título"
+                onChange={(e) => {
+                  setDraft({ ...draft, title: e.target.value });
+                  if (titleError && e.target.value.trim()) setTitleError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    void handleSave();
+                  }
+                }}
+              />
+            </div>
+
+            {(titleError || durationLabel) && (
+              <div className="gc-hero-sub-indent">
+                {titleError && (
+                  <p id="event-title-error" className="gc-inline-error" role="alert">
+                    {titleError}
+                  </p>
+                )}
+                {durationLabel && (
+                  <span className="event-duration-pill" style={{ marginTop: 8, display: 'inline-flex' }}>
+                    {durationLabel}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
-          <div className="event-when-rows">
-            <div>
-              <label htmlFor="event-date-input" className="item-field-label">
-                {draft.allDay ? 'Data início' : 'Início'}
+          {/* Schedule / Date & Time */}
+          <div className="gc-row">
+            <span className="gc-row-ico" aria-hidden="true">
+              <Clock size={19} strokeWidth={1.75} />
+            </span>
+            <div className="gc-row-content gc-schedule-stack">
+              <label className="gc-switch-row">
+                <span>Dia inteiro</span>
+                <button
+                  type="button"
+                  role="switch"
+                  className="gc-switch"
+                  aria-checked={draft.allDay}
+                  aria-label="Evento de dia inteiro"
+                  onClick={() => {
+                    setDraft({ ...draft, allDay: !draft.allDay });
+                    setTimeError(null);
+                  }}
+                >
+                  <span className="gc-switch-thumb" aria-hidden="true" />
+                </button>
               </label>
+
               <DateTimePicker
                 id="event-date-input"
+                variant="plain"
                 weekStartsOn={weekStartsOn}
+                ariaLabel="Início do evento"
                 mode={draft.allDay ? 'date' : 'datetime'}
                 value={draft.allDay ? draft.date : `${draft.date}T${draft.startTime}`}
                 onChange={(next) => {
@@ -347,15 +388,13 @@ export function EventModal() {
                   }
                 }}
               />
-            </div>
-            <div>
-              <label htmlFor="event-end-input" className="item-field-label">
-                {draft.allDay ? 'Data fim' : 'Fim'}
-              </label>
+
               <DateTimePicker
                 id="event-end-input"
                 ref={endTimeRef}
+                variant="plain"
                 weekStartsOn={weekStartsOn}
+                ariaLabel="Fim do evento"
                 mode={draft.allDay ? 'date' : 'datetime'}
                 min={draft.date}
                 ariaInvalid={Boolean(timeError)}
@@ -374,159 +413,129 @@ export function EventModal() {
                   }
                 }}
               />
+
+              {timeError && (
+                <p id="event-time-error" className="gc-inline-error" role="alert">
+                  {timeError}
+                </p>
+              )}
+
+              <div className="gc-chips-row">
+                <QuickTimeChips
+                  selectedDate={draft.date}
+                  selectedTime={draft.startTime}
+                  allDay={draft.allDay}
+                  onSelect={(sel) => {
+                    setDraft({
+                      ...draft,
+                      date: sel.date,
+                      endDate: '',
+                      startTime: sel.time,
+                      endTime: sel.endTime,
+                      allDay: false
+                    });
+                    setTimeError(null);
+                  }}
+                />
+              </div>
             </div>
           </div>
 
-          {timeError && (
-            <p id="event-time-error" style={{ margin: 0, fontSize: '0.75rem', color: 'var(--error-text)' }} role="alert">
-              {timeError}
-            </p>
-          )}
-
-          <QuickTimeChips
-            selectedDate={draft.date}
-            selectedTime={draft.startTime}
-            allDay={draft.allDay}
-            onSelect={(sel) => {
-              setDraft({
-                ...draft,
-                date: sel.date,
-                startTime: sel.time,
-                endTime: sel.endTime,
-                allDay: false
-              });
-              setTimeError(null);
-            }}
-          />
-
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr',
-              gap: 10,
-              paddingTop: 8,
-              borderTop: '1px solid var(--border)'
-            }}
-          >
-            <div>
-              <label
-                htmlFor="event-recurrence-select"
-                className="item-field-label"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-              >
-                <Repeat size={12} aria-hidden="true" /> Repetição
-              </label>
-              <CustomSelect
-                id="event-recurrence-select"
-                ariaLabel="Repetição"
-                value={draft.recurrence || 'none'}
-                onChange={(val) => {
-                  const freq = val as RecurrenceFreq;
-                  setDraft({
-                    ...draft,
-                    recurrence: freq,
-                    recurrenceEnd: freq === 'none' ? '' : draft.recurrenceEnd || ''
-                  });
-                }}
-                options={RECURRENCE_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
-              />
-            </div>
-
-            {draft.recurrence && draft.recurrence !== 'none' && (
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <label htmlFor="event-recurrence-end" className="item-field-label">
-                    Termina em (opcional)
-                  </label>
-                  {draft.recurrenceEnd && (
+          {/* Color Chips */}
+          <div className="gc-row">
+            <span className="gc-row-ico" aria-hidden="true" />
+            <div className="gc-row-content">
+              <div className="gc-chip-strip" role="group" aria-label="Cor do evento">
+                {COLOR_PALETTE.map((c) => {
+                  const active = draft.color === c.hex;
+                  return (
                     <button
+                      key={c.hex}
                       type="button"
-                      className="btn btn-ghost btn-sm"
-                      style={{ minHeight: 26, padding: '0 6px', fontSize: '0.75rem', color: 'var(--muted)' }}
-                      onClick={() => setDraft({ ...draft, recurrenceEnd: '' })}
+                      className={`gc-pill gc-dot-pill ${active ? 'active' : ''}`}
+                      aria-pressed={active}
+                      onClick={() => setDraft({ ...draft, color: c.hex })}
                     >
-                      Limpar
+                      <span className="gc-dot" style={{ background: c.hex }} aria-hidden="true" />
+                      <span>{c.name}</span>
                     </button>
-                  )}
-                </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Recurrence */}
+          <div className="gc-row">
+            <span className="gc-row-ico" aria-hidden="true">
+              <Repeat size={19} strokeWidth={1.75} />
+            </span>
+            <div className="gc-row-content gc-schedule-stack">
+              <div className="gc-native-select-wrap">
+                <span className="gc-native-select-label">{recurrenceLabel}</span>
+                <ChevronsUpDown size={16} className="gc-native-select-chev" aria-hidden="true" />
+                <select
+                  id="event-recurrence-select"
+                  className="gc-native-select"
+                  aria-label="Repetição"
+                  value={draft.recurrence || 'none'}
+                  onChange={(e) => {
+                    const freq = e.target.value as RecurrenceFreq;
+                    setDraft({
+                      ...draft,
+                      recurrence: freq,
+                      recurrenceEnd: freq === 'none' ? '' : draft.recurrenceEnd || ''
+                    });
+                  }}
+                >
+                  {RECURRENCE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {draft.recurrence && draft.recurrence !== 'none' && (
                 <DateTimePicker
                   id="event-recurrence-end"
+                  variant="plain"
                   weekStartsOn={weekStartsOn}
                   mode="date"
                   clearable
                   min={draft.date}
+                  placeholder="Termina em (opcional)"
+                  ariaLabel="Data final da repetição"
                   value={draft.recurrenceEnd || ''}
                   onChange={(nextEnd) => setDraft({ ...draft, recurrenceEnd: nextEnd })}
                 />
-              </div>
-            )}
+              )}
+            </div>
+          </div>
+
+          {/* Description / Markdown */}
+          <div className="gc-row">
+            <span className="gc-row-ico" aria-hidden="true">
+              <AlignLeft size={19} strokeWidth={1.75} />
+            </span>
+            <div className="gc-row-content gc-md-wrap">
+              <MarkdownEditor
+                key={`event-desc-${draft.id}-${occurrenceDate}`}
+                id="event-desc-input"
+                ariaLabel="Detalhes do evento"
+                value={draft.description}
+                onChange={(next) => setDraft({ ...draft, description: next })}
+                rows={4}
+                compact
+                collapsible
+                defaultMode={descDefaultMode}
+                placeholder="Adicionar detalhes"
+                emptyPreviewText="Sem detalhes."
+              />
+            </div>
           </div>
         </div>
-
-        {/* Color Swatches */}
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <span className="item-field-label" style={{ marginBottom: 0 }}>Cor</span>
-            {selectedColor && (
-              <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{selectedColor.name}</span>
-            )}
-          </div>
-          <div className="event-swatches-row" role="group" aria-label="Cor do evento">
-            {COLOR_PALETTE.map((c) => {
-              const selected = draft.color === c.hex;
-              return (
-                <button
-                  key={c.hex}
-                  type="button"
-                  className="event-swatch"
-                  onClick={() => setDraft({ ...draft, color: c.hex })}
-                  aria-label={`Cor ${c.name}`}
-                  aria-pressed={selected}
-                  title={c.name}
-                  style={{ background: c.hex }}
-                >
-                  {selected && <Check size={14} strokeWidth={2.75} aria-hidden="true" />}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Description */}
-        <MarkdownEditor
-          key={`event-desc-${draft.id}-${occurrenceDate}`}
-          id="event-desc-input"
-          label="Descrição"
-          value={draft.description}
-          onChange={(next) => setDraft({ ...draft, description: next })}
-          rows={4}
-          collapsible
-          defaultMode={descDefaultMode}
-          placeholder="Detalhes, pauta ou link…"
-          emptyPreviewText="Sem descrição ainda."
-        />
-      </div>
-
-      {/* FOOTER */}
-      <div className="modal-footer">
-        <div>
-          {!isNew && (
-            <button type="button" className="btn btn-danger btn-sm" onClick={handleDelete}>
-              <Trash2 size={14} aria-hidden="true" />
-              <span>Excluir</span>
-            </button>
-          )}
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn btn-sm" onClick={closeEventModal}>
-            Cancelar
-          </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>
-            {isNew ? 'Criar evento' : 'Salvar alterações'}
-          </button>
-        </div>
-      </div>
-    </ModalDialog>
+      </ModalDialog>
 
       <ModalDialog
         open={pendingScopeAction !== null}

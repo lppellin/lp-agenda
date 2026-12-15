@@ -24,6 +24,8 @@ import {
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { DateTimePicker } from '../ui/DateTimePicker';
+import { QuickTimeChips } from '../ui/QuickTimeChips';
+import { MarkdownEditor } from '../MarkdownEditor';
 import { addHoursToTime, pad, toDateStr, uid } from '../../utils/dates';
 import { RECURRENCE_OPTIONS } from '../../utils/recurrence';
 
@@ -81,6 +83,13 @@ export function MobileCreateSheet({
   const [kanbanTouched, setKanbanTouched] = useState(false);
   const [starred, setStarred] = useState(false);
   const [checklists, setChecklists] = useState<Checklist[]>([]);
+  const [checklistsOpen, setChecklistsOpen] = useState<boolean>(
+    () => localStorage.getItem('lp_agenda_item_checklists_open') !== 'false'
+  );
+  const [commentsOpen, setCommentsOpen] = useState<boolean>(
+    () => localStorage.getItem('lp_agenda_item_comments_open') !== 'false'
+  );
+  const [hideCompletedByChecklist, setHideCompletedByChecklist] = useState<Record<string, boolean>>({});
   const [newChecklistTitle, setNewChecklistTitle] = useState('');
   const [addingNamedChecklist, setAddingNamedChecklist] = useState(false);
   const [quickStepInput, setQuickStepInput] = useState('');
@@ -114,6 +123,7 @@ export function MobileCreateSheet({
     setKanbanTouched(false);
     setStarred(false);
     setChecklists([]);
+    setHideCompletedByChecklist({});
     setNewChecklistTitle('');
     setAddingNamedChecklist(false);
     setQuickStepInput('');
@@ -128,6 +138,22 @@ export function MobileCreateSheet({
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, defaultMode, defaultDateStr]);
+
+  const toggleChecklistsOpen = () => {
+    setChecklistsOpen((prev) => {
+      const next = !prev;
+      localStorage.setItem('lp_agenda_item_checklists_open', String(next));
+      return next;
+    });
+  };
+
+  const toggleCommentsOpen = () => {
+    setCommentsOpen((prev) => {
+      const next = !prev;
+      localStorage.setItem('lp_agenda_item_comments_open', String(next));
+      return next;
+    });
+  };
 
   const handleToggleHasDate = (next: boolean) => {
     setHasDate(next);
@@ -462,24 +488,22 @@ export function MobileCreateSheet({
           </div>
         </div>
 
-        {/* Details row right below title for Tasks/Projects (matching Google Tasks screenshot) */}
+        {/* Details row right below title for Tasks/Projects */}
         {mode !== 'event' && (
           <div className="gc-row">
             <span className="gc-row-ico" aria-hidden="true">
               <AlignLeft size={19} strokeWidth={1.75} />
             </span>
-            <div className="gc-row-content">
-              <textarea
-                rows={1}
-                className="gc-details-input"
-                aria-label="Detalhes"
+            <div className="gc-row-content gc-md-wrap">
+              <MarkdownEditor
+                ariaLabel="Detalhes"
                 value={description}
+                onChange={setDescription}
+                rows={4}
+                compact
+                collapsible
                 placeholder="Adicionar detalhes"
-                onChange={(e) => {
-                  setDescription(e.target.value);
-                  e.currentTarget.style.height = 'auto';
-                  e.currentTarget.style.height = `${Math.min(160, e.currentTarget.scrollHeight)}px`;
-                }}
+                emptyPreviewText="Sem detalhes."
               />
             </div>
           </div>
@@ -536,6 +560,22 @@ export function MobileCreateSheet({
                     {timeError}
                   </p>
                 )}
+
+                <div className="gc-chips-row">
+                  <QuickTimeChips
+                    selectedDate={date}
+                    selectedTime={startTime}
+                    allDay={allDay}
+                    onSelect={(sel) => {
+                      setDate(sel.date);
+                      setEndDate('');
+                      setStartTime(sel.time);
+                      setEndTime(sel.endTime);
+                      setAllDay(false);
+                      setTimeError(null);
+                    }}
+                  />
+                </div>
               </>
             ) : hasDate ? (
               <>
@@ -561,6 +601,19 @@ export function MobileCreateSheet({
                   value={allDay ? date : `${date}T${startTime}`}
                   onChange={handleTaskDateTimeChange}
                 />
+
+                <div className="gc-chips-row">
+                  <QuickTimeChips
+                    selectedDate={date}
+                    selectedTime={startTime}
+                    allDay={allDay}
+                    onSelect={(sel) => {
+                      setDate(sel.date);
+                      setStartTime(sel.time);
+                      setAllDay(false);
+                    }}
+                  />
+                </div>
 
                 <button
                   type="button"
@@ -751,7 +804,7 @@ export function MobileCreateSheet({
           </div>
         )}
 
-        {/* Project Checklists */}
+        {/* Project Checklists (collapsible) */}
         {mode === 'project' && (
           <div className="gc-row">
             <span className="gc-row-ico" aria-hidden="true">
@@ -759,160 +812,205 @@ export function MobileCreateSheet({
             </span>
             <div className="gc-row-content gc-project-block">
               <div className="gc-project-head">
-                <span>Checklists</span>
                 <button
                   type="button"
-                  className="gc-project-add-btn"
-                  onClick={() => setAddingNamedChecklist((v) => !v)}
+                  className="gc-section-toggle"
+                  aria-expanded={checklistsOpen}
+                  onClick={toggleChecklistsOpen}
                 >
-                  <Plus size={14} aria-hidden="true" />
-                  <span>Nova lista</span>
+                  <ChevronDown size={15} className="chev" aria-hidden="true" />
+                  <span>Checklists</span>
+                  {checklists.length > 0 && (
+                    <span className="gc-cl-card-cnt tabular">{checklists.length}</span>
+                  )}
                 </button>
+                {checklistsOpen && (
+                  <button
+                    type="button"
+                    className="gc-project-add-btn"
+                    onClick={() => setAddingNamedChecklist((v) => !v)}
+                  >
+                    <Plus size={14} aria-hidden="true" />
+                    <span>Nova lista</span>
+                  </button>
+                )}
               </div>
 
-              {addingNamedChecklist && (
-                <div className="gc-inline-composer">
-                  <input
-                    type="text"
-                    className="gc-composer-input"
-                    aria-label="Nome da nova checklist"
-                    placeholder="Ex.: Etapas, Revisão, Entrega…"
-                    value={newChecklistTitle}
-                    onChange={(e) => setNewChecklistTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddNamedChecklist();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="gc-composer-btn"
-                    aria-label="Criar checklist"
-                    disabled={!newChecklistTitle.trim()}
-                    onClick={handleAddNamedChecklist}
-                  >
-                    <Plus size={16} aria-hidden="true" />
-                  </button>
-                </div>
-              )}
+              {checklistsOpen && (
+                <>
+                  {addingNamedChecklist && (
+                    <div className="gc-inline-composer">
+                      <input
+                        type="text"
+                        className="gc-composer-input"
+                        aria-label="Nome da nova checklist"
+                        placeholder="Ex.: Etapas, Revisão, Entrega…"
+                        value={newChecklistTitle}
+                        onChange={(e) => setNewChecklistTitle(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddNamedChecklist();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="gc-composer-btn"
+                        aria-label="Criar checklist"
+                        disabled={!newChecklistTitle.trim()}
+                        onClick={handleAddNamedChecklist}
+                      >
+                        <Plus size={16} aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
 
-              {checklists.length === 0 ? (
-                <div className="gc-inline-composer">
-                  <input
-                    type="text"
-                    className="gc-composer-input"
-                    aria-label="Adicionar etapa à checklist"
-                    placeholder="Adicionar etapa da checklist…"
-                    value={quickStepInput}
-                    onChange={(e) => setQuickStepInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddQuickStep();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="gc-composer-btn"
-                    aria-label="Adicionar etapa"
-                    disabled={!quickStepInput.trim()}
-                    onClick={handleAddQuickStep}
-                  >
-                    <Plus size={16} aria-hidden="true" />
-                  </button>
-                </div>
-              ) : (
-                <div className="gc-cl-list">
-                  {checklists.map((cl) => {
-                    const done = cl.items.filter((x) => x.done).length;
-                    return (
-                      <div key={cl.id} className="gc-cl-card">
-                        <div className="gc-cl-card-head">
-                          <span className="gc-cl-card-title">{cl.title}</span>
-                          <span className="gc-cl-card-cnt tabular">
-                            {done}/{cl.items.length}
-                          </span>
-                          <button
-                            type="button"
-                            className="clean-icon-btn"
-                            style={{ width: 28, height: 28 }}
-                            aria-label={`Remover checklist ${cl.title}`}
-                            onClick={() => handleRemoveChecklist(cl.id)}
-                          >
-                            <X size={14} aria-hidden="true" />
-                          </button>
-                        </div>
-
-                        {cl.items.length > 0 && (
-                          <div className="gc-cl-items">
-                            {cl.items.map((ci) => (
-                              <div key={ci.id} className="gc-cl-item">
+                  {checklists.length === 0 ? (
+                    <div className="gc-inline-composer">
+                      <input
+                        type="text"
+                        className="gc-composer-input"
+                        aria-label="Adicionar etapa à checklist"
+                        placeholder="Adicionar etapa da checklist…"
+                        value={quickStepInput}
+                        onChange={(e) => setQuickStepInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddQuickStep();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="gc-composer-btn"
+                        aria-label="Adicionar etapa"
+                        disabled={!quickStepInput.trim()}
+                        onClick={handleAddQuickStep}
+                      >
+                        <Plus size={16} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="gc-cl-list">
+                      {checklists.map((cl) => {
+                        const total = cl.items.length;
+                        const done = cl.items.filter((x) => x.done).length;
+                        const pct = total ? Math.round((done / total) * 100) : 0;
+                        const hideDone = Boolean(hideCompletedByChecklist[cl.id]);
+                        const visibleItems = hideDone ? cl.items.filter((x) => !x.done) : cl.items;
+                        return (
+                          <div key={cl.id} className="gc-cl-card">
+                            <div className="gc-cl-card-head">
+                              <span className="gc-cl-card-title">{cl.title}</span>
+                              {done > 0 && (
                                 <button
                                   type="button"
-                                  className={`clean-chk ${ci.done ? 'done' : ''}`}
-                                  aria-label={ci.done ? `Reabrir ${ci.text}` : `Concluir ${ci.text}`}
-                                  aria-pressed={ci.done}
-                                  onClick={() => handleToggleChecklistItem(cl.id, ci.id)}
+                                  className="gc-cl-hide-btn"
+                                  aria-pressed={hideDone}
+                                  onClick={() =>
+                                    setHideCompletedByChecklist((prev) => ({
+                                      ...prev,
+                                      [cl.id]: !prev[cl.id]
+                                    }))
+                                  }
                                 >
-                                  {ci.done && <Check size={10} strokeWidth={3} aria-hidden="true" />}
+                                  {hideDone ? `Mostrar (${done})` : 'Ocultar concluídos'}
                                 </button>
-                                <span className={`gc-cl-item-text ${ci.done ? 'done' : ''}`}>
-                                  {ci.text}
-                                </span>
-                                <button
-                                  type="button"
-                                  className="clean-icon-btn"
-                                  style={{ width: 26, height: 26 }}
-                                  aria-label={`Remover etapa ${ci.text}`}
-                                  onClick={() => handleRemoveChecklistItem(cl.id, ci.id)}
-                                >
-                                  <X size={13} aria-hidden="true" />
-                                </button>
+                              )}
+                              <span className="gc-cl-card-cnt tabular">
+                                {done}/{total} ({pct}%)
+                              </span>
+                              <button
+                                type="button"
+                                className="clean-icon-btn"
+                                style={{ width: 28, height: 28 }}
+                                aria-label={`Remover checklist ${cl.title}`}
+                                onClick={() => handleRemoveChecklist(cl.id)}
+                              >
+                                <X size={14} aria-hidden="true" />
+                              </button>
+                            </div>
+
+                            {total > 0 && (
+                              <div className="gc-cl-prog">
+                                <div
+                                  className={`gc-cl-prog-fill ${pct === 100 ? 'complete' : ''}`}
+                                  style={{ width: `${pct}%` }}
+                                />
                               </div>
-                            ))}
-                          </div>
-                        )}
+                            )}
 
-                        <div className="gc-inline-composer compact">
-                          <input
-                            type="text"
-                            className="gc-composer-input"
-                            aria-label={`Nova etapa para ${cl.title}`}
-                            placeholder="Adicionar etapa…"
-                            value={checklistItemInputs[cl.id] || ''}
-                            onChange={(e) =>
-                              setChecklistItemInputs((prev) => ({ ...prev, [cl.id]: e.target.value }))
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                handleAddChecklistItem(cl.id);
-                              }
-                            }}
-                          />
-                          <button
-                            type="button"
-                            className="gc-composer-btn"
-                            aria-label={`Adicionar etapa em ${cl.title}`}
-                            disabled={!(checklistItemInputs[cl.id] || '').trim()}
-                            onClick={() => handleAddChecklistItem(cl.id)}
-                          >
-                            <Plus size={15} aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                            {visibleItems.length > 0 && (
+                              <div className="gc-cl-items">
+                                {visibleItems.map((ci) => (
+                                  <div key={ci.id} className="gc-cl-item">
+                                    <button
+                                      type="button"
+                                      className={`clean-chk ${ci.done ? 'done' : ''}`}
+                                      aria-label={ci.done ? `Reabrir ${ci.text}` : `Concluir ${ci.text}`}
+                                      aria-pressed={ci.done}
+                                      onClick={() => handleToggleChecklistItem(cl.id, ci.id)}
+                                    >
+                                      {ci.done && <Check size={10} strokeWidth={3} aria-hidden="true" />}
+                                    </button>
+                                    <span className={`gc-cl-item-text ${ci.done ? 'done' : ''}`}>
+                                      {ci.text}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="clean-icon-btn"
+                                      style={{ width: 26, height: 26 }}
+                                      aria-label={`Remover etapa ${ci.text}`}
+                                      onClick={() => handleRemoveChecklistItem(cl.id, ci.id)}
+                                    >
+                                      <X size={13} aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="gc-inline-composer compact">
+                              <input
+                                type="text"
+                                className="gc-composer-input"
+                                aria-label={`Nova etapa para ${cl.title}`}
+                                placeholder="Adicionar etapa…"
+                                value={checklistItemInputs[cl.id] || ''}
+                                onChange={(e) =>
+                                  setChecklistItemInputs((prev) => ({ ...prev, [cl.id]: e.target.value }))
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleAddChecklistItem(cl.id);
+                                  }
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="gc-composer-btn"
+                                aria-label={`Adicionar etapa em ${cl.title}`}
+                                disabled={!(checklistItemInputs[cl.id] || '').trim()}
+                                onClick={() => handleAddChecklistItem(cl.id)}
+                              >
+                                <Plus size={15} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
         )}
 
-        {/* Project Comments */}
+        {/* Project Comments (collapsible) */}
         {mode === 'project' && (
           <div className="gc-row">
             <span className="gc-row-ico" aria-hidden="true">
@@ -920,76 +1018,88 @@ export function MobileCreateSheet({
             </span>
             <div className="gc-row-content gc-project-block">
               <div className="gc-project-head">
-                <span>Comentários</span>
-                {comments.length > 0 && <span className="gc-cl-card-cnt tabular">{comments.length}</span>}
-              </div>
-
-              <div className="gc-inline-composer">
-                <input
-                  type="text"
-                  className="gc-composer-input"
-                  aria-label="Escrever comentário"
-                  placeholder="Adicionar comentário…"
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddComment();
-                    }
-                  }}
-                />
                 <button
                   type="button"
-                  className="gc-composer-btn"
-                  aria-label="Adicionar comentário"
-                  disabled={!newComment.trim()}
-                  onClick={handleAddComment}
+                  className="gc-section-toggle"
+                  aria-expanded={commentsOpen}
+                  onClick={toggleCommentsOpen}
                 >
-                  <Send size={14} aria-hidden="true" />
+                  <ChevronDown size={15} className="chev" aria-hidden="true" />
+                  <span>Comentários</span>
+                  {comments.length > 0 && (
+                    <span className="gc-cl-card-cnt tabular">{comments.length}</span>
+                  )}
                 </button>
               </div>
 
-              {comments.length > 0 && (
-                <div className="gc-cm-list">
-                  {comments.map((cm) => (
-                    <div key={cm.id} className="gc-cm-card">
-                      <div className="gc-cm-text">{cm.text}</div>
-                      <button
-                        type="button"
-                        className="clean-icon-btn"
-                        style={{ width: 26, height: 26 }}
-                        aria-label="Remover comentário"
-                        onClick={() => setComments((prev) => prev.filter((x) => x.id !== cm.id))}
-                      >
-                        <X size={13} aria-hidden="true" />
-                      </button>
+              {commentsOpen && (
+                <>
+                  <div className="gc-inline-composer">
+                    <input
+                      type="text"
+                      className="gc-composer-input"
+                      aria-label="Escrever comentário"
+                      placeholder="Adicionar comentário…"
+                      value={newComment}
+                      onChange={(e) => setNewComment(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddComment();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="gc-composer-btn"
+                      aria-label="Adicionar comentário"
+                      disabled={!newComment.trim()}
+                      onClick={handleAddComment}
+                    >
+                      <Send size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  {comments.length > 0 && (
+                    <div className="gc-cm-list">
+                      {comments.map((cm) => (
+                        <div key={cm.id} className="gc-cm-card">
+                          <div className="gc-cm-text">{cm.text}</div>
+                          <button
+                            type="button"
+                            className="clean-icon-btn"
+                            style={{ width: 26, height: 26 }}
+                            aria-label="Remover comentário"
+                            onClick={() => setComments((prev) => prev.filter((x) => x.id !== cm.id))}
+                          >
+                            <X size={13} aria-hidden="true" />
+                          </button>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  )}
+                </>
               )}
             </div>
           </div>
         )}
 
-        {/* Details row for Event (at the bottom, clean like Google Calendar) */}
+        {/* Details row for Event */}
         {mode === 'event' && (
           <div className="gc-row">
             <span className="gc-row-ico" aria-hidden="true">
               <AlignLeft size={19} strokeWidth={1.75} />
             </span>
-            <div className="gc-row-content">
-              <textarea
-                rows={1}
-                className="gc-details-input"
-                aria-label="Detalhes do evento"
+            <div className="gc-row-content gc-md-wrap">
+              <MarkdownEditor
+                ariaLabel="Detalhes do evento"
                 value={description}
+                onChange={setDescription}
+                rows={4}
+                compact
+                collapsible
                 placeholder="Adicionar detalhes"
-                onChange={(e) => {
-                  setDescription(e.target.value);
-                  e.currentTarget.style.height = 'auto';
-                  e.currentTarget.style.height = `${Math.min(160, e.currentTarget.scrollHeight)}px`;
-                }}
+                emptyPreviewText="Sem detalhes."
               />
             </div>
           </div>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowDown,
@@ -680,7 +681,7 @@ export function MobileBottomNav() {
         aria-haspopup="dialog"
         aria-expanded={createSheetOpen}
         title="Criar novo"
-        onClick={() => setCreateSheetOpen(true)}
+        onClick={() => flushSync(() => setCreateSheetOpen(true))}
       >
         <Plus size={24} strokeWidth={2.2} aria-hidden="true" />
       </button>

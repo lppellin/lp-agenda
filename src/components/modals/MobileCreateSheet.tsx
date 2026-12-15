@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlignLeft,
   Check,
@@ -133,11 +133,14 @@ export function MobileCreateSheet({
     setSaving(false);
     setTitleError(null);
     setTimeError(null);
-
-    const timer = window.setTimeout(() => titleRef.current?.focus(), 60);
-    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, defaultMode, defaultDateStr]);
+
+  // Synchronous focus inside layout commit so iOS Safari opens the keyboard on tap
+  useLayoutEffect(() => {
+    if (!open) return;
+    titleRef.current?.focus();
+  }, [open]);
 
   const toggleChecklistsOpen = () => {
     setChecklistsOpen((prev) => {
@@ -436,6 +439,8 @@ export function MobileCreateSheet({
           <input
             ref={titleRef}
             type="text"
+            autoFocus
+            enterKeyHint="done"
             className="gc-title-input"
             aria-label="Título"
             aria-invalid={Boolean(titleError)}

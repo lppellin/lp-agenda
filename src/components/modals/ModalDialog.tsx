@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { usePresence } from '../../utils/usePresence';
 
 interface ModalDialogProps {
@@ -27,7 +27,7 @@ export function ModalDialog({
   const isDrawer = dialogClassName.includes('drawer-right');
   const { mounted, state } = usePresence(open, isDrawer ? 200 : 160);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
 
     if (mounted) {

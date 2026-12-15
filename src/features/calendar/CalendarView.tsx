@@ -62,6 +62,9 @@ export function CalendarView() {
   const [selectedMonthDate, setSelectedMonthDate] = useState<string>(() => toDateStr(new Date()));
   const [mobileMiniOpen, setMobileMiniOpen] = useState(false);
   const [mobileViewMenuOpen, setMobileViewMenuOpen] = useState(false);
+  const [swipeDragX, setSwipeDragX] = useState(0);
+  const [swipeAnim, setSwipeAnim] = useState<'next' | 'prev' | null>(null);
+  const swipeTouchRef = useRef<{ x: number; y: number; locked: 'x' | 'y' | null } | null>(null);
   const { mounted: mobileViewMenuMounted, state: mobileViewMenuState } = usePresence(mobileViewMenuOpen, 150);
 
   const weekScrollRef = useRef<HTMLDivElement>(null);
@@ -236,20 +239,75 @@ export function CalendarView() {
   const navigatePeriod = useCallback(
     (dir: 'prev' | 'next' | 'today') => {
       if (dir === 'today') {
+        setSwipeAnim(null);
         setCursor(new Date());
+        setSelectedMonthDate(toDateStr(new Date()));
         return;
       }
+      setSwipeAnim(dir);
       const delta = dir === 'next' ? 1 : -1;
       setCursor((prev) => {
         const d = new Date(prev);
-        if (view === 'month' || view === 'agenda') d.setMonth(d.getMonth() + delta);
-        else if (view === 'week') d.setDate(d.getDate() + delta * 7);
-        else d.setDate(d.getDate() + delta);
+        if (view === 'month' || view === 'agenda') {
+          d.setDate(1);
+          d.setMonth(d.getMonth() + delta);
+          const nextMonthStr = toDateStr(d);
+          const nowToday = toDateStr(new Date());
+          setSelectedMonthDate(
+            nextMonthStr.slice(0, 7) === nowToday.slice(0, 7) ? nowToday : nextMonthStr
+          );
+        } else if (view === 'week') {
+          d.setDate(d.getDate() + delta * 7);
+        } else {
+          d.setDate(d.getDate() + delta);
+        }
         return d;
       });
     },
     [view, setCursor]
   );
+
+  const handlePeriodTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) return;
+    swipeTouchRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      locked: null
+    };
+    setSwipeDragX(0);
+  };
+
+  const handlePeriodTouchMove = (e: React.TouchEvent) => {
+    const st = swipeTouchRef.current;
+    if (!st || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - st.x;
+    const dy = e.touches[0].clientY - st.y;
+    if (!st.locked) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      st.locked = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    }
+    if (st.locked === 'x') {
+      setSwipeDragX(Math.max(-64, Math.min(64, dx * 0.32)));
+    }
+  };
+
+  const handlePeriodTouchEnd = (e: React.TouchEvent) => {
+    const st = swipeTouchRef.current;
+    swipeTouchRef.current = null;
+    setSwipeDragX(0);
+    if (!st || st.locked !== 'x') return;
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - st.x;
+    if (Math.abs(dx) >= 44) {
+      navigatePeriod(dx < 0 ? 'next' : 'prev');
+    }
+  };
+
+  const handlePeriodTouchCancel = () => {
+    swipeTouchRef.current = null;
+    setSwipeDragX(0);
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -333,7 +391,19 @@ export function CalendarView() {
 
     return (
       <div className="cal-month-shell">
-      <div className="cal-month-clean">
+      <div
+        key={`month-${year}-${month}`}
+        className={`cal-month-clean cal-swipeable ${swipeAnim ? `cal-swipe-${swipeAnim}` : ''}`}
+        style={
+          swipeDragX !== 0
+            ? { transform: `translateX(${swipeDragX}px)`, transition: 'none' }
+            : undefined
+        }
+        onTouchStart={handlePeriodTouchStart}
+        onTouchMove={handlePeriodTouchMove}
+        onTouchEnd={handlePeriodTouchEnd}
+        onTouchCancel={handlePeriodTouchCancel}
+      >
         {orderedWeekdays.map((wd) => (
           <div key={wd} className="cal-month-wh">
             {wd}
@@ -772,9 +842,30 @@ export function CalendarView() {
   const renderDay = () => {
     const dateStr = toDateStr(cursor);
     const entries = getEntriesForDate(dateStr);
+    const isCursorToday = dateStr === todayStr;
+    const dayHeading = `${WEEKDAYS_SHORT[cursor.getDay()]}, ${cursor.getDate()} de ${MONTHS_PT[cursor.getMonth()].toLowerCase()}`;
     return (
-      <div className="clean-scroll" style={{ borderTop: '1px solid var(--border)' }}>
-        <div className="clean-narrow" style={{ paddingTop: 12 }}>
+      <div
+        className="clean-scroll cal-swipeable"
+        style={{ borderTop: '1px solid var(--border)' }}
+        onTouchStart={handlePeriodTouchStart}
+        onTouchMove={handlePeriodTouchMove}
+        onTouchEnd={handlePeriodTouchEnd}
+        onTouchCancel={handlePeriodTouchCancel}
+      >
+        <div
+          key={`day-${dateStr}`}
+          className={`clean-narrow ${swipeAnim ? `cal-swipe-${swipeAnim}` : ''}`}
+          style={{
+            paddingTop: 12,
+            ...(swipeDragX !== 0 ? { transform: `translateX(${swipeDragX}px)`, transition: 'none' } : {})
+          }}
+        >
+          <div className="mobile-only cal-day-mobile-bar">
+            <span className={isCursorToday ? 'today' : ''}>
+              {isCursorToday ? `Hoje · ${dayHeading}` : dayHeading}
+            </span>
+          </div>
           {entries.length === 0 ? (
             <div style={{ padding: '40px 8px', textAlign: 'center', color: 'var(--muted)' }}>
               Nenhum evento ou tarefa neste dia.

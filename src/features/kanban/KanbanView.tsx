@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRightLeft, ArrowUpDown, Bell, Check, MessageSquare, Plus, Repeat, Star, X } from 'lucide-react';
+import { ArrowRightLeft, ArrowUpDown, Check, Plus, X } from 'lucide-react';
 import type { KanbanColumn, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../../components/modals/SimpleListModal';
 import { ModalDialog } from '../../components/modals/ModalDialog';
+import { AgendaItemCard } from '../../components/ui/AgendaItemCard';
 import { CustomSelect } from '../../components/ui/CustomSelect';
-import { AccountMenuControls } from '../../components/layout/AccountMenuControls';
+import { NewItemMenuButton } from '../../components/ui/NewItemMenuButton';
 import { formatReminderShort, getChecklistStats, getReminderSortTimestamp, getReminderStatus } from '../../utils/dates';
-import { isRecurringTask } from '../../utils/recurrence';
 import { usePresence } from '../../utils/usePresence';
 
 type KanbanSortMode = 'manual' | 'reminder' | 'starred' | 'title' | 'newest';
@@ -117,7 +116,6 @@ export function KanbanView() {
     lists,
     kanbanColumns,
     openItemModal,
-    openNewItemModal,
     toggleItemCompleted,
     toggleItemStarred,
     moveItemToColumn,
@@ -135,6 +133,37 @@ export function KanbanView() {
   const [openSortColId, setOpenSortColId] = useState<string | null>(null);
   const [newColOpen, setNewColOpen] = useState(false);
   const [editingCol, setEditingCol] = useState<KanbanColumn | null>(null);
+  const [isPanning, setIsPanning] = useState(false);
+  const boardScrollRef = useRef<HTMLDivElement>(null);
+  const panRef = useRef<{ startX: number; startScrollLeft: number; active: boolean } | null>(null);
+
+  useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      const pan = panRef.current;
+      const el = boardScrollRef.current;
+      if (!pan || !el) return;
+      const dx = e.clientX - pan.startX;
+      if (!pan.active && Math.abs(dx) < 4) return;
+      if (!pan.active) {
+        pan.active = true;
+        setIsPanning(true);
+      }
+      el.scrollLeft = pan.startScrollLeft - dx;
+    };
+    const stopPan = () => {
+      if (!panRef.current) return;
+      panRef.current = null;
+      setIsPanning(false);
+    };
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', stopPan);
+    window.addEventListener('blur', stopPan);
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', stopPan);
+      window.removeEventListener('blur', stopPan);
+    };
+  }, []);
 
   useEffect(() => {
     if (!openSortColId) return;
@@ -173,19 +202,7 @@ export function KanbanView() {
     return true;
   });
 
-  const kanbanScrollRef = useRef<HTMLDivElement>(null);
   const [movingCard, setMovingCard] = useState<TaskItem | null>(null);
-  const [activeMobileColId, setActiveMobileColId] = useState<string>(kanbanColumns[0]?.id || '');
-
-  const jumpToColumn = (colId: string, index: number) => {
-    setActiveMobileColId(colId);
-    const scroller = kanbanScrollRef.current;
-    if (!scroller) return;
-    const colEl = scroller.children[index] as HTMLElement | undefined;
-    if (colEl) {
-      scroller.scrollTo({ left: Math.max(0, colEl.offsetLeft - 12), behavior: 'smooth' });
-    }
-  };
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -196,53 +213,44 @@ export function KanbanView() {
         </div>
 
         <div className="clean-view-actions">
-          <div className="desktop-only">
-            <CustomSelect
-              size="sm"
-              ariaLabel="Filtrar cartões por lista de tarefas"
-              value={listFilter}
-              onChange={(val) => setListFilter(val)}
-              style={{ minWidth: 152 }}
-              options={[
-                { value: 'all', label: 'Todas as listas' },
-                ...lists.map((l) => ({ value: l.id, label: l.name, dotColor: l.color }))
-              ]}
-            />
-          </div>
+          <CustomSelect
+            size="sm"
+            ariaLabel="Filtrar cartões por lista de tarefas"
+            value={listFilter}
+            onChange={(val) => setListFilter(val)}
+            style={{ minWidth: 140, maxWidth: '52vw' }}
+            options={[
+              { value: 'all', label: 'Todas as listas' },
+              ...lists.map((l) => ({ value: l.id, label: l.name }))
+            ]}
+          />
 
-          <button type="button" className="clean-btn primary desktop-only" onClick={() => setNewColOpen(true)}>
-            <Plus size={15} aria-hidden="true" />
-            <span>Nova coluna</span>
-          </button>
-
-          <AccountMenuControls placement="mobile-header" />
+          <NewItemMenuButton
+            taskDefaults={{
+              listId: listFilter !== 'all' ? listFilter : undefined
+            }}
+          />
         </div>
       </header>
 
-      {kanbanColumns.length > 1 && (
-        <div className="mobile-only-strip kanban-jump-strip" role="tablist" aria-label="Colunas do quadro">
-          {kanbanColumns.map((col, idx) => {
-            const count = boardItems.filter((i) => i.kanbanColumnId === col.id).length;
-            const active = (activeMobileColId || kanbanColumns[0]?.id) === col.id;
-            return (
-              <button
-                key={col.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`smart-tab ${active ? 'active' : ''}`}
-                onClick={() => jumpToColumn(col.id, idx)}
-              >
-                <span className="dot" aria-hidden="true" style={{ background: col.color, width: 7, height: 7 }} />
-                <span>{col.name}</span>
-                <span className="mono" style={{ opacity: 0.72, fontSize: 11 }}>{count}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      <div className="kanban-scroll" ref={kanbanScrollRef}>
+      <div
+        ref={boardScrollRef}
+        className={`kanban-scroll ${isPanning ? 'is-panning' : ''}`}
+        onMouseDown={(e) => {
+          if (e.button !== 0) return;
+          const target = e.target as HTMLElement;
+          if (target.closest('.kanban-card, button, a, input, select, textarea, [role="button"], .kanban-sort-wrap, .ui-popover')) {
+            return;
+          }
+          const el = boardScrollRef.current;
+          if (!el || el.scrollWidth <= el.clientWidth) return;
+          panRef.current = {
+            startX: e.clientX,
+            startScrollLeft: el.scrollLeft,
+            active: false
+          };
+        }}
+      >
         {kanbanColumns.map((col) => {
           const sortMode = colSortBy[col.id] || 'manual';
           const cards = sortKanbanCards(
@@ -289,7 +297,6 @@ export function KanbanView() {
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
-                  <span className="dot" style={{ background: col.color, width: 9, height: 9 }} />
                   <button
                     type="button"
                     onClick={() => setEditingCol(col)}
@@ -304,7 +311,7 @@ export function KanbanView() {
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap'
                     }}
-                    title="Clique para editar nome ou cor da coluna"
+                    title="Clique para editar coluna"
                   >
                     {col.name}
                   </button>
@@ -338,20 +345,10 @@ export function KanbanView() {
                       onSelect={(mode) => setColumnSort(col.id, mode)}
                     />
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-icon btn-sm"
-                    style={{ width: 26, minHeight: 26 }}
-                    onClick={() => deleteColumn(col.id)}
-                    aria-label={`Excluir coluna ${col.name}`}
-                    title={`Excluir coluna ${col.name}`}
-                  >
-                    <X size={14} aria-hidden="true" />
-                  </button>
                 </div>
               </div>
 
-              <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: 10, display: 'flex', flexDirection: 'column', gap: 10, minHeight: 80 }}>
+              <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: 10, display: 'flex', flexDirection: 'column', gap: 8, minHeight: 80 }}>
                 {cards.length === 0 ? (
                   <div style={{ borderRadius: 12, border: '1px dashed var(--border)', padding: 18, textAlign: 'center', fontSize: 12, color: 'var(--muted)' }}>
                     Nenhum cartão nesta coluna
@@ -359,24 +356,63 @@ export function KanbanView() {
                 ) : (
                   cards.map((card) => {
                     const reminderStatus = getReminderStatus(card);
-                    const statusClass = reminderStatus !== 'none' ? reminderStatus : '';
                     const stats = getChecklistStats(card);
-
-                    const dropPosClass =
-                      cardDropTarget?.id === card.id
-                        ? cardDropTarget.pos === 'before'
-                          ? 'drop-before'
-                          : 'drop-after'
-                        : '';
-                    const hasCardMeta = Boolean(
-                      (card.reminderEnabled && card.reminderAt) ||
-                      (card.isProject && card.comments.length > 0)
-                    );
+                    const timeLabel =
+                      card.reminderEnabled && card.reminderAt
+                        ? formatReminderShort(card.reminderAt, Boolean(card.reminderAllDay))
+                        : null;
+                    const showProgress = card.isProject && stats.total > 0;
+                    const showMobileMove = kanbanColumns.length > 1;
+                    const footer =
+                      showProgress || showMobileMove ? (
+                        <>
+                          {showProgress && (
+                            <div className="progress-track">
+                              <div
+                                className={`progress-fill ${stats.pct === 100 ? 'complete' : ''}`}
+                                style={{ width: `${stats.pct}%` }}
+                              />
+                            </div>
+                          )}
+                          {showMobileMove && (
+                            <div className="kanban-card-mobile-actions">
+                              <button
+                                type="button"
+                                className="kanban-move-pill"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setMovingCard(card);
+                                }}
+                              >
+                                <ArrowRightLeft size={12} aria-hidden="true" />
+                                <span>Mover</span>
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      ) : undefined;
 
                     return (
-                      <div
+                      <AgendaItemCard
                         key={card.id}
+                        variant="task"
+                        task={card}
+                        to={`/kanban?item=${encodeURIComponent(card.id)}`}
+                        timeLabel={timeLabel}
+                        timeTone={
+                          reminderStatus === 'overdue'
+                            ? 'danger'
+                            : reminderStatus === 'past-time'
+                              ? 'warn'
+                              : 'default'
+                        }
+                        isOverdueTone={reminderStatus === 'overdue'}
+                        showComments={card.isProject}
+                        clickableContainer
+                        className="kanban-sched-card"
                         draggable
+                        isDragging={draggingId === card.id}
+                        dropPosition={cardDropTarget?.id === card.id ? cardDropTarget.pos : null}
                         onDragStart={(e) => {
                           setDraggingId(card.id);
                           e.dataTransfer.effectAllowed = 'move';
@@ -420,138 +456,14 @@ export function KanbanView() {
                           setDropColId(null);
                           setCardDropTarget(null);
                         }}
-                        onClick={(e) => {
-                          if ((e.target as HTMLElement).closest('button, select, a, input')) return;
-                          if (e.ctrlKey || e.metaKey) {
-                            window.open(`/kanban?item=${encodeURIComponent(card.id)}`, '_blank', 'noopener');
-                            return;
-                          }
-                          openItemModal(card.id);
-                        }}
-                        className={`kanban-card ${draggingId === card.id ? 'dragging' : ''} ${dropPosClass}`}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                          <button
-                            type="button"
-                            className={`check-circle ${statusClass} ${card.completed ? 'done' : ''}`}
-                            style={{ marginTop: 1, width: 16, height: 16 }}
-                            aria-label={card.completed ? `Reabrir ${card.title}` : `Concluir ${card.title}`}
-                            aria-pressed={card.completed}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void toggleItemCompleted(card.id);
-                            }}
-                          >
-                            {card.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
-                          </button>
-                          <Link
-                            to={`/kanban?item=${encodeURIComponent(card.id)}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-                                e.preventDefault();
-                                openItemModal(card.id);
-                              }
-                            }}
-                            style={{
-                              flex: 1,
-                              minWidth: 0,
-                              fontSize: 13,
-                              fontWeight: 500,
-                              lineHeight: 1.35,
-                              wordBreak: 'break-word',
-                              textDecoration: card.completed ? 'line-through' : 'none',
-                              opacity: card.completed ? 0.6 : 1
-                            }}
-                          >
-                            {card.title}
-                          </Link>
-                          <button
-                            type="button"
-                            className={`star-btn star-btn-compact ${card.starred ? 'active' : ''}`}
-                            style={{ marginTop: -3, marginRight: -4 }}
-                            aria-label={card.starred ? `Remover ${card.title} dos favoritos` : `Marcar ${card.title} como favorito`}
-                            aria-pressed={card.starred}
-                            title={card.starred ? 'Remover dos favoritos' : 'Favoritar'}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void toggleItemStarred(card.id);
-                            }}
-                          >
-                            <Star size={13} fill={card.starred ? 'currentColor' : 'none'} aria-hidden="true" />
-                          </button>
-                        </div>
-
-                        {card.isProject && stats.total > 0 && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <div className="progress-track">
-                              <div className={`progress-fill ${stats.pct === 100 ? 'complete' : ''}`} style={{ width: `${stats.pct}%` }} />
-                            </div>
-                            <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-                              {stats.done}/{stats.total}
-                            </span>
-                          </div>
-                        )}
-
-                        {hasCardMeta && (
-                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: '0.75rem', color: 'var(--muted)' }}>
-                            {card.reminderEnabled && card.reminderAt && (
-                              <span
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 3,
-                                  color:
-                                    reminderStatus === 'overdue'
-                                      ? 'var(--error-text)'
-                                      : reminderStatus === 'past-time'
-                                        ? 'var(--warning-text)'
-                                        : 'var(--muted)',
-                                  fontWeight: reminderStatus !== 'none' ? 600 : 400
-                                }}
-                              >
-                                <Bell size={12} aria-hidden="true" /> {formatReminderShort(card.reminderAt, card.reminderAllDay)}
-                                {isRecurringTask(card) && <Repeat size={11} aria-hidden="true" />}
-                              </span>
-                            )}
-                            {card.isProject && card.comments.length > 0 && (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                                <MessageSquare size={12} aria-hidden="true" /> {card.comments.length}
-                              </span>
-                            )}
-                          </div>
-                        )}
-
-                        {kanbanColumns.length > 1 && (
-                          <div className="kanban-card-mobile-actions">
-                            <button
-                              type="button"
-                              className="kanban-move-pill"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setMovingCard(card);
-                              }}
-                            >
-                              <ArrowRightLeft size={12} aria-hidden="true" />
-                              <span>Mover</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                        onOpen={() => openItemModal(card.id)}
+                        onToggleComplete={() => void toggleItemCompleted(card.id)}
+                        onToggleStar={() => void toggleItemStarred(card.id)}
+                        footer={footer}
+                      />
                     );
                   })
                 )}
-              </div>
-
-              <div style={{ padding: 8, borderTop: '1px solid var(--border)', flexShrink: 0 }}>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ width: '100%' }}
-                  onClick={() => openNewItemModal({ kanbanColumnId: col.id, isProject: false })}
-                >
-                  <Plus size={14} aria-hidden="true" /> Adicionar cartão
-                </button>
               </div>
             </div>
           );
@@ -585,12 +497,10 @@ export function KanbanView() {
         open={newColOpen}
         title="Nova coluna no Quadro"
         placeholder="Ex: Backlog, Aguardando Cliente…"
-        checkboxLabel="Mostrar no Acompanhamento"
-        checkboxHelp="Exibe os cartões desta coluna como um bloco no painel lateral."
-        initialChecked={false}
+        showColor={false}
         onClose={() => setNewColOpen(false)}
-        onSubmit={(name, color, showInTracking) => {
-          void createColumn(name, color, showInTracking);
+        onSubmit={(name) => {
+          void createColumn(name, '#475569');
         }}
       />
 
@@ -600,14 +510,19 @@ export function KanbanView() {
         placeholder="Nome da coluna"
         submitLabel="Salvar"
         initialName={editingCol?.name || ''}
-        initialColor={editingCol?.color || '#2563eb'}
-        checkboxLabel="Mostrar no Acompanhamento"
-        checkboxHelp="Exibe os cartões desta coluna como um bloco no painel lateral."
-        initialChecked={Boolean(editingCol?.showInTracking)}
+        showColor={false}
+        deleteLabel="Excluir coluna"
+        onDelete={
+          editingCol
+            ? () => {
+                void deleteColumn(editingCol.id);
+              }
+            : undefined
+        }
         onClose={() => setEditingCol(null)}
-        onSubmit={(name, color, showInTracking) => {
+        onSubmit={(name) => {
           if (editingCol) {
-            void updateColumn({ ...editingCol, name, color, showInTracking });
+            void updateColumn({ ...editingCol, name });
           }
         }}
       />
@@ -652,7 +567,6 @@ export function KanbanView() {
                   setMovingCard(null);
                 }}
               >
-                <span className="dot" aria-hidden="true" style={{ background: col.color, width: 10, height: 10, flexShrink: 0 }} />
                 <span style={{ flex: 1, fontWeight: 600, fontSize: '0.9rem', textAlign: 'left' }}>{col.name}</span>
                 {isCurrent && <Check size={16} color="var(--primary-text)" aria-hidden="true" />}
               </button>

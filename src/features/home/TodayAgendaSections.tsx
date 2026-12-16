@@ -1,0 +1,334 @@
+import { useMemo, useState } from 'react';
+import type { CalendarEvent, TaskItem } from '../../../shared/types';
+import { useWorkspace } from '../../context/WorkspaceContext';
+import { AgendaItemCard } from '../../components/ui/AgendaItemCard';
+import {
+  formatReminderShort,
+  getReminderSortTimestamp,
+  getReminderStatus,
+  isOverdue,
+  pad,
+  toDateStr,
+  WEEKDAYS_SHORT
+} from '../../utils/dates';
+import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
+import { expandEventsForDate, expandTasksForDate, type ExpandedCalendarEvent } from '../../utils/recurrence';
+
+export type AgendaEntry =
+  | { kind: 'holiday'; time: '00:00'; allDay: true; raw: BrazilHoliday }
+  | { kind: 'event'; time: string; allDay: boolean; raw: ExpandedCalendarEvent }
+  | {
+      kind: 'task';
+      time: string;
+      allDay: boolean;
+      raw: TaskItem;
+      isProjectedOccurrence: boolean;
+      isRecurring: boolean;
+      occurrenceDate: string;
+    };
+
+export function getEntriesForDate(
+  dateStr: string,
+  events: CalendarEvent[],
+  items: TaskItem[],
+  showBrazilHolidays: boolean
+): AgendaEntry[] {
+  const entries: AgendaEntry[] = [];
+  if (showBrazilHolidays) {
+    getBrazilHolidaysForDate(dateStr).forEach((h) =>
+      entries.push({ kind: 'holiday', time: '00:00', allDay: true, raw: h })
+    );
+  }
+  expandEventsForDate(events, dateStr).forEach((e) =>
+    entries.push({ kind: 'event', time: e.allDay ? '00:00' : e.startTime || '09:00', allDay: e.allDay, raw: e })
+  );
+  expandTasksForDate(items, dateStr).forEach((t) =>
+    entries.push({
+      kind: 'task',
+      time: t.time,
+      allDay: t.allDay,
+      raw: t.item,
+      isProjectedOccurrence: t.isProjectedOccurrence,
+      isRecurring: t.isRecurring,
+      occurrenceDate: t.occurrenceDate
+    })
+  );
+
+  entries.sort((a, b) => {
+    if (a.kind === 'holiday' && b.kind !== 'holiday') return -1;
+    if (b.kind === 'holiday' && a.kind !== 'holiday') return 1;
+    return a.allDay === b.allDay ? a.time.localeCompare(b.time) : a.allDay ? -1 : 1;
+  });
+  return entries;
+}
+
+interface TodayAgendaSectionsProps {
+  selectedDateStr?: string;
+  compact?: boolean;
+  onItemNavigate?: () => void;
+}
+
+export function TodayAgendaSections({
+  selectedDateStr,
+  compact = false,
+  onItemNavigate
+}: TodayAgendaSectionsProps) {
+  const {
+    events,
+    items,
+    showBrazilHolidays,
+    holidaysVersion,
+    editingItemId,
+    openEventModal,
+    openItemModal,
+    toggleItemCompleted,
+    toggleItemStarred
+  } = useWorkspace();
+
+  const now = new Date();
+  const todayStr = toDateStr(now);
+  const activeDateStr = selectedDateStr || todayStr;
+  const nowTimeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const isViewingToday = activeDateStr === todayStr;
+
+  const [homeFilter, setHomeFilter] = useState<'all' | 'today' | 'overdue'>('today');
+
+  const selectedDate = useMemo(() => {
+    const [y, m, d] = activeDateStr.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }, [activeDateStr]);
+
+  const entries = useMemo(
+    () => getEntriesForDate(activeDateStr, events, items, showBrazilHolidays),
+    [activeDateStr, events, items, showBrazilHolidays, holidaysVersion]
+  );
+
+  const overdueItems = useMemo(
+    () =>
+      items
+        .filter((i) => isOverdue(i))
+        .sort((a, b) => getReminderSortTimestamp(a) - getReminderSortTimestamp(b)),
+    [items]
+  );
+
+  const untimedItems = useMemo(
+    () => items.filter((i) => !i.completed && (!i.reminderEnabled || !i.reminderAt)).slice(0, 8),
+    [items]
+  );
+
+  const nowInsertIndex = useMemo(() => {
+    if (!isViewingToday) return -1;
+    return entries.findIndex((e) => !e.allDay && e.time > nowTimeStr);
+  }, [entries, isViewingToday, nowTimeStr]);
+
+  const totalTodayCount = entries.length + (isViewingToday ? untimedItems.length : 0);
+
+  const renderAgendaEntry = (entry: AgendaEntry, checkPast = isViewingToday) => {
+    if (entry.kind === 'holiday') {
+      return <AgendaItemCard key={entry.raw.id} variant="holiday" holiday={entry.raw} />;
+    }
+
+    if (entry.kind === 'event') {
+      const ev = entry.raw;
+      const isPast = checkPast && !ev.allDay && (ev.endTime || ev.startTime) < nowTimeStr;
+      return (
+        <AgendaItemCard
+          key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
+          variant="event"
+          event={ev}
+          isPast={isPast}
+          onOpen={() => {
+            openEventModal(ev.sourceId, ev.occurrenceDate);
+            onItemNavigate?.();
+          }}
+        />
+      );
+    }
+
+    const task = entry.raw;
+    const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
+    const isPast = checkPast && !entry.allDay && entry.time < nowTimeStr && !task.completed;
+    const isSelected = editingItemId === task.id;
+
+    return (
+      <AgendaItemCard
+        key={`it_${task.id}_${entry.occurrenceDate}`}
+        variant="task"
+        task={task}
+        timeLabel={entry.allDay ? 'Dia inteiro' : entry.time}
+        timeTone={status === 'overdue' ? 'danger' : isPast ? 'warn' : 'default'}
+        isSelected={isSelected}
+        isProjectedOccurrence={entry.isProjectedOccurrence}
+        isRecurring={entry.isRecurring}
+        onOpen={() => {
+          openItemModal(task.id);
+          onItemNavigate?.();
+        }}
+        onToggleComplete={() => void toggleItemCompleted(task.id)}
+        onToggleStar={() => void toggleItemStarred(task.id)}
+      />
+    );
+  };
+
+  const overdueList = (
+    <div className="sched-day-list">
+      {overdueItems.map((task) => (
+        <AgendaItemCard
+          key={task.id}
+          variant="task"
+          task={task}
+          isOverdueTone
+          timeLabel={formatReminderShort(task.reminderAt, Boolean(task.reminderAllDay))}
+          timeTone="danger"
+          isSelected={editingItemId === task.id}
+          onOpen={() => {
+            openItemModal(task.id);
+            onItemNavigate?.();
+          }}
+          onToggleComplete={() => void toggleItemCompleted(task.id)}
+          onToggleStar={() => void toggleItemStarred(task.id)}
+        />
+      ))}
+    </div>
+  );
+
+  const todayList = (
+    <div className="sched-day-list">
+      {totalTodayCount === 0 ? (
+        <div style={{ padding: '10px 4px', color: 'var(--muted)', fontSize: '0.875rem' }}>
+          Dia livre — nenhum evento ou tarefa agendada.
+        </div>
+      ) : (
+        <>
+          {isViewingToday &&
+            untimedItems.map((task) => (
+              <AgendaItemCard
+                key={`untimed_${task.id}`}
+                variant="task"
+                task={task}
+                isSelected={editingItemId === task.id}
+                onOpen={() => {
+                  openItemModal(task.id);
+                  onItemNavigate?.();
+                }}
+                onToggleComplete={() => void toggleItemCompleted(task.id)}
+                onToggleStar={() => void toggleItemStarred(task.id)}
+              />
+            ))}
+
+          {entries.map((entry, idx) => (
+            <div
+              key={
+                entry.kind === 'holiday'
+                  ? entry.raw.id
+                  : entry.kind === 'event'
+                    ? `e_${entry.raw.sourceId}_${idx}`
+                    : `t_${entry.raw.id}_${idx}`
+              }
+              style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+            >
+              {isViewingToday && idx === nowInsertIndex && (
+                <div className="sched-now-line" aria-label={`Agora, ${nowTimeStr}`}>
+                  <span>{nowTimeStr}</span>
+                </div>
+              )}
+              {renderAgendaEntry(entry, isViewingToday)}
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+
+  if (compact) {
+    return (
+      <>
+        {overdueItems.length > 0 && (
+          <section className="clean-group is-compact" aria-label="Atrasadas">
+            <div className="clean-group-head">
+              <span style={{ color: 'var(--error-text)' }}>Atrasadas</span>
+              <span className="clean-group-cnt danger">{overdueItems.length}</span>
+            </div>
+            {overdueList}
+          </section>
+        )}
+
+        <section className="clean-group is-compact" aria-label={isViewingToday ? 'Hoje' : 'Agenda'}>
+          <div className="clean-group-head">
+            <span>{isViewingToday ? 'Hoje' : 'Agenda'}</span>
+            <span className="clean-group-cnt">{totalTodayCount}</span>
+          </div>
+          {todayList}
+        </section>
+      </>
+    );
+  }
+
+  const hasOverdue = overdueItems.length > 0;
+  const activeFilter = hasOverdue ? homeFilter : 'today';
+  const showOverdue = hasOverdue && (activeFilter === 'all' || activeFilter === 'overdue');
+  const showToday = activeFilter === 'all' || activeFilter === 'today';
+
+  return (
+    <div className="home-agenda-wrap">
+      {hasOverdue && (
+        <div className="home-seg-control" role="tablist" aria-label="Filtrar agenda">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeFilter === 'all'}
+            className={`home-seg-btn ${activeFilter === 'all' ? 'is-active' : ''}`}
+            onClick={() => setHomeFilter('all')}
+          >
+            Tudo
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeFilter === 'today'}
+            className={`home-seg-btn is-today ${activeFilter === 'today' ? 'is-active' : ''}`}
+            onClick={() => setHomeFilter('today')}
+          >
+            {isViewingToday ? 'Hoje' : 'Dia'}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeFilter === 'overdue'}
+            className={`home-seg-btn is-overdue ${activeFilter === 'overdue' ? 'is-active' : ''}`}
+            onClick={() => setHomeFilter('overdue')}
+          >
+            {hasOverdue && <span className="home-seg-dot" aria-hidden="true" />}
+            <span>Atrasadas</span>
+          </button>
+        </div>
+      )}
+
+      {showOverdue && (
+        <section className="home-overdue-section" aria-label="Atrasadas">
+          <div className="sched-day-row home-overdue-row">
+            <div aria-hidden="true" />
+            {overdueList}
+          </div>
+        </section>
+      )}
+
+      {showToday && (
+        <section
+          className={`clean-group home-today-group ${showOverdue ? 'has-divider' : ''}`}
+          aria-label={isViewingToday ? 'Hoje' : 'Agenda'}
+        >
+          <div className={`sched-day-row ${isViewingToday ? 'today' : ''} home-sched-row`}>
+            <div className="sched-day-badge">
+              <small>{WEEKDAYS_SHORT[selectedDate.getDay()]}</small>
+              <b>{selectedDate.getDate()}</b>
+            </div>
+            {todayList}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

@@ -701,7 +701,7 @@ export function TopSearchBar() {
           type="button"
           className="btn btn-ghost btn-sm"
           onClick={handleToggleRight}
-          aria-label={`Alternar painel de Acompanhamento${
+          aria-label={`Alternar painel Hoje${
             overdueCount > 0 && pastTimeCount > 0
               ? ` (${overdueCount} atrasadas, ${pastTimeCount} com horário vencido)`
               : overdueCount > 0
@@ -711,7 +711,7 @@ export function TopSearchBar() {
                   : ''
           }`}
           aria-expanded={rightPanelOpen || mobileDrawerOpen}
-          title="Expandir ou ocultar painel de Acompanhamento (Alt+B)"
+          title="Expandir ou ocultar painel Hoje (Alt+B)"
           style={{ padding: '0 8px' }}
         >
           {overdueCount > 0 ? (

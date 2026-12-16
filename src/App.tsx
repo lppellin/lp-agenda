@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { X } from 'lucide-react';
+import { AlertCircle, Check, Info, X } from 'lucide-react';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { shouldIgnoreSingleKeyShortcut } from './utils/shortcuts';
 import { LeftNavRail, MobileBottomNav } from './components/layout/LeftNavRail';
-import { TaskDetailPanel } from './components/layout/TaskDetailPanel';
+import { AccountMenuControls } from './components/layout/AccountMenuControls';
 import { PullToRefresh } from './components/layout/PullToRefresh';
 import { ItemModal } from './components/modals/ItemModal';
 import { EventModal } from './components/modals/EventModal';
@@ -47,53 +47,47 @@ function ToastStack() {
   const { toasts, dismissToast } = useWorkspace();
   return (
     <div className="toast-stack" role="status" aria-live="polite" aria-atomic="false">
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          className="toast"
-          role={t.tone === 'error' ? 'alert' : undefined}
-          style={{
-            borderColor:
-              t.tone === 'error' ? 'var(--error)' : t.tone === 'success' ? 'var(--success)' : 'var(--border-control)'
-          }}
-        >
-          <span
-            className="dot"
-            aria-hidden="true"
-            style={{
-              marginTop: 5,
-              background:
-                t.tone === 'error' ? 'var(--error)' : t.tone === 'success' ? 'var(--success)' : 'var(--primary)'
-            }}
-          />
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontWeight: 600 }}>{t.title}</div>
-            {t.subtitle && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{t.subtitle}</div>}
-          </div>
-          {t.action && (
+      {toasts.map((t) => {
+        const tone = t.tone || 'info';
+        const ToneIcon = tone === 'error' ? AlertCircle : tone === 'success' ? Check : Info;
+        return (
+          <div
+            key={t.id}
+            className="toast"
+            role={tone === 'error' ? 'alert' : undefined}
+          >
+            <span className={`toast-icon-badge is-${tone}`} aria-hidden="true">
+              <ToneIcon size={14} strokeWidth={2.25} />
+            </span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontWeight: 600, lineHeight: 1.3 }}>{t.title}</div>
+              {t.subtitle && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{t.subtitle}</div>}
+            </div>
+            {t.action && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ minHeight: 28, padding: '2px 10px', flexShrink: 0 }}
+                onClick={() => {
+                  t.action?.onClick();
+                  dismissToast(t.id);
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
             <button
               type="button"
-              className="btn btn-sm"
-              style={{ minHeight: 26, padding: '2px 8px', flexShrink: 0 }}
-              onClick={() => {
-                t.action?.onClick();
-                dismissToast(t.id);
-              }}
+              className="btn btn-icon btn-sm"
+              style={{ border: 0, width: 26, minHeight: 26, flexShrink: 0, color: 'var(--muted)' }}
+              aria-label="Fechar notificação"
+              onClick={() => dismissToast(t.id)}
             >
-              {t.action.label}
+              <X size={14} aria-hidden="true" />
             </button>
-          )}
-          <button
-            type="button"
-            className="btn btn-icon btn-sm"
-            style={{ border: 0, width: 26, minHeight: 26, flexShrink: 0, color: 'var(--muted)' }}
-            aria-label="Fechar notificação"
-            onClick={() => dismissToast(t.id)}
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
-        </div>
-      ))}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -103,10 +97,6 @@ function GlobalShortcuts() {
   const {
     leftSidebarOpen,
     setLeftSidebarOpen,
-    rightPanelOpen,
-    setRightPanelOpen,
-    mobileDrawerOpen,
-    setMobileDrawerOpen,
     openNewItemModal,
     setSearchOpen
   } = useWorkspace();
@@ -132,17 +122,6 @@ function GlobalShortcuts() {
         return;
       }
 
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.code === 'KeyB' || key === 'b')) {
-        if (isEditable) return;
-        e.preventDefault();
-        if (window.innerWidth >= 960) {
-          setRightPanelOpen(!rightPanelOpen);
-        } else {
-          setMobileDrawerOpen(!mobileDrawerOpen);
-        }
-        return;
-      }
-
       if (shouldIgnoreSingleKeyShortcut(e)) return;
 
       if (key === 'n') {
@@ -152,7 +131,6 @@ function GlobalShortcuts() {
       } else if (key === 'h') {
         e.preventDefault();
         setSearchOpen(false);
-        setRightPanelOpen(true);
         navigate('/');
       } else if (key === 'c') {
         e.preventDefault();
@@ -179,10 +157,6 @@ function GlobalShortcuts() {
     navigate,
     leftSidebarOpen,
     setLeftSidebarOpen,
-    rightPanelOpen,
-    setRightPanelOpen,
-    mobileDrawerOpen,
-    setMobileDrawerOpen,
     openNewItemModal,
     setSearchOpen
   ]);
@@ -255,6 +229,10 @@ function AppShell() {
       <DeepLinkSync />
       <GlobalShortcuts />
 
+      <div className="mobile-top-bar mobile-only">
+        <AccountMenuControls placement="mobile-header" />
+      </div>
+
       <div className="workspace-body">
         <LeftNavRail />
 
@@ -263,8 +241,6 @@ function AppShell() {
             <AnimatedRoutes />
           </PullToRefresh>
         </main>
-
-        <TaskDetailPanel />
       </div>
 
       <MobileBottomNav />

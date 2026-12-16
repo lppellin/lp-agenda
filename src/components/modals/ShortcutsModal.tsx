@@ -14,7 +14,7 @@ const GLOBAL_SHORTCUTS: ShortcutRow[] = [
   { keys: ['N'], description: 'Criar nova tarefa' },
   { keys: ['J'], description: 'Abrir Favoritos' },
   { keys: ['Ctrl B'], description: 'Abrir / fechar menu esquerdo' },
-  { keys: ['Alt B'], description: 'Abrir / fechar barra direita (Acompanhamento)' },
+  { keys: ['Alt B'], description: 'Abrir / fechar painel Hoje' },
   { keys: ['Ctrl K'], description: 'Pesquisar na conta inteira' },
   { keys: ['Ctrl Z', 'Ctrl Y'], description: 'Desfazer / Refazer' }
 ];

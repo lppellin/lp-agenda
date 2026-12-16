@@ -8,19 +8,18 @@ import {
   ChevronRight,
   MoreHorizontal,
   Plus,
-  Repeat,
   X
 } from 'lucide-react';
-import type { TaskItem } from '../../../shared/types';
+import { getEventEffectiveColor, getItemEffectiveColor, type TaskItem } from '../../../shared/types';
 import { useWorkspace, type CalViewMode } from '../../context/WorkspaceContext';
 import { ModalDialog } from '../../components/modals/ModalDialog';
 import { MobileCreateSheet } from '../../components/modals/MobileCreateSheet';
+import { AgendaItemCard } from '../../components/ui/AgendaItemCard';
 import { MiniCalendar } from '../../components/ui/MiniCalendar';
 import { NewItemMenuButton } from '../../components/ui/NewItemMenuButton';
-import { AccountMenuControls } from '../../components/layout/AccountMenuControls';
-import { getChecklistStats, getReminderStatus, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
+import { getReminderStatus, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
-import { expandEventsForDate, expandTasksForDate, formatExpandedEventTime, type ExpandedCalendarEvent } from '../../utils/recurrence';
+import { expandEventsForDate, expandTasksForDate, type ExpandedCalendarEvent } from '../../utils/recurrence';
 import { shouldIgnoreSingleKeyShortcut } from '../../utils/shortcuts';
 import { usePresence } from '../../utils/usePresence';
 
@@ -48,11 +47,15 @@ export function CalendarView() {
     setCalendarCursor: setCursor,
     showCalendarEvents,
     showCalendarReminders,
+    showCalendarProjects,
     showBrazilHolidays,
     calendarLayers,
+    typeColors,
+    editingItemId,
     openEventModal,
     openItemModal,
-    toggleItemCompleted
+    toggleItemCompleted,
+    toggleItemStarred
   } = useWorkspace();
 
   const holidayColor = calendarLayers.holidays.color;
@@ -61,6 +64,12 @@ export function CalendarView() {
   const [dayDetailDate, setDayDetailDate] = useState<string | null>(null);
   const [selectedMonthDate, setSelectedMonthDate] = useState<string>(() => toDateStr(new Date()));
   const [mobileMiniOpen, setMobileMiniOpen] = useState(false);
+
+  useEffect(() => {
+    if (view === 'month') {
+      setMobileMiniOpen(false);
+    }
+  }, [view]);
   const [mobileViewMenuOpen, setMobileViewMenuOpen] = useState(false);
   const [swipeDragX, setSwipeDragX] = useState(0);
   const [swipeAnim, setSwipeAnim] = useState<'next' | 'prev' | null>(null);
@@ -71,6 +80,8 @@ export function CalendarView() {
   const todayColRef = useRef<HTMLDivElement>(null);
   const agendaScrollRef = useRef<HTMLDivElement>(null);
   const todayAgendaRef = useRef<HTMLDivElement>(null);
+  const dayScrollRef = useRef<HTMLDivElement>(null);
+  const monthAgendaRef = useRef<HTMLDivElement>(null);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
   const suppressWeekClickRef = useRef(false);
   const weekDragCleanupRef = useRef<(() => void) | null>(null);
@@ -125,8 +136,10 @@ export function CalendarView() {
           out.push({ kind: 'event', time: e.allDay ? '00:00' : e.startTime || '09:00', allDay: e.allDay, raw: e })
         );
       }
-      if (showCalendarReminders) {
-        expandTasksForDate(items, dateStr).forEach((t) =>
+      if (showCalendarReminders || showCalendarProjects) {
+        expandTasksForDate(items, dateStr).forEach((t) => {
+          if (t.item.isProject && !showCalendarProjects) return;
+          if (!t.item.isProject && !showCalendarReminders) return;
           out.push({
             kind: 'task',
             time: t.time,
@@ -135,8 +148,8 @@ export function CalendarView() {
             isProjectedOccurrence: t.isProjectedOccurrence,
             isRecurring: t.isRecurring,
             occurrenceDate: t.occurrenceDate
-          })
-        );
+          });
+        });
       }
       return out.sort((a, b) => {
         if (a.kind === 'holiday' && b.kind !== 'holiday') return -1;
@@ -144,7 +157,7 @@ export function CalendarView() {
         return a.allDay === b.allDay ? a.time.localeCompare(b.time) : a.allDay ? -1 : 1;
       });
     },
-    [showBrazilHolidays, showCalendarEvents, showCalendarReminders, events, items]
+    [showBrazilHolidays, showCalendarEvents, showCalendarReminders, showCalendarProjects, events, items]
   );
 
   const handleDayClick = (dateStr: string) => {
@@ -163,19 +176,47 @@ export function CalendarView() {
     handleDayClick(dateStr);
   };
 
-  useEffect(() => {
-    if (view !== 'week') return;
-    const raf = requestAnimationFrame(() => {
+  const stopMomentumAndScroll = useCallback((el: HTMLElement | null, opts: { left?: number; top?: number }) => {
+    if (!el) return;
+    const prevOverflow = el.style.overflow;
+    el.style.overflow = 'hidden';
+    void el.offsetHeight;
+    if (opts.left !== undefined) el.scrollLeft = opts.left;
+    if (opts.top !== undefined) el.scrollTop = opts.top;
+    el.style.overflow = prevOverflow;
+  }, []);
+
+  const scrollToTodayImmediate = useCallback(() => {
+    if (view === 'week') {
       const container = weekScrollRef.current;
       const target = todayColRef.current;
       if (!container || !target) return;
       const maxScroll = container.scrollWidth - container.clientWidth;
-      if (maxScroll <= 0) return;
+      if (maxScroll <= 0) {
+        stopMomentumAndScroll(container, { left: 0 });
+        return;
+      }
       const desired = target.offsetLeft - (container.clientWidth - target.clientWidth) / 2;
-      container.scrollTo({ left: Math.max(0, Math.min(maxScroll, desired)), behavior: 'auto' });
+      stopMomentumAndScroll(container, { left: Math.max(0, Math.min(maxScroll, desired)) });
+    } else if (view === 'agenda') {
+      const container = agendaScrollRef.current;
+      const target = todayAgendaRef.current;
+      if (!container) return;
+      stopMomentumAndScroll(container, { top: target ? target.offsetTop : 0 });
+    } else if (view === 'day') {
+      stopMomentumAndScroll(dayScrollRef.current, { top: 0 });
+    } else if (view === 'month') {
+      stopMomentumAndScroll(monthAgendaRef.current, { top: 0 });
+    }
+  }, [view, stopMomentumAndScroll]);
+
+  useEffect(() => {
+    if (view !== 'week') return;
+    const raf = requestAnimationFrame(() => {
+      scrollToTodayImmediate();
     });
     return () => cancelAnimationFrame(raf);
-  }, [view, cursor, weekStartsOn]);
+  }, [view, cursor, weekStartsOn, scrollToTodayImmediate]);
 
   useEffect(() => {
     return () => {
@@ -231,10 +272,10 @@ export function CalendarView() {
   useEffect(() => {
     if (view !== 'agenda') return;
     const raf = requestAnimationFrame(() => {
-      todayAgendaRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+      scrollToTodayImmediate();
     });
     return () => cancelAnimationFrame(raf);
-  }, [view, cursor]);
+  }, [view, cursor, scrollToTodayImmediate]);
 
   const navigatePeriod = useCallback(
     (dir: 'prev' | 'next' | 'today') => {
@@ -242,6 +283,10 @@ export function CalendarView() {
         setSwipeAnim(null);
         setCursor(new Date());
         setSelectedMonthDate(toDateStr(new Date()));
+        scrollToTodayImmediate();
+        requestAnimationFrame(() => {
+          scrollToTodayImmediate();
+        });
         return;
       }
       setSwipeAnim(dir);
@@ -269,6 +314,10 @@ export function CalendarView() {
 
   const handlePeriodTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length !== 1) return;
+    if (window.innerWidth < 960 && e.touches[0].clientX >= window.innerWidth - 32) {
+      swipeTouchRef.current = null;
+      return;
+    }
     swipeTouchRef.current = {
       x: e.touches[0].clientX,
       y: e.touches[0].clientY,
@@ -365,6 +414,64 @@ export function CalendarView() {
       : `${start.getDate()} ${MONTHS_PT[start.getMonth()].slice(0, 3).toLowerCase()} – ${end.getDate()} ${MONTHS_PT[end.getMonth()].slice(0, 3).toLowerCase()} ${end.getFullYear()}`;
   }
 
+  const renderCalendarCard = (
+    entry: CalEntry,
+    opts?: { keyPrefix?: string; stopPropagation?: boolean; onBeforeOpen?: () => void }
+  ) => {
+    const prefix = opts?.keyPrefix ? `${opts.keyPrefix}_` : '';
+    const stopPropagation = Boolean(opts?.stopPropagation);
+
+    if (entry.kind === 'holiday') {
+      return (
+        <AgendaItemCard
+          key={`${prefix}${entry.raw.id}`}
+          variant="holiday"
+          holiday={entry.raw}
+        />
+      );
+    }
+
+    if (entry.kind === 'event') {
+      const ev = entry.raw;
+      return (
+        <AgendaItemCard
+          key={`${prefix}ev_${ev.sourceId}_${ev.occurrenceDate}`}
+          variant="event"
+          event={ev}
+          stopPropagation={stopPropagation}
+          onOpen={() => {
+            opts?.onBeforeOpen?.();
+            openEventModal(ev.sourceId, ev.occurrenceDate);
+          }}
+        />
+      );
+    }
+
+    const task = entry.raw;
+    const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
+    return (
+      <AgendaItemCard
+        key={`${prefix}it_${task.id}_${entry.occurrenceDate}`}
+        variant="task"
+        task={task}
+        to={`/calendario?item=${encodeURIComponent(task.id)}`}
+        timeLabel={entry.allDay ? 'Dia inteiro' : entry.time}
+        timeTone={status === 'overdue' ? 'danger' : status === 'past-time' ? 'warn' : 'default'}
+        isOverdueTone={status === 'overdue'}
+        isSelected={editingItemId === task.id}
+        isProjectedOccurrence={entry.isProjectedOccurrence}
+        isRecurring={entry.isRecurring}
+        stopPropagation={stopPropagation}
+        onOpen={() => {
+          opts?.onBeforeOpen?.();
+          openItemModal(task.id);
+        }}
+        onToggleComplete={() => void toggleItemCompleted(task.id)}
+        onToggleStar={() => void toggleItemStarred(task.id)}
+      />
+    );
+  };
+
   /* ==================== MONTH VIEW (Google Calendar Clean Style) ==================== */
   const renderMonth = () => {
     const year = cursor.getFullYear();
@@ -423,7 +530,11 @@ export function CalendarView() {
           const visible = entries.length > maxShow ? entries.slice(0, maxShow - 1) : entries.slice(0, maxShow);
           const dayLabel = d.getDate() === 1 ? `1 ${MONTHS_PT[d.getMonth()].slice(0, 3).toLowerCase()}` : d.getDate();
           const dotColors = entries.slice(0, 3).map((e) =>
-            e.kind === 'event' ? e.raw.color : e.kind === 'holiday' ? holidayColor : calendarLayers.reminders.color
+            e.kind === 'event'
+              ? getEventEffectiveColor(e.raw, typeColors)
+              : e.kind === 'holiday'
+                ? holidayColor
+                : getItemEffectiveColor(e.raw, typeColors)
           );
 
           return (
@@ -489,7 +600,7 @@ export function CalendarView() {
                           }
                         }}
                         className={`cal-ev-line is-allday ${spanClass}`}
-                        style={{ '--ev-c': ev.color } as React.CSSProperties}
+                        style={{ '--ev-c': getEventEffectiveColor(ev, typeColors) } as React.CSSProperties}
                         title={ev.title}
                       >
                         <span className="ev-n" style={{ visibility: showTitle ? 'visible' : 'hidden' }}>
@@ -513,7 +624,7 @@ export function CalendarView() {
                       className="cal-ev-line"
                       title={`${ev.startTime} ${ev.title}`}
                     >
-                      <span className="clean-list-dot" style={{ background: ev.color }} aria-hidden="true" />
+                      <span className="clean-list-dot" style={{ background: getEventEffectiveColor(ev, typeColors) }} aria-hidden="true" />
                       <span className="ev-t">{ev.startTime}</span>
                       <span className="ev-n">{ev.title}</span>
                     </Link>
@@ -541,9 +652,9 @@ export function CalendarView() {
                         width: 10,
                         height: 10,
                         borderRadius: '50%',
-                        border: `1.5px solid ${status === 'overdue' ? 'var(--error)' : task.starred ? 'var(--p-high)' : 'var(--muted)'}`,
+                        border: `1.5px solid ${status === 'overdue' ? 'var(--error)' : getItemEffectiveColor(task, typeColors)}`,
                         flexShrink: 0,
-                        background: task.completed ? 'var(--muted)' : 'transparent'
+                        background: task.completed ? getItemEffectiveColor(task, typeColors) : 'transparent'
                       }}
                       aria-hidden="true"
                     />
@@ -560,7 +671,7 @@ export function CalendarView() {
       </div>
 
       {/* Mobile inline agenda for the selected month day (Google Calendar style) */}
-      <div className="cal-month-mobile-agenda">
+      <div className="cal-month-mobile-agenda" ref={monthAgendaRef}>
         <div className="cal-month-mobile-agenda-head">
           <span>{selectedDayLabel}</span>
           <button
@@ -575,68 +686,7 @@ export function CalendarView() {
           <div className="cal-month-mobile-empty">Dia livre — toque em + Novo para agendar.</div>
         ) : (
           <div className="cal-month-mobile-list">
-            {selectedDayEntries.map((entry) => {
-              if (entry.kind === 'holiday') {
-                return (
-                  <div
-                    key={entry.raw.id}
-                    className="sched-block is-allday"
-                    style={{ '--ev-c': holidayColor } as React.CSSProperties}
-                  >
-                    <span className="sched-block-title">{entry.raw.name}</span>
-                  </div>
-                );
-              }
-              if (entry.kind === 'event') {
-                const ev = entry.raw;
-                return (
-                  <button
-                    key={`m_ev_${ev.sourceId}_${ev.occurrenceDate}`}
-                    type="button"
-                    className={`sched-block ${ev.allDay ? 'is-allday' : ''}`}
-                    style={{ '--ev-c': ev.color, textAlign: 'left', cursor: 'pointer' } as React.CSSProperties}
-                    onClick={() => openEventModal(ev.sourceId, ev.occurrenceDate)}
-                  >
-                    <span className="sched-block-title">{ev.title}</span>
-                    {!ev.allDay && <span className="sched-block-time">{formatExpandedEventTime(ev)}</span>}
-                  </button>
-                );
-              }
-              const task = entry.raw;
-              const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
-              return (
-                <div key={`m_it_${task.id}_${entry.occurrenceDate}`} className="sched-block is-task">
-                  {!entry.isProjectedOccurrence && (
-                    <button
-                      type="button"
-                      className={`clean-chk ${task.starred ? 'p-high' : status === 'overdue' ? 'p-med' : ''} ${task.completed ? 'done' : ''}`}
-                      aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
-                      onClick={() => void toggleItemCompleted(task.id)}
-                    >
-                      {task.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    style={{ flex: 1, minWidth: 0, textAlign: 'left', border: 0, background: 'transparent', cursor: 'pointer', color: 'inherit', padding: 0 }}
-                    onClick={() => openItemModal(task.id)}
-                  >
-                    <div
-                      className="sched-block-title"
-                      style={{
-                        textDecoration: task.completed ? 'line-through' : 'none',
-                        opacity: task.completed ? 0.65 : 1
-                      }}
-                    >
-                      {task.title}
-                    </div>
-                    <div className="sched-block-time" style={{ color: status === 'overdue' ? 'var(--error-text)' : undefined }}>
-                      {entry.allDay ? 'Dia inteiro' : entry.time}
-                    </div>
-                  </button>
-                </div>
-              );
-            })}
+            {selectedDayEntries.map((entry) => renderCalendarCard(entry, { keyPrefix: 'm' }))}
           </div>
         )}
       </div>
@@ -735,99 +785,9 @@ export function CalendarView() {
                       Livre
                     </div>
                   ) : (
-                    entries.map((entry) => {
-                      if (entry.kind === 'holiday') {
-                        const h = entry.raw;
-                        return (
-                          <div
-                            key={h.id}
-                            className="sched-block is-allday"
-                            style={{ '--ev-c': holidayColor } as React.CSSProperties}
-                            title={h.description}
-                          >
-                            <span className="sched-block-title">{h.name}</span>
-                            <span className="sched-block-time">
-                              {h.kind === 'national' ? 'Feriado BR' : 'Ponto facultativo'}
-                            </span>
-                          </div>
-                        );
-                      }
-
-                      if (entry.kind === 'event') {
-                        const ev = entry.raw;
-                        return (
-                          <Link
-                            key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
-                            to={`/calendario?event=${encodeURIComponent(ev.sourceId)}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-                                e.preventDefault();
-                                openEventModal(ev.sourceId, ev.occurrenceDate);
-                              }
-                            }}
-                            className={`sched-block ${ev.allDay ? 'is-allday' : ''}`}
-                            style={{ '--ev-c': ev.color } as React.CSSProperties}
-                          >
-                            <span className="sched-block-title">{ev.title}</span>
-                            <span className="sched-block-time">
-                              {formatExpandedEventTime(ev)}
-                              {ev.isRecurringInstance && ' · Recorrente'}
-                            </span>
-                          </Link>
-                        );
-                      }
-
-                      const task = entry.raw;
-                      const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
-                      const stats = getChecklistStats(task);
-                      return (
-                        <div
-                          key={`it_${task.id}_${entry.occurrenceDate}`}
-                          className="sched-block is-task"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {!entry.isProjectedOccurrence && (
-                            <button
-                              type="button"
-                              className={`clean-chk ${task.starred ? 'p-high' : status === 'overdue' ? 'p-med' : ''} ${task.completed ? 'done' : ''}`}
-                              style={{ flexShrink: 0 }}
-                              aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
-                              onClick={() => void toggleItemCompleted(task.id)}
-                            >
-                              {task.completed && <Check size={9} strokeWidth={3} aria-hidden="true" />}
-                            </button>
-                          )}
-                          <Link
-                            to={`/calendario?item=${encodeURIComponent(task.id)}`}
-                            onClick={(e) => {
-                              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-                                e.preventDefault();
-                                openItemModal(task.id);
-                              }
-                            }}
-                            style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', textDecoration: 'none', color: 'inherit' }}
-                          >
-                            <span
-                              className="sched-block-title"
-                              style={{
-                                textDecoration: task.completed ? 'line-through' : 'none',
-                                opacity: task.completed ? 0.6 : 1
-                              }}
-                            >
-                              {task.title}
-                            </span>
-                            <span
-                              className="sched-block-time"
-                              style={{ color: status === 'overdue' ? 'var(--error-text)' : undefined }}
-                            >
-                              {entry.allDay ? 'Dia todo' : entry.time}
-                              {stats.total > 0 && ` · ${stats.done}/${stats.total}`}
-                            </span>
-                          </Link>
-                        </div>
-                      );
-                    })
+                    entries.map((entry) =>
+                      renderCalendarCard(entry, { keyPrefix: `w_${day.str}`, stopPropagation: true })
+                    )
                   )}
                 </div>
               </div>
@@ -846,6 +806,7 @@ export function CalendarView() {
     const dayHeading = `${WEEKDAYS_SHORT[cursor.getDay()]}, ${cursor.getDate()} de ${MONTHS_PT[cursor.getMonth()].toLowerCase()}`;
     return (
       <div
+        ref={dayScrollRef}
         className="clean-scroll cal-swipeable"
         style={{ borderTop: '1px solid var(--border)' }}
         onTouchStart={handlePeriodTouchStart}
@@ -871,85 +832,8 @@ export function CalendarView() {
               Nenhum evento ou tarefa neste dia.
             </div>
           ) : (
-            <div className="clean-rows">
-              {entries.map((entry) => {
-                if (entry.kind === 'holiday') {
-                  const h = entry.raw;
-                  return (
-                    <div key={h.id} className="clean-row">
-                      <span className="clean-row-time">Dia todo</span>
-                      <span className="clean-ev-bar" style={{ background: holidayColor }} />
-                      <div className="clean-row-main">
-                        <span className="clean-row-title">{h.name}</span>
-                        <span className="clean-row-meta">
-                          <span>{h.description}</span>
-                        </span>
-                      </div>
-                      <span />
-                    </div>
-                  );
-                }
-                if (entry.kind === 'event') {
-                  const ev = entry.raw;
-                  return (
-                    <div key={`ev_${ev.sourceId}_${ev.occurrenceDate}`} className="clean-row">
-                      <span className="clean-row-time">{ev.allDay ? 'Dia todo' : ev.startTime}</span>
-                      <span className="clean-ev-bar" style={{ background: ev.color }} />
-                      <Link
-                        to={`/calendario?event=${encodeURIComponent(ev.sourceId)}`}
-                        onClick={(e) => {
-                          if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-                            e.preventDefault();
-                            openEventModal(ev.sourceId, ev.occurrenceDate);
-                          }
-                        }}
-                        className="clean-row-main"
-                      >
-                        <span className="clean-row-title">{ev.title}</span>
-                        <span className="clean-row-meta">
-                          <span>{formatExpandedEventTime(ev)}</span>
-                          {ev.isRecurringInstance && (
-                            <span className="clean-row-meta-item">
-                              <Repeat size={11} aria-hidden="true" /> Recorrente
-                            </span>
-                          )}
-                        </span>
-                      </Link>
-                      <span />
-                    </div>
-                  );
-                }
-                const task = entry.raw;
-                const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
-                return (
-                  <div key={`it_${task.id}_${entry.occurrenceDate}`} className={`clean-row ${task.completed ? 'done' : ''}`}>
-                    <span className={`clean-row-time ${status === 'overdue' ? 'danger' : ''}`}>
-                      {entry.allDay ? 'Dia todo' : entry.time}
-                    </span>
-                    <button
-                      type="button"
-                      className={`clean-chk ${task.starred ? 'p-high' : ''} ${task.completed ? 'done' : ''}`}
-                      aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
-                      onClick={() => void toggleItemCompleted(task.id)}
-                    >
-                      {task.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
-                    </button>
-                    <Link
-                      to={`/calendario?item=${encodeURIComponent(task.id)}`}
-                      onClick={(e) => {
-                        if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-                          e.preventDefault();
-                          openItemModal(task.id);
-                        }
-                      }}
-                      className="clean-row-main"
-                    >
-                      <span className="clean-row-title">{task.title}</span>
-                    </Link>
-                    <span />
-                  </div>
-                );
-              })}
+            <div className="sched-day-list">
+              {entries.map((entry) => renderCalendarCard(entry, { keyPrefix: `d_${dateStr}` }))}
             </div>
           )}
         </div>
@@ -995,80 +879,7 @@ export function CalendarView() {
                   {day.entries.length === 0 ? (
                     <div style={{ fontSize: 13, color: 'var(--muted)', padding: '10px 4px' }}>Dia livre</div>
                   ) : (
-                    day.entries.map((entry) => {
-                      if (entry.kind === 'holiday') {
-                        const h = entry.raw;
-                        return (
-                          <div
-                            key={h.id}
-                            className="sched-block is-allday"
-                            style={{ '--ev-c': holidayColor } as React.CSSProperties}
-                          >
-                            <span className="sched-block-title">{h.name}</span>
-                          </div>
-                        );
-                      }
-                      if (entry.kind === 'event') {
-                        const ev = entry.raw;
-                        return (
-                          <Link
-                            key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
-                            to={`/calendario?event=${encodeURIComponent(ev.sourceId)}`}
-                            onClick={(e) => {
-                              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-                                e.preventDefault();
-                                openEventModal(ev.sourceId, ev.occurrenceDate);
-                              }
-                            }}
-                            className={`sched-block ${ev.allDay ? 'is-allday' : ''}`}
-                            style={{ '--ev-c': ev.color } as React.CSSProperties}
-                          >
-                            <span className="sched-block-title">{ev.title}</span>
-                            {!ev.allDay && <span className="sched-block-time">{formatExpandedEventTime(ev)}</span>}
-                          </Link>
-                        );
-                      }
-                      const task = entry.raw;
-                      const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
-                      return (
-                        <div key={`it_${task.id}_${entry.occurrenceDate}`} className="sched-block is-task">
-                          {!entry.isProjectedOccurrence && (
-                            <button
-                              type="button"
-                              className={`clean-chk ${task.starred ? 'p-high' : status === 'overdue' ? 'p-med' : ''} ${task.completed ? 'done' : ''}`}
-                              style={{ width: 18, height: 18, flexShrink: 0 }}
-                              aria-label={task.completed ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
-                              onClick={() => void toggleItemCompleted(task.id)}
-                            >
-                              {task.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
-                            </button>
-                          )}
-                          <Link
-                            to={`/calendario?item=${encodeURIComponent(task.id)}`}
-                            onClick={(e) => {
-                              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-                                e.preventDefault();
-                                openItemModal(task.id);
-                              }
-                            }}
-                            style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', textDecoration: 'none', color: 'inherit' }}
-                          >
-                            <span
-                              className="sched-block-title"
-                              style={{
-                                textDecoration: task.completed ? 'line-through' : 'none',
-                                opacity: task.completed ? 0.6 : 1
-                              }}
-                            >
-                              {task.title}
-                            </span>
-                            <span className="sched-block-time" style={{ color: status === 'overdue' ? 'var(--error-text)' : undefined }}>
-                              {entry.allDay ? 'Dia todo' : entry.time}
-                            </span>
-                          </Link>
-                        </div>
-                      );
-                    })
+                    day.entries.map((entry) => renderCalendarCard(entry, { keyPrefix: `a_${day.str}` }))
                   )}
                 </div>
               </div>
@@ -1126,28 +937,13 @@ export function CalendarView() {
               </button>
             ))}
           </div>
-          <NewItemMenuButton defaultDateStr={toDateStr(cursor)} className="" />
+          <NewItemMenuButton defaultMode="event" defaultDateStr={toDateStr(cursor)} className="" />
         </div>
       </header>
 
-      {/* Mobile Calendar Header (Tappable month title opens mini-month!) */}
+      {/* Mobile Calendar Header (Tappable month title opens mini-month outside monthly view) */}
       <header className="cal-clean-head mobile-only" style={{ justifyContent: 'space-between' }}>
-        <button
-          type="button"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 4,
-            border: 0,
-            background: 'transparent',
-            padding: 0,
-            color: 'var(--fg)',
-            cursor: 'pointer',
-            minWidth: 0
-          }}
-          aria-expanded={mobileMiniOpen}
-          onClick={() => setMobileMiniOpen((o) => !o)}
-        >
+        {view === 'month' ? (
           <h1
             style={{
               margin: 0,
@@ -1156,22 +952,54 @@ export function CalendarView() {
               letterSpacing: '-0.025em',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
-              textOverflow: 'ellipsis'
+              textOverflow: 'ellipsis',
+              minWidth: 0
             }}
           >
             {MONTHS_PT[cursor.getMonth()]}
           </h1>
-          <ChevronDown
-            size={18}
-            color="var(--muted)"
+        ) : (
+          <button
+            type="button"
             style={{
-              flexShrink: 0,
-              transform: mobileMiniOpen ? 'rotate(180deg)' : 'none',
-              transition: 'transform 180ms ease-out'
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              border: 0,
+              background: 'transparent',
+              padding: 0,
+              color: 'var(--fg)',
+              cursor: 'pointer',
+              minWidth: 0
             }}
-            aria-hidden="true"
-          />
-        </button>
+            aria-expanded={mobileMiniOpen}
+            onClick={() => setMobileMiniOpen((o) => !o)}
+          >
+            <h1
+              style={{
+                margin: 0,
+                fontSize: '1.3125rem',
+                fontWeight: 700,
+                letterSpacing: '-0.025em',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis'
+              }}
+            >
+              {MONTHS_PT[cursor.getMonth()]}
+            </h1>
+            <ChevronDown
+              size={18}
+              color="var(--muted)"
+              style={{
+                flexShrink: 0,
+                transform: mobileMiniOpen ? 'rotate(180deg)' : 'none',
+                transition: 'transform 180ms ease-out'
+              }}
+              aria-hidden="true"
+            />
+          </button>
+        )}
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
           <button
@@ -1226,28 +1054,28 @@ export function CalendarView() {
               </div>
             )}
           </div>
-
-          <AccountMenuControls placement="mobile-header" />
         </div>
       </header>
 
-      {/* Mobile collapsible Mini-Month */}
-      <div className={`mobile-mini-cal-drawer ${mobileMiniOpen ? 'open' : ''}`} inert={!mobileMiniOpen}>
-        <div style={{ padding: '0 12px 8px', width: '100%' }}>
-          <MiniCalendar
-            cursor={cursor}
-            weekStartsOn={weekStartsOn}
-            activeDates={activeMonthDates}
-            onSelectDate={(d) => {
-              setCursor(d);
-              setMobileMiniOpen(false);
-            }}
-            onChangeMonth={(delta) =>
-              setCursor((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1))
-            }
-          />
+      {/* Mobile collapsible Mini-Month (not needed in monthly view) */}
+      {view !== 'month' && (
+        <div className={`mobile-mini-cal-drawer ${mobileMiniOpen ? 'open' : ''}`} inert={!mobileMiniOpen}>
+          <div style={{ padding: '0 12px 8px', width: '100%' }}>
+            <MiniCalendar
+              cursor={cursor}
+              weekStartsOn={weekStartsOn}
+              activeDates={activeMonthDates}
+              onSelectDate={(d) => {
+                setCursor(d);
+                setMobileMiniOpen(false);
+              }}
+              onChangeMonth={(delta) =>
+                setCursor((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1))
+              }
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {view === 'month' && renderMonth()}
       {view === 'week' && renderWeek()}
@@ -1290,62 +1118,12 @@ export function CalendarView() {
           </div>
         </div>
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {dayDetailEntries.map((entry) => {
-            if (entry.kind === 'holiday') {
-              return (
-                <div
-                  key={entry.raw.id}
-                  className="sched-block is-allday"
-                  style={{ '--ev-c': holidayColor } as React.CSSProperties}
-                >
-                  <span className="sched-block-title">{entry.raw.name}</span>
-                  <span className="sched-block-time">{entry.raw.description}</span>
-                </div>
-              );
-            }
-            if (entry.kind === 'event') {
-              const ev = entry.raw;
-              return (
-                <button
-                  key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
-                  type="button"
-                  className="sched-block"
-                  style={{ '--ev-c': ev.color, textAlign: 'left', cursor: 'pointer' } as React.CSSProperties}
-                  onClick={() => {
-                    setDayDetailDate(null);
-                    openEventModal(ev.sourceId, ev.occurrenceDate);
-                  }}
-                >
-                  <span className="sched-block-title">{ev.title}</span>
-                  <span className="sched-block-time">{formatExpandedEventTime(ev)}</span>
-                </button>
-              );
-            }
-            const task = entry.raw;
-            return (
-              <div key={`it_${task.id}_${entry.occurrenceDate}`} className="sched-block is-task">
-                <button
-                  type="button"
-                  className={`clean-chk ${task.starred ? 'p-high' : ''} ${task.completed ? 'done' : ''}`}
-                  onClick={() => void toggleItemCompleted(task.id)}
-                  aria-label={task.completed ? 'Reabrir' : 'Concluir'}
-                >
-                  {task.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
-                </button>
-                <button
-                  type="button"
-                  style={{ flex: 1, textAlign: 'left', border: 0, background: 'transparent', cursor: 'pointer', color: 'inherit' }}
-                  onClick={() => {
-                    setDayDetailDate(null);
-                    openItemModal(task.id);
-                  }}
-                >
-                  <div className="sched-block-title">{task.title}</div>
-                  <div className="sched-block-time">{entry.allDay ? 'Dia todo' : entry.time}</div>
-                </button>
-              </div>
-            );
-          })}
+          {dayDetailEntries.map((entry) =>
+            renderCalendarCard(entry, {
+              keyPrefix: 'detail',
+              onBeforeOpen: () => setDayDetailDate(null)
+            })
+          )}
         </div>
       </ModalDialog>
 

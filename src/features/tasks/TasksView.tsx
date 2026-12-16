@@ -1,18 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Check,
   CheckCircle2,
-  CheckSquare,
   ChevronDown,
   Clock,
   FolderKanban,
   Inbox,
-  Layers,
-  MessageSquare,
   Pencil,
   Plus,
-  Repeat,
   Star,
   Sun,
   Trash2
@@ -20,19 +15,31 @@ import {
 import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../../components/modals/SimpleListModal';
+import { AgendaItemCard } from '../../components/ui/AgendaItemCard';
 import { CustomSelect } from '../../components/ui/CustomSelect';
 import { NewItemMenuButton } from '../../components/ui/NewItemMenuButton';
-import { AccountMenuControls } from '../../components/layout/AccountMenuControls';
 import {
   formatReminderShort,
-  getChecklistStats,
   getReminderSortTimestamp,
   getReminderStatus,
   offsetDateStr,
   toDateStr
 } from '../../utils/dates';
-import { isRecurringTask } from '../../utils/recurrence';
 import { usePresence } from '../../utils/usePresence';
+
+const GROUP_BY_OPTIONS = [
+  { value: 'date', label: 'Agrupar: Data' },
+  { value: 'list', label: 'Agrupar: Lista' },
+  { value: 'none', label: 'Agrupar: Nenhum' }
+];
+
+const SORT_BY_OPTIONS = [
+  { value: 'default', label: 'Ordenar: Padrão' },
+  { value: 'starred', label: 'Favoritas primeiro' },
+  { value: 'newest', label: 'Mais recentes' },
+  { value: 'oldest', label: 'Mais antigas' },
+  { value: 'title', label: 'Título (A–Z)' }
+];
 
 interface DateGroup {
   id: string;
@@ -163,7 +170,7 @@ export function TasksView() {
 
   const activeFilter = listId || 'all';
   const [sortBy, setSortBy] = useState<'default' | 'newest' | 'oldest' | 'title' | 'starred'>('default');
-  const [groupByDate, setGroupByDate] = useState(true);
+  const [groupBy, setGroupBy] = useState<'date' | 'list' | 'none'>('list');
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({ nodate: false });
   const [editListOpen, setEditListOpen] = useState(false);
   const [newListOpen, setNewListOpen] = useState(false);
@@ -259,9 +266,37 @@ export function TasksView() {
   }, [items, activeFilter, todayStr, sortBy]);
 
   const groups: DateGroup[] = useMemo(() => {
-    if (!groupByDate || activeFilter === 'completed') {
+    if (groupBy === 'none' || activeFilter === 'completed') {
       return [{ id: 'flat', label: activeTitle, items: filtered }];
     }
+    if (groupBy === 'list') {
+      const byList = new Map<string, TaskItem[]>();
+      const noList: TaskItem[] = [];
+      const validListIds = new Set(lists.map((l) => l.id));
+
+      for (const item of filtered) {
+        if (item.listId && validListIds.has(item.listId)) {
+          const bucket = byList.get(item.listId);
+          if (bucket) bucket.push(item);
+          else byList.set(item.listId, [item]);
+        } else {
+          noList.push(item);
+        }
+      }
+
+      const out: DateGroup[] = [];
+      for (const l of lists) {
+        const listItems = byList.get(l.id);
+        if (listItems && listItems.length > 0) {
+          out.push({ id: `list-${l.id}`, label: l.name, items: listItems });
+        }
+      }
+      if (noList.length > 0) {
+        out.push({ id: 'list-none', label: 'Sem lista', items: noList });
+      }
+      return out;
+    }
+
     const overdue: TaskItem[] = [];
     const today: TaskItem[] = [];
     const tomorrow: TaskItem[] = [];
@@ -290,7 +325,7 @@ export function TasksView() {
     if (later.length) out.push({ id: 'later', label: 'Mais tarde', items: later });
     if (nodate.length) out.push({ id: 'nodate', label: 'Sem data', items: nodate });
     return out;
-  }, [filtered, groupByDate, activeFilter, activeTitle, todayStr, tomorrowStr, plus7Str]);
+  }, [filtered, groupBy, activeFilter, activeTitle, lists, todayStr, tomorrowStr, plus7Str]);
 
   const snoozeToTomorrow = async (task: TaskItem) => {
     const timePart = task.reminderAt && task.reminderAt.includes('T') ? task.reminderAt.slice(11, 16) : '12:00';
@@ -305,11 +340,15 @@ export function TasksView() {
   const completedCount = items.filter((i) => i.completed).length;
 
   const renderTaskRow = (item: TaskItem) => {
-    const list = lists.find((l) => l.id === item.listId);
-    const stats = getChecklistStats(item);
     const status = getReminderStatus(item);
     const isSelected = editingItemId === item.id;
     const isTodayRem = item.reminderEnabled && item.reminderAt && item.reminderAt.slice(0, 10) === todayStr;
+    const timeLabel =
+      item.reminderEnabled && item.reminderAt
+        ? isTodayRem && !item.reminderAllDay
+          ? item.reminderAt.slice(11, 16)
+          : formatReminderShort(item.reminderAt, Boolean(item.reminderAllDay))
+        : null;
 
     return (
       <SwipeableTaskRow
@@ -317,100 +356,30 @@ export function TasksView() {
         onSnooze={() => void snoozeToTomorrow(item)}
         onDelete={() => void deleteItem(item.id)}
       >
-        <div className={`clean-row ${item.completed ? 'done' : ''} ${isSelected ? 'selected' : ''}`}>
-          <button
-            type="button"
-            className={`clean-chk ${item.starred ? 'p-high' : status === 'overdue' ? 'p-med' : ''} ${item.completed ? 'done' : ''}`}
-            aria-label={item.completed ? `Reabrir ${item.title}` : `Concluir ${item.title}`}
-            aria-pressed={item.completed}
-            onClick={() => void toggleItemCompleted(item.id)}
-          >
-            {item.completed && <Check size={10} strokeWidth={3} aria-hidden="true" />}
-          </button>
-
-          <Link
-            to={`/tarefas?item=${encodeURIComponent(item.id)}`}
-            onClick={(e) => {
-              if (!e.ctrlKey && !e.metaKey && e.button === 0) {
-                e.preventDefault();
-                openItemModal(item.id);
-              }
-            }}
-            className="clean-row-main"
-          >
-            <span className="clean-row-title">{item.title}</span>
-            <span className="clean-row-meta">
-              {list && (
-                <span className="clean-row-meta-item">
-                  <i className="clean-list-dot" style={{ background: list.color }} />
-                  {list.name}
-                </span>
-              )}
-              {stats.total > 0 && (
-                <span className="clean-row-meta-item tabular">
-                  <CheckSquare size={11} aria-hidden="true" />
-                  {stats.done}/{stats.total}
-                </span>
-              )}
-              {item.comments.length > 0 && (
-                <span className="clean-row-meta-item tabular">
-                  <MessageSquare size={11} aria-hidden="true" />
-                  {item.comments.length}
-                </span>
-              )}
-              {isRecurringTask(item) && (
-                <span className="clean-row-meta-item">
-                  <Repeat size={11} aria-hidden="true" />
-                </span>
-              )}
-            </span>
-          </Link>
-
-          <span className="clean-row-right">
-            <span className="clean-hover-act">
-              {!item.starred && (
-                <button
-                  type="button"
-                  className="clean-icon-btn"
-                  style={{ width: 26, height: 26 }}
-                  aria-label={`Favoritar ${item.title}`}
-                  onClick={() => void toggleItemStarred(item.id)}
-                >
-                  <Star size={14} aria-hidden="true" />
-                </button>
-              )}
-              <button
-                type="button"
-                className="clean-icon-btn desktop-only"
-                style={{ width: 26, height: 26 }}
-                aria-label={`Excluir ${item.title}`}
-                onClick={() => void deleteItem(item.id)}
-              >
-                <Trash2 size={13} aria-hidden="true" />
-              </button>
-            </span>
-
-            {item.starred && (
-              <button
-                type="button"
-                className="clean-icon-btn star-active"
-                style={{ width: 26, height: 26 }}
-                aria-label={`Remover ${item.title} dos favoritos`}
-                onClick={() => void toggleItemStarred(item.id)}
-              >
-                <Star size={14} fill="currentColor" aria-hidden="true" />
-              </button>
-            )}
-
-            {item.reminderEnabled && item.reminderAt && (
-              <span className={status === 'overdue' ? 'danger' : isTodayRem ? 'accent' : ''}>
-                {isTodayRem && !item.reminderAllDay
-                  ? item.reminderAt.slice(11, 16)
-                  : formatReminderShort(item.reminderAt, Boolean(item.reminderAllDay))}
-              </span>
-            )}
-          </span>
-        </div>
+        <AgendaItemCard
+          variant="task"
+          task={item}
+          to={`/tarefas?item=${encodeURIComponent(item.id)}`}
+          timeLabel={timeLabel}
+          timeTone={status === 'overdue' ? 'danger' : status === 'past-time' ? 'warn' : 'default'}
+          isOverdueTone={status === 'overdue'}
+          isSelected={isSelected}
+          showComments
+          onOpen={() => openItemModal(item.id)}
+          onToggleComplete={() => void toggleItemCompleted(item.id)}
+          onToggleStar={() => void toggleItemStarred(item.id)}
+          extraActions={
+            <button
+              type="button"
+              className="clean-icon-btn clean-hover-act desktop-only"
+              style={{ width: 28, height: 28, flexShrink: 0 }}
+              aria-label={`Excluir ${item.title}`}
+              onClick={() => void deleteItem(item.id)}
+            >
+              <Trash2 size={13} aria-hidden="true" />
+            </button>
+          }
+        />
       </SwipeableTaskRow>
     );
   };
@@ -437,9 +406,6 @@ export function TasksView() {
               aria-expanded={viewMenuOpen}
               onClick={() => setViewMenuOpen((o) => !o)}
             >
-              {activeCustomList && (
-                <span className="clean-list-dot" style={{ background: activeCustomList.color, width: 10, height: 10 }} />
-              )}
               <h1>{activeTitle}</h1>
               <ChevronDown size={16} color="var(--muted)" aria-hidden="true" />
             </button>
@@ -506,7 +472,6 @@ export function TasksView() {
                       onClick={() => handleSelectView(l.id)}
                     >
                       <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span className="clean-list-dot" style={{ background: l.color, width: 8, height: 8 }} />
                         <span>{l.name}</span>
                       </span>
                       <span className="tabular" style={{ fontSize: 12, color: 'var(--muted)' }}>
@@ -534,15 +499,15 @@ export function TasksView() {
 
         <div className="clean-view-actions">
           {activeFilter !== 'completed' && (
-            <button
-              type="button"
-              className="clean-btn desktop-only"
-              aria-pressed={groupByDate}
-              onClick={() => setGroupByDate((g) => !g)}
-            >
-              <Layers size={14} aria-hidden="true" />
-              <span>{groupByDate ? 'Agrupar: Data' : 'Sem grupo'}</span>
-            </button>
+            <div className="desktop-only">
+              <CustomSelect
+                size="sm"
+                ariaLabel="Agrupar tarefas"
+                value={groupBy}
+                onChange={(val) => setGroupBy(val as typeof groupBy)}
+                options={GROUP_BY_OPTIONS}
+              />
+            </div>
           )}
 
           <div className="desktop-only">
@@ -551,13 +516,7 @@ export function TasksView() {
               ariaLabel="Ordenar tarefas"
               value={sortBy}
               onChange={(val) => setSortBy(val as typeof sortBy)}
-              options={[
-                { value: 'default', label: 'Ordenar: Padrão' },
-                { value: 'starred', label: 'Favoritas primeiro' },
-                { value: 'newest', label: 'Mais recentes' },
-                { value: 'oldest', label: 'Mais antigas' },
-                { value: 'title', label: 'Título (A–Z)' }
-              ]}
+              options={SORT_BY_OPTIONS}
             />
           </div>
 
@@ -569,8 +528,6 @@ export function TasksView() {
               reminderAt: activeFilter === 'today' ? `${todayStr}T12:00` : undefined
             }}
           />
-
-          <AccountMenuControls placement="mobile-header" />
         </div>
       </header>
 
@@ -580,54 +537,27 @@ export function TasksView() {
         </p>
       </div>
 
-      {/* Mobile horizontal filter chips (smart views + custom lists) */}
-      <div className="mobile-filter-chips mobile-only" role="tablist" aria-label="Filtros e listas">
-        {smartViews.map((sv) => {
-          const active = activeFilter === sv.id;
-          return (
-            <button
-              key={sv.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className={`mobile-filter-chip ${active ? 'active' : ''}`}
-              onClick={() => handleSelectView(sv.id)}
-            >
-              <span>{sv.label}</span>
-              <span className="tabular" style={{ opacity: 0.72, fontSize: 12 }}>
-                {sv.count}
-              </span>
-            </button>
-          );
-        })}
-        {lists.map((l) => {
-          const active = activeFilter === l.id;
-          const cnt = items.filter((i) => i.listId === l.id && !i.completed).length;
-          return (
-            <button
-              key={l.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className={`mobile-filter-chip ${active ? 'active' : ''}`}
-              onClick={() => handleSelectView(l.id)}
-            >
-              <span className="clean-list-dot" style={{ background: l.color }} aria-hidden="true" />
-              <span>{l.name}</span>
-              <span className="tabular" style={{ opacity: 0.72, fontSize: 12 }}>
-                {cnt}
-              </span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className="mobile-filter-chip"
-          onClick={() => setNewListOpen(true)}
-        >
-          <Plus size={13} aria-hidden="true" />
-          <span>Lista</span>
-        </button>
+      {/* Mobile group & sort controls */}
+      <div
+        className="mobile-only"
+        style={{ padding: '0 16px 10px', gap: 8, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}
+      >
+        {activeFilter !== 'completed' && (
+          <CustomSelect
+            size="sm"
+            ariaLabel="Agrupar tarefas"
+            value={groupBy}
+            onChange={(val) => setGroupBy(val as typeof groupBy)}
+            options={GROUP_BY_OPTIONS}
+          />
+        )}
+        <CustomSelect
+          size="sm"
+          ariaLabel="Ordenar tarefas"
+          value={sortBy}
+          onChange={(val) => setSortBy(val as typeof sortBy)}
+          options={SORT_BY_OPTIONS}
+        />
       </div>
 
       <div className="clean-scroll">
@@ -660,7 +590,7 @@ export function TasksView() {
                     </div>
                   )}
                   {!isCollapsed && (
-                    <div className="clean-rows no-time">{grp.items.map((item) => renderTaskRow(item))}</div>
+                    <div className="sched-day-list">{grp.items.map((item) => renderTaskRow(item))}</div>
                   )}
                 </section>
               );
@@ -673,6 +603,7 @@ export function TasksView() {
         open={newListOpen}
         title="Nova Lista Personalizada"
         placeholder="Ex: Casa, Compras, Faculdade…"
+        showColor={false}
         onClose={() => setNewListOpen(false)}
         onSubmit={async (name, color) => {
           const created = await createList(name, color);
@@ -687,6 +618,7 @@ export function TasksView() {
         submitLabel="Salvar"
         initialName={activeCustomList?.name || ''}
         initialColor={activeCustomList?.color || '#2563eb'}
+        showColor={false}
         onClose={() => setEditListOpen(false)}
         onSubmit={async (name, color) => {
           if (!activeCustomList) return;

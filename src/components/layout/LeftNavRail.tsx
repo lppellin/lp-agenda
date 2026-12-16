@@ -12,6 +12,7 @@ import {
   GripVertical,
   Inbox,
   Kanban,
+  List,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -65,6 +66,8 @@ export function LeftNavRail() {
     setShowCalendarEvents,
     showCalendarReminders,
     setShowCalendarReminders,
+    showCalendarProjects,
+    setShowCalendarProjects,
     showBrazilHolidays,
     setShowBrazilHolidays,
     calendarLayers,
@@ -177,10 +180,18 @@ export function LeftNavRail() {
       >
         {!leftSidebarOpen ? (
           <div className="left-rail-collapsed-inner">
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-              <Link to="/" className="sidebar-brand-logo" title="LP Agenda" style={{ marginBottom: 6 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: '100%' }}>
+              <button
+                type="button"
+                className="sidebar-avatar"
+                aria-label="Expandir barra lateral"
+                title="Expandir barra lateral (Ctrl+B)"
+                style={{ marginBottom: 2, border: 0, cursor: 'pointer' }}
+                onClick={() => setLeftSidebarOpen(true)}
+              >
                 LP
-              </Link>
+              </button>
+              <AccountMenuControls placement="sidebar-collapsed" />
               <button
                 type="button"
                 className="nav-item nav-item-icon-only"
@@ -191,6 +202,7 @@ export function LeftNavRail() {
               >
                 <Search size={16} aria-hidden="true" />
               </button>
+              <div aria-hidden="true" style={{ width: '100%', height: 1, background: 'var(--border)', margin: '2px 0' }} />
               {MAIN_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = item.to === '/tarefas' ? pathname.startsWith('/tarefas') : item.match(pathname);
@@ -208,34 +220,35 @@ export function LeftNavRail() {
                 );
               })}
             </div>
-            <button
-              type="button"
-              className="nav-item nav-item-icon-only"
-              style={{ border: 0, background: 'transparent', cursor: 'pointer' }}
-              aria-label="Expandir barra lateral"
-              title="Expandir barra lateral (Ctrl+B)"
-              onClick={() => setLeftSidebarOpen(true)}
-            >
-              <PanelLeftOpen size={16} aria-hidden="true" />
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: '100%' }}>
+              <button
+                type="button"
+                className="nav-item nav-item-icon-only"
+                style={{ border: 0, background: 'transparent', cursor: 'pointer' }}
+                aria-label="Expandir barra lateral"
+                title="Expandir barra lateral (Ctrl+B)"
+                onClick={() => setLeftSidebarOpen(true)}
+              >
+                <PanelLeftOpen size={16} aria-hidden="true" />
+              </button>
+            </div>
           </div>
         ) : (
           <>
-            <div className="sidebar-brand-row">
-              <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
-                <span className="sidebar-brand-logo">LP</span>
-                <span className="sidebar-brand-name">LP Agenda</span>
-              </Link>
-              <button
-                type="button"
-                className="clean-icon-btn"
-                aria-label="Recolher barra lateral"
-                title="Recolher barra lateral (Ctrl+B)"
-                onClick={() => setLeftSidebarOpen(false)}
-              >
-                <PanelLeftClose size={15} aria-hidden="true" />
-              </button>
-            </div>
+            <AccountMenuControls
+              placement="sidebar"
+              trailingAction={
+                <button
+                  type="button"
+                  className="clean-icon-btn"
+                  aria-label="Recolher barra lateral"
+                  title="Recolher barra lateral (Ctrl+B)"
+                  onClick={() => setLeftSidebarOpen(false)}
+                >
+                  <PanelLeftClose size={15} aria-hidden="true" />
+                </button>
+              }
+            />
 
             <button
               type="button"
@@ -450,11 +463,7 @@ export function LeftNavRail() {
                               draggable={false}
                             >
                               <span className="nav-item-left">
-                                <span
-                                  className="clean-list-dot"
-                                  aria-hidden="true"
-                                  style={{ background: list.color, width: 8, height: 8, margin: '0 3px' }}
-                                />
+                                <List size={14} strokeWidth={1.75} style={{ flexShrink: 0, color: 'var(--muted)' }} aria-hidden="true" />
                                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                   {list.name}
                                 </span>
@@ -561,6 +570,11 @@ export function LeftNavRail() {
                         onToggle: () => setShowCalendarReminders(!showCalendarReminders)
                       },
                       {
+                        layer: calendarLayers.projects,
+                        checked: showCalendarProjects,
+                        onToggle: () => setShowCalendarProjects(!showCalendarProjects)
+                      },
+                      {
                         layer: calendarLayers.holidays,
                         checked: showBrazilHolidays,
                         onToggle: () => setShowBrazilHolidays(!showBrazilHolidays)
@@ -619,8 +633,6 @@ export function LeftNavRail() {
                 </div>
               </div>
             </div>
-
-            <AccountMenuControls placement="sidebar" />
           </>
         )}
       </nav>
@@ -629,6 +641,7 @@ export function LeftNavRail() {
         open={newListModalOpen}
         title="Nova Lista Personalizada"
         placeholder="Ex: Casa, Compras, Faculdade…"
+        showColor={false}
         onClose={() => setNewListModalOpen(false)}
         onSubmit={async (name, color) => {
           const created = await createList(name, color);
@@ -643,6 +656,7 @@ export function LeftNavRail() {
         submitLabel="Salvar"
         initialName={editingList?.name || ''}
         initialColor={editingList?.color || '#2563eb'}
+        showColor={false}
         onClose={() => setEditingList(null)}
         onSubmit={async (name, color) => {
           if (!editingList) return;

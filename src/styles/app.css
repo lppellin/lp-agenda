@@ -1636,10 +1636,17 @@ button, a {
   min-height: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 16px 20px;
+  padding: 16px 20px 8px;
   display: flex;
   align-items: stretch;
   gap: 14px;
+}
+.kanban-scroll.is-panning {
+  cursor: grabbing;
+  user-select: none;
+}
+.kanban-scroll.is-panning * {
+  cursor: grabbing !important;
 }
 .kanban-col {
   width: 296px;
@@ -2169,10 +2176,41 @@ button, a {
   outline: none;
 }
 
+.md-preview-wrap {
+  position: relative;
+}
+
+.md-floating-edit-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card-elevated);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
+}
+.md-floating-edit-btn:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
 .md-preview-pane {
   min-height: 120px;
   padding: 12px;
   overflow-y: auto;
+}
+.md-editor-shell .md-preview-pane.has-floating-edit,
+.md-editor-shell.compact .md-preview-pane.has-floating-edit {
+  padding-right: 44px;
 }
 
 .item-project-section {
@@ -2394,6 +2432,45 @@ button, a {
   gap: 8px;
 }
 
+.color-swatch-item-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.color-swatch-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.color-swatch-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.color-swatch-tooltip {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 20;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
 .event-swatch {
   width: 28px;
   height: 28px;
@@ -2405,13 +2482,190 @@ button, a {
   color: #ffffff;
   cursor: pointer;
   padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
   transition: transform 150ms ease-out, border-color 140ms ease-out;
+}
+.event-swatch.sm {
+  width: 24px;
+  height: 24px;
+}
+
+.gc-color-dropdown-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.gc-color-dropdown-trigger {
+  width: 100%;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.gc-color-dropdown-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gc-color-dropdown-preview {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--fg) 22%, transparent);
+  flex-shrink: 0;
+}
+
+.ui-select-wrap.gc-select {
+  width: 100%;
+}
+
+.ui-select-wrap.gc-select .ui-select-trigger {
+  width: 100%;
+  min-height: 38px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.9375rem;
+}
+
+.ui-select-wrap.gc-select .ui-select-value .dot {
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid color-mix(in srgb, var(--fg) 22%, transparent);
+}
+
+.gc-color-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: max-content;
+  max-width: min(296px, calc(100vw - 48px));
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--card-elevated);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+.gc-color-dropdown-menu.up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.gc-footer-delete-row {
+  padding: 14px 16px max(16px, env(safe-area-inset-bottom, 0px));
+  display: flex;
+  justify-content: flex-start;
+}
+
+.gc-footer-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--border));
+  background: transparent;
+  color: var(--danger);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease-out, border-color 140ms ease-out;
+}
+.gc-footer-delete-btn:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+.gc-footer-delete-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.event-swatch.is-default {
+  box-shadow: 0 0 0 2px var(--card-elevated, var(--bg)), 0 0 0 3.5px color-mix(in srgb, var(--fg) 42%, transparent);
+}
+.event-swatch.is-default:not([aria-pressed='true'])::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 .event-swatch:not(:disabled):active {
   transform: scale(0.96);
 }
 .event-swatch[aria-pressed='true'] {
-  border-color: var(--fg);
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px var(--card-elevated, var(--bg)), 0 0 0 4px var(--fg);
+}
+
+.gc-color-default-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--muted);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.gc-color-default-pill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent);
+  flex-shrink: 0;
+}
+
+.gc-color-dropdown-footer {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gc-color-dropdown-footer-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.gc-color-reset-btn {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--fg);
+  border-radius: 8px;
+  padding: 3px 9px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease-out;
+}
+.gc-color-reset-btn:hover {
+  background: var(--hover);
 }
 
 /* Markdown Preview */
@@ -2633,17 +2887,37 @@ button, a {
 .toast {
   pointer-events: auto;
   width: 100%;
-  border-radius: 18px;
-  border: 1px solid var(--glass-border-outer);
-  background: var(--glass-bg-strong);
-  backdrop-filter: var(--blur-popover);
-  -webkit-backdrop-filter: var(--blur-popover);
-  padding: 11px 14px;
-  box-shadow: var(--glass-specular), var(--glass-shadow-float);
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--card-elevated);
+  padding: 10px 12px;
+  box-shadow: var(--shadow-lg, 0 10px 28px rgba(0, 0, 0, 0.28));
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   font-size: 0.8125rem;
+}
+
+.toast-icon-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.toast-icon-badge.is-success {
+  background: color-mix(in srgb, var(--success) 15%, transparent);
+  color: var(--success);
+}
+.toast-icon-badge.is-error {
+  background: color-mix(in srgb, var(--error) 15%, transparent);
+  color: var(--error);
+}
+.toast-icon-badge.is-info {
+  background: color-mix(in srgb, var(--primary) 15%, transparent);
+  color: var(--primary-text);
 }
 
 /* Polished Custom Select, DatePicker & TimePicker (better-ui) */
@@ -3626,7 +3900,7 @@ button, a {
   .cal-agenda-time { order: 3; width: auto !important; min-width: 0; font-size: 0.75rem; }
   .star-btn-compact { opacity: 0.75; }
   .cal-week-scroll,
-  .kanban-scroll { padding: 12px 12px calc(98px + env(safe-area-inset-bottom, 0px)); scrollbar-width: none; }
+  .kanban-scroll { padding: 12px 12px calc(64px + env(safe-area-inset-bottom, 0px)); scrollbar-width: none; }
   .cal-week-scroll::-webkit-scrollbar,
   .kanban-scroll::-webkit-scrollbar { display: none; }
   .hide-mobile { display: none !important; }

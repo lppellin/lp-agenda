@@ -112,7 +112,7 @@ function applyLinkFormat(value: string, start: number, end: number): TextEditRes
 
   if (!sel) {
     const label = 'texto';
-    const url = 'https://';
+    const url = 'https://exemplo.com';
     const inserted = `[${label}](${url})`;
     return {
       value: before + inserted + after,
@@ -132,7 +132,7 @@ function applyLinkFormat(value: string, start: number, end: number): TextEditRes
     };
   }
 
-  const url = 'https://';
+  const url = 'https://exemplo.com';
   const inserted = `[${sel}](${url})`;
   const urlStart = start + sel.length + 3;
   return {

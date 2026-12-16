@@ -63,6 +63,11 @@ export function ItemModal() {
   const [newComment, setNewComment] = useState('');
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editingCommentText, setEditingCommentText] = useState('');
+  const [deletedCommentUndo, setDeletedCommentUndo] = useState<{
+    itemId: string;
+    comment: TaskItem['comments'][number];
+    index: number;
+  } | null>(null);
   const [projectTab, setProjectTab] = useState<'checklists' | 'details' | 'comments'>('details');
   const [projectMainRatio, setProjectMainRatio] = useState<number>(() => {
     const raw = Number(localStorage.getItem('lp_agenda_project_col_ratio'));
@@ -147,6 +152,7 @@ export function ItemModal() {
     setNewComment('');
     setEditingCommentId(null);
     setEditingCommentText('');
+    setDeletedCommentUndo(null);
     setSaving(false);
   }, [isOpen, mounted, editingItemId, newItemDefaults, lists, defaultTodoColumnId]);
 
@@ -240,26 +246,41 @@ export function ItemModal() {
     persistComments(nextComments);
   };
 
+  const restoreDeletedComment = (
+    targetItemId: string,
+    removed: TaskItem['comments'][number],
+    index: number
+  ) => {
+    setDeletedCommentUndo(null);
+    const insertAt = (list: TaskItem['comments']) => {
+      if (list.some((c) => c.id === removed.id)) return list;
+      const next = [...list];
+      next.splice(Math.min(Math.max(0, index), next.length), 0, removed);
+      return next;
+    };
+    setDraft((prev) => (prev && prev.id === targetItemId ? { ...prev, comments: insertAt(prev.comments) } : prev));
+    const existing = itemsRef.current.find((i) => i.id === targetItemId);
+    if (existing) {
+      void saveItem({ ...existing, comments: insertAt(existing.comments || []) }, false, { silent: true });
+    }
+  };
+
   const handleDeleteComment = (id: string) => {
-    const removed = draft.comments.find((x) => x.id === id);
-    if (!removed) return;
+    const idx = draft.comments.findIndex((x) => x.id === id);
+    if (idx === -1) return;
+    const removed = draft.comments[idx];
+    const targetItemId = draft.id;
     const nextComments = draft.comments.filter((x) => x.id !== id);
     setDraft((prev) => (prev ? { ...prev, comments: nextComments } : prev));
     if (editingCommentId === id) {
       setEditingCommentId(null);
       setEditingCommentText('');
     }
+    setDeletedCommentUndo({ itemId: targetItemId, comment: removed, index: idx });
     persistComments(nextComments);
     notify('Comentário removido', undefined, 'default', {
       label: 'Desfazer',
-      onClick: () => {
-        setDraft((prev) => {
-          if (!prev) return prev;
-          const restored = [...prev.comments, removed];
-          persistComments(restored);
-          return { ...prev, comments: restored };
-        });
-      }
+      onClick: () => restoreDeletedComment(targetItemId, removed, idx)
     });
   };
 
@@ -703,6 +724,37 @@ export function ItemModal() {
                 >
                   <ChevronDown size={15} className="chev" aria-hidden="true" />
                   <span>Comentários</span>
+                  {deletedCommentUndo && deletedCommentUndo.itemId === draft.id && (
+                    <div className="gc-inline-undo" role="status">
+                      <span>Comentário removido.</span>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <button
+                          type="button"
+                          className="clean-btn primary"
+                          style={{ height: 28, fontSize: 12, padding: '0 10px' }}
+                          onClick={() =>
+                            restoreDeletedComment(
+                              deletedCommentUndo.itemId,
+                              deletedCommentUndo.comment,
+                              deletedCommentUndo.index
+                            )
+                          }
+                        >
+                          Desfazer
+                        </button>
+                        <button
+                          type="button"
+                          className="clean-icon-btn"
+                          style={{ width: 26, height: 26 }}
+                          aria-label="Fechar aviso"
+                          onClick={() => setDeletedCommentUndo(null)}
+                        >
+                          <X size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {draft.comments.length > 0 && (
                     <span className="gc-cl-card-cnt tabular">{draft.comments.length}</span>
                   )}
@@ -737,6 +789,37 @@ export function ItemModal() {
                       <Send size={14} aria-hidden="true" />
                     </button>
                   </div>
+
+                  {deletedCommentUndo && deletedCommentUndo.itemId === draft.id && (
+                    <div className="gc-inline-undo" role="status">
+                      <span>Comentário removido.</span>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <button
+                          type="button"
+                          className="clean-btn primary"
+                          style={{ height: 28, fontSize: 12, padding: '0 10px' }}
+                          onClick={() =>
+                            restoreDeletedComment(
+                              deletedCommentUndo.itemId,
+                              deletedCommentUndo.comment,
+                              deletedCommentUndo.index
+                            )
+                          }
+                        >
+                          Desfazer
+                        </button>
+                        <button
+                          type="button"
+                          className="clean-icon-btn"
+                          style={{ width: 26, height: 26 }}
+                          aria-label="Fechar aviso"
+                          onClick={() => setDeletedCommentUndo(null)}
+                        >
+                          <X size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {draft.comments.length > 0 && (
                     <div className="gc-cm-list">
@@ -784,6 +867,7 @@ export function ItemModal() {
                                   rows={3}
                                   compact
                                   autoFocus
+                                  hideToolbarSave
                                   interactiveCheckboxes={false}
                                   emptyPreviewText="Comentário vazio."
                                   onSave={handleSaveEditComment}

@@ -38,6 +38,7 @@ export interface MarkdownEditorProps {
   interactiveCheckboxes?: boolean;
   emptyPreviewText?: string;
   showPreviewToggle?: boolean;
+  hideToolbarSave?: boolean;
   collapsible?: boolean;
   footer?: ReactNode;
   onSave?: (value: string) => void | Promise<void>;
@@ -85,6 +86,7 @@ export function MarkdownEditor({
   interactiveCheckboxes = true,
   emptyPreviewText = 'Sem descrição ainda.',
   showPreviewToggle = true,
+  hideToolbarSave = false,
   collapsible = false,
   footer,
   onSave,
@@ -92,11 +94,18 @@ export function MarkdownEditor({
   onEscape
 }: MarkdownEditorProps) {
   const [mode, setMode] = useState<'edit' | 'preview'>(defaultMode);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(() => Boolean(value.trim()));
   const containerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const isCollapsed = Boolean(collapsible && !expanded && !value.trim() && mode === 'edit');
+
+  const syncTextareaHeight = (ta: HTMLTextAreaElement | null) => {
+    if (!ta) return;
+    ta.style.height = 'auto';
+    const maxPx = Math.max(160, Math.round(window.innerHeight * 0.4));
+    ta.style.height = `${Math.min(ta.scrollHeight, maxPx)}px`;
+  };
 
   const expandEditor = () => {
     setExpanded(true);
@@ -127,14 +136,22 @@ export function MarkdownEditor({
 
   useEffect(() => {
     if (autoFocus && mode === 'edit') {
+      setExpanded(true);
       const ta = textareaRef.current;
       if (ta) {
         ta.focus();
         const len = ta.value.length;
         ta.setSelectionRange(len, len);
+        syncTextareaHeight(ta);
       }
     }
   }, [autoFocus, mode]);
+
+  useEffect(() => {
+    if (mode === 'edit' && !isCollapsed) {
+      syncTextareaHeight(textareaRef.current);
+    }
+  }, [value, mode, isCollapsed]);
 
   const runFormat = (kind: MarkdownFormatKind) => {
     const ta = textareaRef.current;
@@ -147,10 +164,25 @@ export function MarkdownEditor({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Escape' && onEscape) {
-      e.stopPropagation();
-      onEscape();
-      return;
+    if (e.key === 'Escape') {
+      if (onEscape) {
+        e.preventDefault();
+        e.stopPropagation();
+        onEscape();
+        return;
+      }
+      if (collapsible) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (value.trim()) {
+          setMode('preview');
+          if (onSave) void onSave(value);
+        } else {
+          setExpanded(false);
+          e.currentTarget.blur();
+        }
+        return;
+      }
     }
 
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && onSubmitShortcut) {
@@ -221,12 +253,29 @@ export function MarkdownEditor({
             {label}
           </label>
           {showPreviewToggle && !isCollapsed && (
-            <div className="segmented" role="tablist" aria-label={`Modo de edição de ${label}`}>
+            <div
+              className="segmented"
+              role="tablist"
+              aria-label={`Modo de edição de ${label}`}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault();
+                const nextTab = mode === 'edit' ? 'preview' : 'edit';
+                setMode(nextTab);
+                if (nextTab === 'edit') {
+                  setExpanded(true);
+                  setTimeout(() => textareaRef.current?.focus(), 0);
+                }
+                const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                buttons[nextTab === 'edit' ? 0 : 1]?.focus();
+              }}
+            >
               {(['edit', 'preview'] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   role="tab"
+                  tabIndex={mode === tab ? 0 : -1}
                   aria-selected={mode === tab}
                   className={`segmented-btn ${mode === tab ? 'active' : ''}`}
                   onClick={() => {
@@ -266,7 +315,7 @@ export function MarkdownEditor({
             <span className="md-toolbar-sep" aria-hidden="true" />
             {EXTRA_ACTIONS.map(renderToolButton)}
 
-            {!hasHeaderBar && showPreviewToggle ? (
+            {!hasHeaderBar && showPreviewToggle && !hideToolbarSave ? (
               <button
                 type="button"
                 className="md-toolbar-mode-btn"
@@ -298,7 +347,11 @@ export function MarkdownEditor({
               className="md-editor-textarea"
               aria-label={!label ? ariaLabel : undefined}
               value={value}
-              onChange={(e) => onChange(e.target.value)}
+              onFocus={() => setExpanded(true)}
+              onChange={(e) => {
+                onChange(e.target.value);
+                syncTextareaHeight(e.currentTarget);
+              }}
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
               placeholder={placeholder}

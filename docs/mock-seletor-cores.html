@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mock — Seletor de Cores (Padrão vs. Selecionada)</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --surface: #181b22;
+      --surface-2: #20242e;
+      --border: rgba(255, 255, 255, 0.1);
+      --fg: #f3f4f6;
+      --muted: #9ca3af;
+      --primary: #3b82f6;
+      --ring: #ffffff;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      display: flex;
+      justify-content: center;
+    }
+
+    .page {
+      width: 100%;
+      max-width: 760px;
+      display: grid;
+      gap: 24px;
+    }
+
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    header p {
+      margin: 0;
+      font-size: 0.875rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .card-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin: 0;
+    }
+    .card-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin: 4px 0 0;
+    }
+
+    .field-label {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    /* --- Swatches --- */
+    .swatches-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .swatch-divider {
+      width: 1px;
+      height: 22px;
+      background: var(--border);
+      margin: 0 2px;
+    }
+
+    .swatch-item {
+      position: relative;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: #fff;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+      position: relative;
+      padding: 0;
+    }
+    .swatch:hover { transform: scale(1.08); }
+
+    /* Destaque da cor PADRÃO (mesmo quando não selecionada) */
+    .swatch.is-default {
+      box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px rgba(255, 255, 255, 0.45);
+    }
+
+    /* Ponto central discreto quando a cor padrão NÃO está selecionada */
+    .swatch.is-default:not(.is-selected)::after {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Destaque da cor SELECIONADA */
+    .swatch.is-selected {
+      border-color: #fff;
+      box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ring);
+    }
+
+    /* Badge mini "Padrão" opcional no tooltip */
+    .swatch-tooltip {
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      font-size: 11px;
+      font-weight: 500;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: #090b0f;
+      color: #fff;
+      border: 1px solid var(--border);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s ease;
+    }
+    .swatch-item:hover .swatch-tooltip {
+      opacity: 1;
+    }
+
+    /* --- Dropdown fechado --- */
+    .dropdown-trigger {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--fg);
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+
+    .dropdown-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+      flex-shrink: 0;
+    }
+
+    .pill {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .pill-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .legend-swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      background: #2563eb;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .legend-swatch.def {
+      box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2.8px rgba(255, 255, 255, 0.45);
+    }
+    .legend-swatch.def::after {
+      content: "";
+      width: 4px;
+      height: 4px;
+      border-radius: 999px;
+      background: #fff;
+    }
+    .legend-swatch.sel {
+      box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 3px #fff;
+    }
+
+    .status-line {
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .reset-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--fg);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+    .reset-btn:hover { background: rgba(255,255,255,0.06); }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <h1>Mock — Seletor de Cores (Padrão + Selecionada)</h1>
+      <p>Clique nas bolinhas abaixo para testar como a <strong>cor padrão</strong> continua destacada mesmo quando outra cor é selecionada.</p>
+    </header>
+
+    <section class="grid">
+      <!-- Exemplo 1: ColorSwatchPicker (SimpleListModal / Kanban / Import) -->
+      <div class="card">
+        <div>
+          <h2 class="card-title">1. Seletor em linha (ColorSwatchPicker)</h2>
+          <p class="card-sub">Usado em Nova/Editar Coluna, Listas e Importar Calendário.</p>
+        </div>
+
+        <div>
+          <span class="field-label">Cor</span>
+          <div id="inline-picker" class="swatches-row"></div>
+        </div>
+
+        <div class="status-line" id="inline-status"></div>
+
+        <div class="legend">
+          <span class="legend-item">
+            <span class="legend-swatch def"></span>
+            Padrão (anel suave + ponto)
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch sel">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            </span>
+            Selecionada (anel sólido + ✓)
+          </span>
+        </div>
+      </div>
+
+      <!-- Exemplo 2: ColorDropdown (ItemModal / EventModal / MobileCreateSheet) -->
+      <div class="card">
+        <div>
+          <h2 class="card-title">2. Dropdown de cor (ColorDropdown)</h2>
+          <p class="card-sub">Usado em Tarefas, Projetos e Eventos.</p>
+        </div>
+
+        <div>
+          <span class="field-label">Cor da tarefa</span>
+          <button type="button" class="dropdown-trigger" id="dropdown-trigger">
+            <span class="dropdown-left" id="dropdown-left"></span>
+            <span style="color: var(--muted); font-size: 12px;">▾</span>
+          </button>
+        </div>
+
+        <div id="dropdown-panel" style="padding: 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border);">
+          <div id="dropdown-swatches" class="swatches-row"></div>
+        </div>
+
+        <div class="status-line" id="dropdown-status"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const PALETTE = [
+      { id: 'blue', name: 'Azul', hex: '#2563eb' },
+      { id: 'cyan', name: 'Ciano', hex: '#0891b2' },
+      { id: 'indigo', name: 'Índigo', hex: '#4f46e5' },
+      { id: 'violet', name: 'Roxo', hex: '#7c3aed' },
+      { id: 'pink', name: 'Rosa', hex: '#db2777' },
+      { id: 'red', name: 'Vermelho', hex: '#dc2626' },
+      { id: 'orange', name: 'Laranja', hex: '#ea580c' },
+      { id: 'amber', name: 'Âmbar', hex: '#d97706' },
+      { id: 'lime', name: 'Lima', hex: '#65a30d' },
+      { id: 'emerald', name: 'Verde', hex: '#059669' }
+    ];
+
+    const checkSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+
+    function renderPicker(container, defaultHex, selectedHex, onSelect) {
+      container.innerHTML = '';
+
+      const ordered = [
+        PALETTE.find(c => c.hex === defaultHex),
+        ...PALETTE.filter(c => c.hex !== defaultHex)
+      ].filter(Boolean);
+
+      ordered.forEach((c, idx) => {
+        if (idx === 1) {
+          const div = document.createElement('span');
+          div.className = 'swatch-divider';
+          container.appendChild(div);
+        }
+
+        const isDefault = c.hex === defaultHex;
+        const isSelected = selectedHex ? c.hex === selectedHex : isDefault;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'swatch-item';
+
+        const tip = document.createElement('span');
+        tip.className = 'swatch-tooltip';
+        tip.textContent = isDefault ? `${c.name} (Padrão)` : c.name;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'swatch' + (isDefault ? ' is-default' : '') + (isSelected ? ' is-selected' : '');
+        btn.style.background = c.hex;
+        btn.title = tip.textContent;
+        if (isSelected) btn.innerHTML = checkSvg;
+
+        btn.addEventListener('click', () => onSelect(isDefault ? '' : c.hex));
+
+        wrap.appendChild(tip);
+        wrap.appendChild(btn);
+        container.appendChild(wrap);
+      });
+    }
+
+    // State 1: Inline picker (padrão = Azul, começa com Verde selecionado para demonstrar)
+    let inlineDefault = '#2563eb';
+    let inlineSelected = '#059669';
+
+    function updateInline() {
+      const el = document.getElementById('inline-picker');
+      const status = document.getElementById('inline-status');
+      renderPicker(el, inlineDefault, inlineSelected, (val) => {
+        inlineSelected = val;
+        updateInline();
+      });
+
+      const activeHex = inlineSelected || inlineDefault;
+      const activeObj = PALETTE.find(c => c.hex === activeHex);
+      const defObj = PALETTE.find(c => c.hex === inlineDefault);
+      const isSame = activeHex === inlineDefault;
+
+      status.innerHTML = isSame
+        ? `<span>Selecionada: <strong>${activeObj.name}</strong> (cor padrão)</span>`
+        : `<span>Selecionada: <strong>${activeObj.name}</strong> · Padrão: <strong>${defObj.name}</strong></span>
+           <button type="button" class="reset-btn" id="inline-reset">Usar padrão</button>`;
+
+      const reset = document.getElementById('inline-reset');
+      if (reset) reset.onclick = () => { inlineSelected = ''; updateInline(); };
+    }
+
+    // State 2: Dropdown picker (padrão = Roxo, começa com Laranja selecionado)
+    let dropDefault = '#7c3aed';
+    let dropSelected = '#ea580c';
+
+    function updateDropdown() {
+      const swatches = document.getElementById('dropdown-swatches');
+      const left = document.getElementById('dropdown-left');
+      const status = document.getElementById('dropdown-status');
+
+      renderPicker(swatches, dropDefault, dropSelected, (val) => {
+        dropSelected = val;
+        updateDropdown();
+      });
+
+      const activeHex = dropSelected || dropDefault;
+      const activeObj = PALETTE.find(c => c.hex === activeHex);
+      const defObj = PALETTE.find(c => c.hex === dropDefault);
+      const isSame = activeHex === dropDefault;
+
+      if (isSame) {
+        left.innerHTML = `
+          <span class="dot" style="background:${activeObj.hex}"></span>
+          <span>${activeObj.name}</span>
+          <span class="pill">Padrão</span>
+        `;
+      } else {
+        left.innerHTML = `
+          <span class="dot" style="background:${activeObj.hex}"></span>
+          <span>${activeObj.name}</span>
+          <span class="pill"><span class="pill-dot" style="background:${defObj.hex}"></span> Padrão: ${defObj.name}</span>
+        `;
+      }
+
+      status.innerHTML = isSame
+        ? `<span>Usando a cor padrão da tarefa.</span>`
+        : `<span>Personalizada (diferente da padrão).</span>
+           <button type="button" class="reset-btn" id="drop-reset">Restaurar padrão</button>`;
+
+      const reset = document.getElementById('drop-reset');
+      if (reset) reset.onclick = () => { dropSelected = ''; updateDropdown(); };
+    }
+
+    updateInline();
+    updateDropdown();
+  </script>
+</body>
+</html>

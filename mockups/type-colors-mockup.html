@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LP Agenda — Mockup: Cores por Tipo &amp; Cor Individual</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111113;
+      --sidebar: #17171a;
+      --card: #111113;
+      --card-elevated: #17171a;
+      --border: #25252a;
+      --border-control: #62626e;
+      --fg: #ededf0;
+      --fg-2: #a9a9b2;
+      --muted: #8c8c95;
+      --primary: #2f62e9;
+      --primary-fg: #ffffff;
+      --hover: #1f1f23;
+      --active-bg: #27272c;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px #2a2a30;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    [data-theme='light'] {
+      color-scheme: light;
+      --bg: #ffffff;
+      --sidebar: #f7f7f8;
+      --card: #ffffff;
+      --card-elevated: #ffffff;
+      --border: #ececef;
+      --border-control: #8e8e98;
+      --fg: #18181b;
+      --fg-2: #52525b;
+      --muted: #71717a;
+      --primary: #2563eb;
+      --hover: #f4f4f6;
+      --active-bg: #ebebef;
+      --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.08), 0 0 0 1px #e4e4e7;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+    }
+
+    .topbar h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .topbar p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--card-elevated);
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:hover { background: var(--hover); }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+    }
+    .btn-primary:hover { filter: brightness(1.08); background: var(--primary); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 920px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--card-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--active-bg);
+      color: var(--fg-2);
+    }
+
+    .subtitle {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 0 0 14px;
+    }
+
+    /* Tabs para alternar entre os 3 pontos de seleção */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      padding: 4px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      margin-bottom: 16px;
+    }
+
+    .tab {
+      flex: 1;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab:hover { color: var(--fg); }
+    .tab.active {
+      background: var(--active-bg);
+      color: var(--fg);
+    }
+
+    /* Seção 1: Preferências / Conta */
+    .pref-group {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg);
+      overflow: hidden;
+    }
+
+    .pref-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .pref-row:last-child { border-bottom: 0; }
+
+    .pref-label {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .pref-label strong { font-size: 13px; font-weight: 500; }
+    .pref-label span { font-size: 11.5px; color: var(--muted); }
+
+    .swatch-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card-elevated);
+      color: var(--fg);
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .swatch-trigger:hover { background: var(--hover); }
+
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .palette-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 10px 14px 12px;
+      background: var(--card-elevated);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .color-chip {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.12s, box-shadow 0.12s;
+      padding: 0;
+    }
+    .color-chip:hover { transform: scale(1.12); }
+    .color-chip.selected {
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg);
+    }
+
+    .color-chip-default {
+      width: auto;
+      padding: 0 9px;
+      gap: 5px;
+      background: var(--bg);
+      border: 1px dashed var(--border-control);
+      color: var(--fg-2);
+      font-size: 11px;
+      font-family: inherit;
+      height: 22px;
+    }
+    .color-chip-default.selected {
+      border-style: solid;
+      border-color: var(--fg);
+      color: var(--fg);
+      box-shadow: none;
+      background: var(--active-bg);
+    }
+
+    /* Seção 2: Modal do Item/Evento */
+    .modal-mock {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--bg);
+      padding: 16px;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .modal-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .title-dot-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card-elevated);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .title-dot-btn:hover { background: var(--hover); }
+
+    .modal-title-input {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--fg);
+      flex: 1;
+    }
+
+    .field-label {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Seção 3: Cards ao vivo (Agenda / Lista) */
+    .cards-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .agenda-card {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 12px 11px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .agenda-card:hover { background: var(--hover); }
+
+    .agenda-card::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 6px;
+      bottom: 6px;
+      width: 4px;
+      border-radius: 0 4px 4px 0;
+      background: var(--item-color);
+    }
+
+    .card-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .card-check {
+      width: 16px;
+      height: 16px;
+      border-radius: 5px;
+      border: 2px solid var(--item-color);
+      flex-shrink: 0;
+    }
+    .card-icon-pill {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--item-color);
+      background: color-mix(in srgb, var(--item-color) 16%, transparent);
+      flex-shrink: 0;
+    }
+
+    .card-text {
+      min-width: 0;
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .type-pill {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: var(--item-color);
+      background: color-mix(in srgb, var(--item-color) 14%, transparent);
+    }
+
+    .card-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      position: relative;
+    }
+
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+    }
+    .icon-btn:hover {
+      background: var(--active-bg);
+      color: var(--fg);
+    }
+
+    /* Context Menu Popover */
+    .context-popover {
+      position: absolute;
+      right: 0;
+      top: 34px;
+      z-index: 20;
+      width: 230px;
+      padding: 10px;
+      border-radius: var(--radius-md);
+      background: var(--card-elevated);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-lg);
+    }
+    .context-popover-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .hint-box {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--fg-2);
+    }
+    .hint-box strong { color: var(--fg); }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="topbar">
+      <div>
+        <h1>LP Agenda — Mockup Interativo de Cores</h1>
+        <p>Cor padrão por tipo (Evento, Tarefa, Projeto) + override individual estilo Google Agenda.</p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn" id="themeToggle">Alternar Tema (Dark/Light)</button>
+        <button class="btn" id="resetBtn">Resetar Padrões</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- COLUNA ESQUERDA: ONDE SELECIONAR AS CORES -->
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Onde o usuário escolhe as cores</h2>
+          <span class="badge">3 pontos integrados</span>
+        </div>
+
+        <div class="tabs">
+          <button class="tab active" data-tab="prefs">1. Preferências (Padrão)</button>
+          <button class="tab" data-tab="modal">2. Modal do Item</button>
+          <button class="tab" data-tab="sidebar">3. Legenda Rápida</button>
+        </div>
+
+        <!-- TAB 1: Preferências -->
+        <div id="tab-prefs">
+          <p class="subtitle">
+            Dentro do menu da conta (onde já ficam <strong>Tema</strong>, <strong>Início da semana</strong> e <strong>Feriados</strong>), o usuário define a cor padrão de cada tipo:
+          </p>
+          <div class="pref-group" id="prefsList"></div>
+          <div class="hint-box">
+            <strong>Como funciona:</strong> Mudar a cor padrão aqui atualiza todos os cards daquele tipo que ainda estão no modo <em>"Padrão do tipo"</em>.
+          </div>
+        </div>
+
+        <!-- TAB 2: Modal do Item -->
+        <div id="tab-modal" class="hidden">
+          <p class="subtitle">
+            Ao criar ou editar um Evento, Tarefa ou Projeto, o usuário pode deixar no <strong>Padrão do tipo</strong> ou escolher uma <strong>cor individual</strong> (como no Google Agenda):
+          </p>
+          <div class="modal-mock">
+            <div style="display:flex; gap:6px; margin-bottom:12px;">
+              <button class="btn" data-select-item="evt1">Editar Evento</button>
+              <button class="btn" data-select-item="tsk1">Editar Tarefa</button>
+              <button class="btn" data-select-item="prj1">Editar Projeto</button>
+            </div>
+            <div class="modal-title-row">
+              <button class="title-dot-btn" title="Cor do item">
+                <span class="dot" id="modalTitleDot"></span>
+              </button>
+              <div class="modal-title-input" id="modalItemTitle"></div>
+              <span class="badge" id="modalItemTypeBadge"></span>
+            </div>
+            <div class="field-label">
+              <span>Cor do card</span>
+              <span id="modalColorStatus"></span>
+            </div>
+            <div class="palette-row" id="modalPalette" style="border:1px solid var(--border); border-radius:8px;"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: Legenda Rápida na Sidebar -->
+        <div id="tab-sidebar" class="hidden">
+          <p class="subtitle">
+            Na barra lateral esquerda ou topo do Calendário, uma mini legenda <strong>"Tipos"</strong> permite filtrar visibilidade e trocar a cor padrão clicando na bolinha:
+          </p>
+          <div class="pref-group" id="sidebarLegend"></div>
+          <div class="hint-box">
+            <strong>Inspiração Google Agenda:</strong> Igual à lista "Minhas agendas" na esquerda, onde clicar no menu da agenda abre a paleta de cores direto no contexto.
+          </div>
+        </div>
+      </div>
+
+      <!-- COLUNA DIREITA: PREVIEW AO VIVO DOS CARDS -->
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Preview ao vivo dos Cards</h2>
+          <span class="badge">Clique em ⋮ para cor rápida</span>
+        </div>
+        <p class="subtitle">
+          Teste trocar a cor padrão à esquerda ou clique em <strong>⋮</strong> em qualquer card abaixo para dar uma cor individual (override):
+        </p>
+
+        <div class="cards-stack" id="cardsStack"></div>
+
+        <div class="hint-box">
+          <strong>Hierarquia visual:</strong>
+          Borda lateral colorida + badge do tipo com tint sutil (<code>14%</code> de opacidade) mantêm o visual limpo (Dark/Light) sem virar um arco-íris pesado.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PALETTE = [
+      { id: 'blue', name: 'Azul', hex: '#2563eb' },
+      { id: 'cyan', name: 'Ciano', hex: '#06b6d4' },
+      { id: 'indigo', name: 'Índigo', hex: '#4f46e5' },
+      { id: 'violet', name: 'Roxo', hex: '#7c3aed' },
+      { id: 'pink', name: 'Rosa', hex: '#ec4899' },
+      { id: 'red', name: 'Vermelho', hex: '#dc2626' },
+      { id: 'orange', name: 'Laranja', hex: '#f97316' },
+      { id: 'yellow', name: 'Amarelo', hex: '#eab308' },
+      { id: 'lime', name: 'Lima', hex: '#84cc16' },
+      { id: 'emerald', name: 'Verde', hex: '#16a34a' },
+      { id: 'brown', name: 'Marrom', hex: '#92400e' },
+      { id: 'slate', name: 'Grafite', hex: '#64748b' }
+    ];
+
+    const TYPE_META = {
+      event: { label: 'Evento', desc: 'Compromissos e reuniões na agenda', icon: '📅' },
+      task: { label: 'Tarefa', desc: 'Ações do dia e checklists', icon: '✓' },
+      project: { label: 'Projeto', desc: 'Entregas maiores e quadros', icon: '◆' }
+    };
+
+    let state = {
+      defaults: {
+        event: '#eab308',   // Amarelo
+        task: '#f97316',    // Laranja
+        project: '#64748b'  // Grafite (Cinza)
+      },
+      openPrefType: 'event',
+      selectedModalItemId: 'tsk1',
+      openCardMenuId: null,
+      items: [
+        { id: 'evt1', type: 'event', title: 'Daily com time de Produto', meta: '10:00 – 10:30 · Google Meet', color: null },
+        { id: 'evt2', type: 'event', title: 'Consulta Dentista (cor individual)', meta: '15:00 – 16:00 · Pessoal', color: '#e11d48' },
+        { id: 'tsk1', type: 'task', title: 'Revisar PR de notificações push', meta: 'Hoje · Alta prioridade', color: null },
+        { id: 'tsk2', type: 'task', title: 'Enviar proposta comercial', meta: 'Hoje · 17:00', color: null },
+        { id: 'prj1', type: 'project', title: 'Lançamento LP Agenda v2', meta: 'Projeto · 4/7 tarefas concluídas', color: null }
+      ]
+    };
+
+    function getEffectiveColor(item) {
+      return item.color || state.defaults[item.type];
+    }
+
+    function getColorName(hex) {
+      const found = PALETTE.find(c => c.hex.toLowerCase() === hex.toLowerCase());
+      return found ? found.name : hex;
+    }
+
+    function renderPrefs() {
+      const container = document.getElementById('prefsList');
+      container.innerHTML = '';
+
+      Object.entries(TYPE_META).forEach(([type, meta]) => {
+        const currentHex = state.defaults[type];
+        const row = document.createElement('div');
+        row.className = 'pref-row';
+        row.innerHTML = `
+          <div class="pref-label">
+            <strong>${meta.label}</strong>
+            <span>${meta.desc}</span>
+          </div>
+          <button class="swatch-trigger" data-toggle-pref="${type}">
+            <span class="dot" style="background:${currentHex}"></span>
+            <span>${getColorName(currentHex)}</span>
+          </button>
+        `;
+        container.appendChild(row);
+
+        if (state.openPrefType === type) {
+          const pal = document.createElement('div');
+          pal.className = 'palette-row';
+          PALETTE.forEach(c => {
+            const btn = document.createElement('button');
+            btn.className = 'color-chip' + (c.hex === currentHex ? ' selected' : '');
+            btn.style.background = c.hex;
+            btn.title = c.name;
+            btn.onclick = () => {
+              state.defaults[type] = c.hex;
+              renderAll();
+            };
+            pal.appendChild(btn);
+          });
+          container.appendChild(pal);
+        }
+      });
+
+      container.querySelectorAll('[data-toggle-pref]').forEach(btn => {
+        btn.onclick = () => {
+          const t = btn.getAttribute('data-toggle-pref');
+          state.openPrefType = state.openPrefType === t ? null : t;
+          renderPrefs();
+        };
+      });
+    }
+
+    function renderModal() {
+      const item = state.items.find(i => i.id === state.selectedModalItemId) || state.items[0];
+      const effective = getEffectiveColor(item);
+      const defaultHex = state.defaults[item.type];
+
+      document.getElementById('modalTitleDot').style.background = effective;
+      document.getElementById('modalItemTitle').textContent = item.title;
+      document.getElementById('modalItemTypeBadge').textContent = TYPE_META[item.type].label;
+      document.getElementById('modalColorStatus').textContent = item.color
+        ? `Individual (${getColorName(item.color)})`
+        : `Padrão de ${TYPE_META[item.type].label}`;
+
+      const pal = document.getElementById('modalPalette');
+      pal.innerHTML = '';
+
+      const defBtn = document.createElement('button');
+      defBtn.className = 'color-chip color-chip-default' + (item.color === null ? ' selected' : '');
+      defBtn.innerHTML = `<span class="dot" style="background:${defaultHex}; width:10px; height:10px;"></span> Padrão`;
+      defBtn.onclick = () => {
+        item.color = null;
+        renderAll();
+      };
+      pal.appendChild(defBtn);
+
+      PALETTE.forEach(c => {
+        const btn = document.createElement('button');
+        btn.className = 'color-chip' + (item.color === c.hex ? ' selected' : '');
+        btn.style.background = c.hex;
+        btn.title = c.name;
+        btn.onclick = () => {
+          item.color = c.hex;
+          renderAll();
+        };
+        pal.appendChild(btn);
+      });
+    }
+
+    function renderSidebarLegend() {
+      const container = document.getElementById('sidebarLegend');
+      container.innerHTML = '';
+      Object.entries(TYPE_META).forEach(([type, meta]) => {
+        const hex = state.defaults[type];
+        const row = document.createElement('div');
+        row.className = 'pref-row';
+        row.innerHTML = `
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span class="dot" style="background:${hex}; width:14px; height:14px;"></span>
+            <strong style="font-size:13px; font-weight:500;">${meta.label}s</strong>
+          </div>
+          <div style="display:flex; gap:4px;">
+            ${PALETTE.slice(0, 6).map(c => `
+              <button class="color-chip ${c.hex === hex ? 'selected' : ''}"
+                style="background:${c.hex}; width:18px; height:18px;"
+                title="Definir padrão de ${meta.label}: ${c.name}"
+                data-legend-type="${type}" data-legend-hex="${c.hex}"></button>
+            `).join('')}
+          </div>
+        `;
+        container.appendChild(row);
+      });
+
+      container.querySelectorAll('[data-legend-type]').forEach(btn => {
+        btn.onclick = () => {
+          const t = btn.getAttribute('data-legend-type');
+          const h = btn.getAttribute('data-legend-hex');
+          state.defaults[t] = h;
+          renderAll();
+        };
+      });
+    }
+
+    function renderCards() {
+      const stack = document.getElementById('cardsStack');
+      stack.innerHTML = '';
+
+      state.items.forEach(item => {
+        const color = getEffectiveColor(item);
+        const meta = TYPE_META[item.type];
+        const isOverride = Boolean(item.color);
+
+        const card = document.createElement('div');
+        card.className = 'agenda-card';
+        card.style.setProperty('--item-color', color);
+
+        const leading = item.type === 'task'
+          ? `<div class="card-check"></div>`
+          : `<div class="card-icon-pill">${meta.icon}</div>`;
+
+        card.innerHTML = `
+          <div class="card-left">
+            ${leading}
+            <div class="card-text">
+              <div class="card-title">${item.title}</div>
+              <div class="card-meta">
+                <span class="type-pill">${meta.label}</span>
+                <span>${item.meta}</span>
+                <span>· ${isOverride ? 'Cor individual' : 'Padrão'}</span>
+              </div>
+            </div>
+          </div>
+          <div class="card-actions">
+            <button class="icon-btn" title="Mudar cor rápida" data-menu-btn="${item.id}">⋮</button>
+          </div>
+        `;
+
+        if (state.openCardMenuId === item.id) {
+          const pop = document.createElement('div');
+          pop.className = 'context-popover';
+          pop.innerHTML = `
+            <div class="context-popover-title">
+              <span>Cor do item</span>
+              <span>${isOverride ? 'Individual' : 'Padrão'}</span>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+              <button class="color-chip color-chip-default ${!isOverride ? 'selected' : ''}" data-pick-default="${item.id}">
+                <span class="dot" style="background:${state.defaults[item.type]}; width:9px; height:9px;"></span> Padrão
+              </button>
+              ${PALETTE.map(c => `
+                <button class="color-chip ${item.color === c.hex ? 'selected' : ''}"
+                  style="background:${c.hex}; width:20px; height:20px;"
+                  title="${c.name}"
+                  data-pick-id="${item.id}" data-pick-hex="${c.hex}"></button>
+              `).join('')}
+            </div>
+          `;
+          card.querySelector('.card-actions').appendChild(pop);
+        }
+
+        stack.appendChild(card);
+      });
+
+      stack.querySelectorAll('[data-menu-btn]').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const id = btn.getAttribute('data-menu-btn');
+          state.openCardMenuId = state.openCardMenuId === id ? null : id;
+          renderCards();
+        };
+      });
+
+      stack.querySelectorAll('[data-pick-default]').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const id = btn.getAttribute('data-pick-default');
+          const found = state.items.find(i => i.id === id);
+          if (found) found.color = null;
+          state.openCardMenuId = null;
+          renderAll();
+        };
+      });
+
+      stack.querySelectorAll('[data-pick-hex]').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const id = btn.getAttribute('data-pick-id');
+          const hex = btn.getAttribute('data-pick-hex');
+          const found = state.items.find(i => i.id === id);
+          if (found) found.color = hex;
+          state.openCardMenuId = null;
+          renderAll();
+        };
+      });
+    }
+
+    function renderAll() {
+      renderPrefs();
+      renderModal();
+      renderSidebarLegend();
+      renderCards();
+    }
+
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.onclick = () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        const target = tab.getAttribute('data-tab');
+        ['prefs', 'modal', 'sidebar'].forEach(name => {
+          document.getElementById('tab-' + name).classList.toggle('hidden', name !== target);
+        });
+      };
+    });
+
+    document.querySelectorAll('[data-select-item]').forEach(btn => {
+      btn.onclick = () => {
+        state.selectedModalItemId = btn.getAttribute('data-select-item');
+        renderModal();
+      };
+    });
+
+    document.getElementById('themeToggle').onclick = () => {
+      const current = document.documentElement.getAttribute('data-theme');
+      document.documentElement.setAttribute('data-theme', current === 'light' ? 'dark' : 'light');
+    };
+
+    document.getElementById('resetBtn').onclick = () => {
+      state.defaults = { event: '#eab308', task: '#f97316', project: '#64748b' };
+      state.items.forEach(i => { i.color = i.id === 'evt2' ? '#e11d48' : null; });
+      state.openCardMenuId = null;
+      renderAll();
+    };
+
+    document.addEventListener('click', () => {
+      if (state.openCardMenuId) {
+        state.openCardMenuId = null;
+        renderCards();
+      }
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

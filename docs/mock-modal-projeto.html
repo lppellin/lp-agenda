@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mock — Modal de Projeto (Desktop 2 Colunas + Mobile)</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --surface: #161920;
+      --surface-2: #1d212b;
+      --surface-3: #242936;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --fg: #f3f4f6;
+      --muted: #9ca3af;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.16);
+      --primary-text: #60a5fa;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.45;
+    }
+
+    button, input, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .shell {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: grid;
+      gap: 20px;
+    }
+
+    .top-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .top-controls h1 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    .top-controls p {
+      margin: 2px 0 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .seg {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+    .seg button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .seg button[aria-pressed="true"],
+    .seg button[aria-selected="true"] {
+      background: var(--surface-3);
+      color: var(--fg);
+      font-weight: 600;
+    }
+
+    .stage {
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    /* ================= DESKTOP MODAL (WIDE 2-COL) ================= */
+    .project-modal {
+      width: 100%;
+      max-width: 980px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      max-height: 78vh;
+    }
+
+    .pm-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .pm-header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .pm-type-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary-text);
+      font-size: 0.75rem;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .pm-progress-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .pm-mini-bar {
+      width: 64px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--surface-3);
+      overflow: hidden;
+    }
+    .pm-mini-bar > i {
+      display: block;
+      height: 100%;
+      background: var(--primary);
+      border-radius: 999px;
+      transition: width 160ms ease;
+    }
+
+    .pm-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--fg);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover { background: var(--surface-3); }
+    .btn-primary {
+      background: var(--primary);
+      border-color: transparent;
+      color: #fff;
+      font-weight: 600;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-icon {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      justify-content: center;
+      border-radius: 999px;
+    }
+
+    .pm-columns {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      min-height: 0;
+      flex: 1;
+    }
+    .pm-columns.layout-trello {
+      grid-template-columns: minmax(0, 1.35fr) minmax(270px, 0.85fr);
+    }
+
+    .pm-col {
+      padding: 20px 22px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+    .pm-col-right {
+      background: rgba(255, 255, 255, 0.018);
+      border-inline-start: 1px solid var(--border);
+    }
+
+    .pm-title-input {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      padding: 2px 0;
+    }
+
+    /* Compact metadata chips (replaces tall stacked rows!) */
+    .meta-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--fg);
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--border-strong); }
+    .chip-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .section-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .count-pill {
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--surface-3);
+      color: var(--fg);
+      font-size: 0.7rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .desc-box {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: #d1d5db;
+    }
+    .desc-box p { margin: 0 0 8px; }
+    .desc-box p:last-child { margin: 0; }
+
+    /* Checklists */
+    .cl-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cl-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cl-name {
+      font-size: 0.9rem;
+      font-weight: 600;
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cl-toggle-done {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.74rem;
+      cursor: pointer;
+      padding: 3px 6px;
+      border-radius: 6px;
+    }
+    .cl-toggle-done:hover { background: var(--surface-3); color: var(--fg); }
+    .cl-pct {
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .cl-bar {
+      height: 4px;
+      border-radius: 999px;
+      background: var(--surface-3);
+      overflow: hidden;
+    }
+    .cl-bar > i {
+      display: block;
+      height: 100%;
+      background: var(--primary);
+      transition: width 160ms ease;
+    }
+    .cl-bar > i.done { background: var(--success); }
+
+    .cl-items {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .cl-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      transition: background-color 120ms ease;
+    }
+    .cl-row:hover { background: rgba(255, 255, 255, 0.03); }
+    .cl-check {
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border-strong);
+      background: transparent;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 0;
+    }
+    .cl-check.checked {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .cl-text {
+      flex: 1;
+      min-width: 0;
+      font-size: 0.85rem;
+    }
+    .cl-text.checked {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .composer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 4px 4px 12px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .composer input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      font-size: 0.83rem;
+      outline: none;
+    }
+    .composer button {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 0;
+      background: var(--surface-3);
+      color: var(--fg);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Comments */
+    .cm-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .cm-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .cm-body {
+      font-size: 0.84rem;
+    }
+
+    /* ================= MOBILE PHONE FRAME ================= */
+    .phone-wrap {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 390px));
+      gap: 24px;
+      width: 100%;
+      justify-content: center;
+    }
+
+    .phone-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .phone-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--fg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .phone-label span {
+      font-size: 0.72rem;
+      color: var(--primary-text);
+      background: var(--primary-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .phone {
+      width: 100%;
+      height: 680px;
+      border-radius: 28px;
+      border: 2px solid var(--border-strong);
+      background: var(--surface);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+
+    .m-head {
+      padding: 14px 16px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .m-title-block {
+      padding: 12px 16px 8px;
+      flex-shrink: 0;
+    }
+    .m-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin: 0 0 8px;
+    }
+
+    .m-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+      padding: 4px;
+      margin: 0 16px 10px;
+      border-radius: 11px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .m-tabs button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 4px;
+      border-radius: 8px;
+      font-size: 0.76rem;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .m-tabs button[aria-selected="true"] {
+      background: var(--surface-3);
+      color: var(--fg);
+      font-weight: 600;
+    }
+
+    .m-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 8px 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scroll-padding-block-start: 12px;
+    }
+
+    .note-box {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      color: var(--muted);
+      display: grid;
+      gap: 6px;
+    }
+    .note-box strong { color: var(--fg); }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="top-controls">
+      <div>
+        <h1>Mock — Modal de Projeto (Estilo Trello / Linear)</h1>
+        <p>Alterne entre Desktop (2 colunas) e Mobile (comparando Abas vs. Checklists Primeiro).</p>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        <div class="seg" role="group" aria-label="Viewport">
+          <button type="button" id="btn-desktop" aria-pressed="true">Desktop (2 colunas)</button>
+          <button type="button" id="btn-mobile" aria-pressed="false">Mobile (2 opções)</button>
+        </div>
+        <div class="seg" id="desktop-variant-seg" role="group" aria-label="Variante Desktop">
+          <button type="button" id="btn-var-dedicated" aria-pressed="true">Dir: Checklists</button>
+          <button type="button" id="btn-var-trello" aria-pressed="false">Trello (Dir: Props/Atividade)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- DESKTOP VIEW -->
+    <div class="stage" id="stage-desktop">
+      <div class="project-modal" role="dialog" aria-label="Editar Projeto">
+        <div class="pm-header">
+          <div class="pm-header-left">
+            <span class="pm-type-badge">● Projeto</span>
+            <span class="pm-progress-pill" id="desk-overall-progress"></span>
+          </div>
+          <div class="pm-header-actions">
+            <button type="button" class="btn btn-icon" title="Favoritar">★</button>
+            <button type="button" class="btn">Cancelar</button>
+            <button type="button" class="btn btn-primary">Salvar</button>
+          </div>
+        </div>
+
+        <div class="pm-columns" id="desk-columns">
+          <!-- Coluna Esquerda -->
+          <div class="pm-col" id="desk-col-left"></div>
+          <!-- Coluna Direita -->
+          <div class="pm-col pm-col-right" id="desk-col-right"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MOBILE VIEW (2 OPTIONS SIDE BY SIDE) -->
+    <div class="stage hidden" id="stage-mobile">
+      <div class="phone-wrap">
+        <!-- Mobile Option A: Tabs -->
+        <div class="phone-card">
+          <div class="phone-label">
+            Opção A — Abas fixas no topo
+            <span>Recomendada</span>
+          </div>
+          <div class="phone">
+            <div class="m-head">
+              <button type="button" class="btn btn-icon">✕</button>
+              <span class="pm-progress-pill" id="mob-a-progress"></span>
+              <button type="button" class="btn btn-primary" style="padding:5px 12px;">Salvar</button>
+            </div>
+            <div class="m-title-block">
+              <h2 class="m-title">Lançamento Portal Cliente v2.4</h2>
+            </div>
+            <div class="m-tabs" role="tablist" aria-label="Seções do projeto">
+              <button type="button" role="tab" data-tab="checklists" aria-selected="true" id="mob-tab-cl">Checklists</button>
+              <button type="button" role="tab" data-tab="details" aria-selected="false">Detalhes</button>
+              <button type="button" role="tab" data-tab="comments" aria-selected="false" id="mob-tab-cm">Comentários</button>
+            </div>
+            <div class="m-body" id="mob-a-body"></div>
+          </div>
+        </div>
+
+        <!-- Mobile Option B: Checklists First + Chips -->
+        <div class="phone-card">
+          <div class="phone-label">
+            Opção B — Chips no topo + Fluxo único
+          </div>
+          <div class="phone">
+            <div class="m-head">
+              <button type="button" class="btn btn-icon">✕</button>
+              <span class="pm-progress-pill" id="mob-b-progress"></span>
+              <button type="button" class="btn btn-primary" style="padding:5px 12px;">Salvar</button>
+            </div>
+            <div class="m-body" id="mob-b-body" style="padding-top:14px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="note-box">
+      <div><strong>Resumo de UX (better-interface / better-layout):</strong></div>
+      <div>• <strong>Desktop (modal largo ~960px, 2 colunas com scroll independente):</strong> na variante <em>Dir: Checklists</em>, você edita descrição/metadados/comentários na esquerda enquanto acompanha e marca etapas das checklists lado a lado na direita — sem perder o contexto.</div>
+      <div>• <strong>Mobile Opção A (Abas fixas):</strong> resolve o excesso de scroll vertical no celular. Ao abrir um projeto, já cai direto em <em>Checklists</em> (ou <em>Detalhes</em>), com progresso visível no topo fixo e troca em 1 toque para <em>Detalhes</em> e <em>Comentários</em>.</div>
+      <div>• <strong>Metadados em chips compactos:</strong> substituir 5 linhas empilhadas (Data, Lista, Coluna, Cor, Favorito) por chips compactos economiza ~200px verticais no desktop e no mobile.</div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      viewport: 'desktop',
+      deskVariant: 'dedicated', // 'dedicated' | 'trello'
+      mobileTab: 'checklists',
+      hideDone: { cl1: true, cl2: true },
+      checklists: [
+        {
+          id: 'cl1',
+          title: 'Fundamentos',
+          items: [
+            { id: 'i1', text: 'Auditoria de contraste em botões secundários', done: true },
+            { id: 'i2', text: 'Documentar estados de foco por teclado', done: false },
+            { id: 'i3', text: 'Publicar guia no Storybook', done: false }
+          ]
+        },
+        {
+          id: 'cl2',
+          title: 'Entrega & QA',
+          items: [
+            { id: 'i4', text: 'Definir contrato da API /v2/reports', done: true },
+            { id: 'i5', text: 'Validar Web Vitals em produção', done: false }
+          ]
+        }
+      ],
+      comments: [
+        { id: 'c1', author: 'Você', time: 'há 2h', text: 'Revisar alinhamento dos cards no Safari mobile antes de subir.' },
+        { id: 'c2', author: 'Você', time: 'ontem', text: 'API de paginação por cursor validada em staging.' }
+      ]
+    };
+
+    function getOverall() {
+      let total = 0, done = 0;
+      state.checklists.forEach(cl => cl.items.forEach(i => { total++; if (i.done) done++; }));
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      return { total, done, pct };
+    }
+
+    function metaChipsHtml() {
+      return `
+        <div class="meta-chips">
+          <span class="chip">📅 16/12 · 14:00</span>
+          <span class="chip">📋 Em Andamento</span>
+          <span class="chip"><span class="chip-dot" style="background:#3b82f6"></span> Trabalho & Produto</span>
+          <span class="chip"><span class="chip-dot" style="background:#7c3aed"></span> Roxo (Padrão)</span>
+        </div>
+      `;
+    }
+
+    function descriptionHtml() {
+      return `
+        <div class="section">
+          <div class="section-head">
+            <span class="section-title">Descrição</span>
+          </div>
+          <div class="desc-box">
+            <p><strong>Escopo da release:</strong> entrega do novo portal com filtros avançados, exportação CSV e revisão de acessibilidade.</p>
+            <p>Priorizar desempenho no mobile e fluxo rápido para marcar etapas concluídas.</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function checklistsHtml(showTitle = true) {
+      const cards = state.checklists.map(cl => {
+        const total = cl.items.length;
+        const done = cl.items.filter(i => i.done).length;
+        const pct = total ? Math.round((done / total) * 100) : 0;
+        const hide = state.hideDone[cl.id] ?? true;
+        const visible = hide ? cl.items.filter(i => !i.done) : cl.items;
+        return `
+          <div class="cl-card">
+            <div class="cl-head">
+              <span class="cl-name">${cl.title}</span>
+              ${done > 0 ? `<button type="button" class="cl-toggle-done" data-toggle-hide="${cl.id}">${hide ? `Mostrar (${done})` : 'Ocultar concluídos'}</button>` : ''}
+              <span class="cl-pct">${done}/${total} (${pct}%)</span>
+            </div>
+            <div class="cl-bar"><i class="${pct === 100 ? 'done' : ''}" style="width:${pct}%"></i></div>
+            <div class="cl-items">
+              ${visible.length === 0 ? `<div style="font-size:0.8rem;color:var(--muted);padding:4px 2px;">Tudo concluído 🎉</div>` : visible.map(item => `
+                <div class="cl-row">
+                  <button type="button" class="cl-check ${item.done ? 'checked' : ''}" data-toggle-item="${cl.id}:${item.id}" aria-pressed="${item.done}">
+                    ${item.done ? '✓' : ''}
+                  </button>
+                  <span class="cl-text ${item.done ? 'checked' : ''}">${item.text}</span>
+                </div>
+              `).join('')}
+            </div>
+            <div class="composer">
+              <input type="text" placeholder="Adicionar etapa em ${cl.title}..." data-add-input="${cl.id}" />
+              <button type="button" data-add-btn="${cl.id}" aria-label="Adicionar etapa">+</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="section">
+          ${showTitle ? `
+            <div class="section-head">
+              <span class="section-title">Checklists <span class="count-pill">${state.checklists.length}</span></span>
+              <button type="button" class="btn" style="padding:4px 10px;font-size:0.75rem;">+ Nova lista</button>
+            </div>
+          ` : ''}
+          ${cards}
+        </div>
+      `;
+    }
+
+    function commentsHtml(showTitle = true) {
+      return `
+        <div class="section">
+          ${showTitle ? `
+            <div class="section-head">
+              <span class="section-title">Comentários <span class="count-pill">${state.comments.length}</span></span>
+            </div>
+          ` : ''}
+          <div class="composer">
+            <input type="text" placeholder="Adicionar comentário..." id="cm-input-${showTitle ? 'd' : 'm'}" />
+            <button type="button" data-add-comment="${showTitle ? 'd' : 'm'}" aria-label="Enviar">➤</button>
+          </div>
+          ${state.comments.map(c => `
+            <div class="cm-card">
+              <div class="cm-meta"><strong>${c.author}</strong><span>${c.time}</span></div>
+              <div class="cm-body">${c.text}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function render() {
+      const ov = getOverall();
+      const progHtml = `
+        <span class="pm-mini-bar"><i style="width:${ov.pct}%"></i></span>
+        <span>${ov.done}/${ov.total} (${ov.pct}%)</span>
+      `;
+      document.getElementById('desk-overall-progress').innerHTML = progHtml;
+      document.getElementById('mob-a-progress').innerHTML = progHtml;
+      document.getElementById('mob-b-progress').innerHTML = progHtml;
+
+      document.getElementById('mob-tab-cl').textContent = `Checklists (${ov.done}/${ov.total})`;
+      document.getElementById('mob-tab-cm').textContent = `Comentários (${state.comments.length})`;
+
+      // Desktop
+      const cols = document.getElementById('desk-columns');
+      const left = document.getElementById('desk-col-left');
+      const right = document.getElementById('desk-col-right');
+
+      if (state.deskVariant === 'dedicated') {
+        cols.classList.remove('layout-trello');
+        left.innerHTML = `
+          <input class="pm-title-input" value="Lançamento Portal Cliente v2.4" aria-label="Título do projeto" />
+          ${metaChipsHtml()}
+          ${descriptionHtml()}
+          ${commentsHtml(true)}
+        `;
+        right.innerHTML = checklistsHtml(true);
+      } else {
+        cols.classList.add('layout-trello');
+        left.innerHTML = `
+          <input class="pm-title-input" value="Lançamento Portal Cliente v2.4" aria-label="Título do projeto" />
+          ${descriptionHtml()}
+          ${checklistsHtml(true)}
+        `;
+        right.innerHTML = `
+          <div class="section">
+            <div class="section-head"><span class="section-title">Propriedades</span></div>
+            ${metaChipsHtml()}
+          </div>
+          ${commentsHtml(true)}
+        `;
+      }
+
+      // Mobile A (Tabs)
+      const mobABody = document.getElementById('mob-a-body');
+      document.querySelectorAll('.m-tabs button').forEach(b => {
+        b.setAttribute('aria-selected', String(b.dataset.tab === state.mobileTab));
+      });
+      if (state.mobileTab === 'checklists') {
+        mobABody.innerHTML = checklistsHtml(false);
+      } else if (state.mobileTab === 'details') {
+        mobABody.innerHTML = `${metaChipsHtml()}${descriptionHtml()}`;
+      } else {
+        mobABody.innerHTML = commentsHtml(false);
+      }
+
+      // Mobile B (Single scroll, checklists first)
+      document.getElementById('mob-b-body').innerHTML = `
+        <h2 class="m-title" style="margin:0;">Lançamento Portal Cliente v2.4</h2>
+        ${metaChipsHtml()}
+        ${checklistsHtml(true)}
+        ${descriptionHtml()}
+        ${commentsHtml(true)}
+      `;
+    }
+
+    document.body.addEventListener('click', (e) => {
+      const target = e.target.closest('button');
+      if (!target) return;
+
+      if (target.id === 'btn-desktop') {
+        state.viewport = 'desktop';
+        document.getElementById('btn-desktop').setAttribute('aria-pressed', 'true');
+        document.getElementById('btn-mobile').setAttribute('aria-pressed', 'false');
+        document.getElementById('stage-desktop').classList.remove('hidden');
+        document.getElementById('stage-mobile').classList.add('hidden');
+        document.getElementById('desktop-variant-seg').classList.remove('hidden');
+        return;
+      }
+      if (target.id === 'btn-mobile') {
+        state.viewport = 'mobile';
+        document.getElementById('btn-desktop').setAttribute('aria-pressed', 'false');
+        document.getElementById('btn-mobile').setAttribute('aria-pressed', 'true');
+        document.getElementById('stage-desktop').classList.add('hidden');
+        document.getElementById('stage-mobile').classList.remove('hidden');
+        document.getElementById('desktop-variant-seg').classList.add('hidden');
+        return;
+      }
+      if (target.id === 'btn-var-dedicated') {
+        state.deskVariant = 'dedicated';
+        document.getElementById('btn-var-dedicated').setAttribute('aria-pressed', 'true');
+        document.getElementById('btn-var-trello').setAttribute('aria-pressed', 'false');
+        render();
+        return;
+      }
+      if (target.id === 'btn-var-trello') {
+        state.deskVariant = 'trello';
+        document.getElementById('btn-var-dedicated').setAttribute('aria-pressed', 'false');
+        document.getElementById('btn-var-trello').setAttribute('aria-pressed', 'true');
+        render();
+        return;
+      }
+      if (target.dataset.tab) {
+        state.mobileTab = target.dataset.tab;
+        render();
+        return;
+      }
+      if (target.dataset.toggleHide) {
+        const id = target.dataset.toggleHide;
+        state.hideDone[id] = !(state.hideDone[id] ?? true);
+        render();
+        return;
+      }
+      if (target.dataset.toggleItem) {
+        const [clId, itemId] = target.dataset.toggleItem.split(':');
+        const cl = state.checklists.find(c => c.id === clId);
+        const it = cl?.items.find(i => i.id === itemId);
+        if (it) it.done = !it.done;
+        render();
+        return;
+      }
+      if (target.dataset.addBtn) {
+        const clId = target.dataset.addBtn;
+        const inp = target.parentElement.querySelector('input');
+        const val = inp?.value.trim();
+        if (val) {
+          const cl = state.checklists.find(c => c.id === clId);
+          cl?.items.push({ id: 'i' + Date.now(), text: val, done: false });
+          render();
+        }
+        return;
+      }
+      if (target.dataset.addComment) {
+        const inp = target.parentElement.querySelector('input');
+        const val = inp?.value.trim();
+        if (val) {
+          state.comments.unshift({ id: 'c' + Date.now(), author: 'Você', time: 'agora', text: val });
+          render();
+        }
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>

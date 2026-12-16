@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LP Agenda — Mockup Antes vs Sugerido (Comentários, Descrições e Edição)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #09090b;
+      --sidebar: rgba(20, 20, 23, 0.68);
+      --card: rgba(24, 24, 28, 0.72);
+      --card-elevated: rgba(32, 32, 37, 0.9);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-control: rgba(255, 255, 255, 0.14);
+      --fg: #f4f4f5;
+      --muted: #a1a1aa;
+      --primary: #0071e3;
+      --primary-fg: #ffffff;
+      --primary-text: #409cff;
+      --primary-text-after: #409cff;
+      --accent: rgba(10, 132, 255, 0.16);
+      --hover: rgba(255, 255, 255, 0.06);
+      --error: #ff453a;
+      --error-text: #ff6961;
+      --error-bg: rgba(255, 69, 58, 0.14);
+      --success: #30d158;
+      --success-text: #4ade80;
+      --success-bg: rgba(48, 209, 88, 0.14);
+      --warn-text: #fbbf24;
+      --warn-bg: rgba(255, 159, 10, 0.14);
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --shadow-lg: 0 20px 52px rgba(0, 0, 0, 0.48);
+    }
+
+    [data-theme="light"] {
+      color-scheme: light;
+      --bg: #f2f3f7;
+      --sidebar: rgba(255, 255, 255, 0.75);
+      --card: rgba(255, 255, 255, 0.88);
+      --card-elevated: #ffffff;
+      --border: rgba(29, 29, 31, 0.09);
+      --border-control: rgba(29, 29, 31, 0.18);
+      --fg: #1d1d1f;
+      --muted: #6e6e73;
+      --primary: #0071e3;
+      --primary-fg: #ffffff;
+      --primary-text: #0071e3;
+      --primary-text-after: #0062c4;
+      --accent: rgba(0, 113, 227, 0.11);
+      --hover: rgba(15, 23, 42, 0.05);
+      --error: #d70015;
+      --error-text: #c20013;
+      --error-bg: rgba(215, 0, 21, 0.09);
+      --success: #248a3d;
+      --success-text: #1b6e2f;
+      --success-bg: rgba(36, 138, 61, 0.11);
+      --warn-text: #b45309;
+      --warn-bg: rgba(217, 119, 6, 0.11);
+      --shadow-lg: 0 18px 44px rgba(15, 23, 42, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.5;
+      padding: 28px 20px 64px;
+    }
+
+    .page {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 22px;
+      border-radius: 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-lg);
+    }
+    .top-bar h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: -0.02em;
+    }
+    .top-bar p {
+      margin: 4px 0 0;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+
+    .theme-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border-control);
+      background: var(--card-elevated);
+      color: var(--fg);
+      font-size: 0.8125rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .theme-toggle:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 24%, transparent);
+    }
+
+    .section-block {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .section-head h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+    }
+    .section-head span {
+      font-size: 0.8125rem;
+      color: var(--muted);
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    @media (max-width: 860px) {
+      .compare-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    .panel {
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .panel-tag-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--sidebar);
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .badge.before { background: var(--error-bg); color: var(--error-text); }
+    .badge.after { background: var(--success-bg); color: var(--success-text); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn-text); }
+
+    .panel-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      flex: 1;
+    }
+
+    .callout {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.78rem;
+      line-height: 1.45;
+      border: 1px solid var(--border);
+      background: var(--sidebar);
+      color: var(--muted);
+    }
+    .callout strong { color: var(--fg); }
+
+    /* Mocked Modal Chrome */
+    .mock-modal {
+      border-radius: 14px;
+      border: 1px solid var(--border-control);
+      background: var(--card-elevated);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      z-index: 2;
+    }
+    .mock-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .mock-modal-title {
+      font-size: 0.9375rem;
+      font-weight: 600;
+    }
+
+    .btn {
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border-control);
+      background: transparent;
+      color: var(--fg);
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn.primary {
+      background: var(--primary);
+      border-color: transparent;
+      color: var(--primary-fg);
+    }
+    .btn:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 24%, transparent);
+    }
+
+    /* MarkdownEditor Before & After */
+    .md-shell {
+      border-radius: 10px;
+      border: 1px solid var(--border-control);
+      background: var(--bg);
+      overflow: hidden;
+    }
+    .md-shell.after:focus-within {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+    }
+    .md-shell.before:focus-within {
+      border-color: var(--primary-text);
+    }
+
+    .md-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px;
+      padding: 5px 7px;
+      border-bottom: 1px solid var(--border);
+      background: var(--sidebar);
+    }
+    .md-tool {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-grid;
+      place-items: center;
+    }
+    .md-tool:hover { background: var(--hover); color: var(--fg); }
+    .md-sep { width: 1px; height: 15px; background: var(--border); margin: 0 3px; }
+    .md-mode-btn {
+      margin-left: auto;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .md-mode-btn:hover { background: var(--hover); color: var(--fg); }
+
+    .md-ta-before {
+      width: 100%;
+      height: 76px;
+      border: 0;
+      background: transparent;
+      color: var(--fg);
+      font-family: var(--font-sans);
+      font-size: 0.875rem;
+      line-height: 1.55;
+      padding: 9px 11px;
+      resize: vertical;
+      outline: none;
+    }
+
+    .md-ta-after {
+      width: 100%;
+      min-height: 76px;
+      max-height: 220px;
+      border: 0;
+      background: transparent;
+      color: var(--fg);
+      font-family: var(--font-sans);
+      font-size: 0.875rem;
+      line-height: 1.55;
+      padding: 9px 11px;
+      resize: none;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      outline: none;
+    }
+
+    .md-collapsed-btn {
+      width: 100%;
+      min-height: 36px;
+      padding: 7px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border-control);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 0.8125rem;
+      text-align: left;
+      cursor: text;
+    }
+
+    /* Comments & Undo */
+    .cm-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cm-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .cm-actions {
+      display: inline-flex;
+      gap: 4px;
+    }
+    .icon-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: inline-grid;
+      place-items: center;
+    }
+    .icon-btn:hover { background: var(--hover); color: var(--fg); }
+
+    /* Occluded toast behind modal */
+    .occluded-toast-demo {
+      position: relative;
+      padding-bottom: 26px;
+    }
+    .fake-toast-behind {
+      position: absolute;
+      left: 50%;
+      bottom: 2px;
+      transform: translateX(-50%);
+      z-index: 1;
+      width: 86%;
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border-control);
+      background: var(--card-elevated);
+      font-size: 0.78rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      opacity: 0.55;
+      filter: blur(0.4px);
+    }
+
+    .inline-undo-banner {
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-control);
+      background: var(--sidebar);
+      font-size: 0.8125rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* 320px Mobile Frame */
+    .mobile-stage {
+      display: flex;
+      justify-content: center;
+      padding: 8px 0;
+    }
+    .phone-320 {
+      width: 320px;
+      border-radius: 18px;
+      border: 2px solid var(--border-control);
+      background: var(--card-elevated);
+      padding: 12px 0;
+      overflow: hidden;
+      box-shadow: var(--shadow-lg);
+    }
+    .phone-head {
+      padding: 0 14px 10px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .tabs-before {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+      padding: 4px;
+      margin: 0 16px 12px;
+      border-radius: 12px;
+      background: var(--sidebar);
+      border: 1px solid var(--border);
+    }
+    .tab-before {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-width: 0;
+      min-height: 36px;
+      padding: 6px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tab-before.active {
+      background: var(--card-elevated);
+      color: var(--fg);
+      font-weight: 600;
+    }
+
+    .tabs-after {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px;
+      padding: 3px;
+      margin: 0 10px 12px;
+      border-radius: 12px;
+      background: var(--sidebar);
+      border: 1px solid var(--border);
+    }
+    .tab-after {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-width: 0;
+      min-height: 36px;
+      padding: 6px 4px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .tab-after.active {
+      background: var(--card-elevated);
+      color: var(--fg);
+      font-weight: 600;
+    }
+
+    .composer-row {
+      margin: 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 40px;
+      padding: 4px 6px 4px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-control);
+      background: var(--bg);
+    }
+    .composer-row.after:focus-within {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+    }
+    .composer-row input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: var(--fg);
+      outline: none;
+    }
+    .composer-send {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 0;
+      background: var(--accent);
+      color: var(--primary-text-after);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    /* Contrast & Link Preview */
+    .preview-box {
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .preview-box.before { font-size: 0.8125rem; }
+    .preview-box.after { font-size: 0.875rem; overflow-wrap: break-word; }
+    .preview-box a.before-link { color: var(--primary-text); text-decoration: underline; }
+    .preview-box a.after-link { color: var(--primary-text-after); text-decoration: underline; text-underline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="top-bar">
+      <div>
+        <h1>LP Agenda — Comparativo Antes vs Sugerido</h1>
+        <p>Comentários, descrições e edição de texto (baseado na auditoria <code>/better-interface</code> + testes no browser)</p>
+      </div>
+      <button type="button" class="theme-toggle" id="themeBtn" onclick="toggleTheme()">
+        Alternar para tema claro
+      </button>
+    </header>
+
+    <!-- 1. DESCRIÇÃO (MarkdownEditor) -->
+    <section class="section-block">
+      <div class="section-head">
+        <h2>1. Editor de Descrição (<code>MarkdownEditor</code>)</h2>
+        <span>Auto-expansão, foco, colapso ao apagar texto e Escape</span>
+      </div>
+      <div class="compare-grid">
+        <div class="panel">
+          <div class="panel-tag-row">
+            <span>Antes (atual)</span>
+            <span class="badge before">HIGH · Colapsa &amp; corta linhas</span>
+          </div>
+          <div class="panel-body">
+            <div class="mock-modal">
+              <div class="mock-modal-head">
+                <span class="mock-modal-title">Editar tarefa</span>
+                <button type="button" class="btn primary">Salvar</button>
+              </div>
+              <div id="descBeforeShell" class="md-shell before">
+                <div class="md-toolbar">
+                  <button type="button" class="md-tool" title="Negrito">B</button>
+                  <button type="button" class="md-tool" title="Itálico">I</button>
+                  <button type="button" class="md-tool" title="Tachado">S</button>
+                  <span class="md-sep"></span>
+                  <button type="button" class="md-tool" title="Título">H3</button>
+                  <button type="button" class="md-tool" title="Lista">•</button>
+                  <button type="button" class="md-tool" title="Checklist">☑</button>
+                  <button type="button" class="md-tool" title="Link">🔗</button>
+                  <button type="button" class="md-mode-btn">✓ Salvar</button>
+                </div>
+                <textarea id="descBeforeTa" class="md-ta-before" oninput="onBeforeDescInput(this)">Linha 1: Escopo inicial do projeto
+Linha 2: Revisar tokens de cor
+Linha 3: Testar fluxo no Safari iOS
+Linha 4: Esta linha já começa a cortar na altura fixa
+Linha 5: Exige scroll interno desnecessário</textarea>
+              </div>
+              <button type="button" id="descBeforeCollapsed" class="md-collapsed-btn" style="display:none" onclick="reopenBeforeDesc()">
+                Adicionar detalhes
+              </button>
+            </div>
+            <div class="callout">
+              <strong>Falhas observadas:</strong> ① Altura fixa (~76px) corta na 4ª linha. ② Apague todo o texto acima para testar: o editor <strong>colapsa sozinho</strong> no meio da digitação. ③ Pressionar <code>Esc</code> fecha o modal inteiro.
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-tag-row">
+            <span>Sugerido</span>
+            <span class="badge after">Auto-grow + Esc seguro</span>
+          </div>
+          <div class="panel-body">
+            <div class="mock-modal">
+              <div class="mock-modal-head">
+                <span class="mock-modal-title">Editar tarefa</span>
+                <button type="button" class="btn primary">Salvar</button>
+              </div>
+              <div class="md-shell after">
+                <div class="md-toolbar">
+                  <button type="button" class="md-tool" title="Negrito">B</button>
+                  <button type="button" class="md-tool" title="Itálico">I</button>
+                  <button type="button" class="md-tool" title="Tachado">S</button>
+                  <span class="md-sep"></span>
+                  <button type="button" class="md-tool" title="Título">H3</button>
+                  <button type="button" class="md-tool" title="Lista">•</button>
+                  <button type="button" class="md-tool" title="Checklist">☑</button>
+                  <button type="button" class="md-tool" title="Link">🔗</button>
+                  <button type="button" class="md-mode-btn">Visualizar</button>
+                </div>
+                <textarea id="descAfterTa" class="md-ta-after" oninput="autoGrow(this)">Linha 1: Escopo inicial do projeto
+Linha 2: Revisar tokens de cor
+Linha 3: Testar fluxo no Safari iOS
+Linha 4: Cresce automaticamente sem cortar
+Linha 5: Só entra em scroll após 40vh</textarea>
+              </div>
+            </div>
+            <div class="callout">
+              <strong>Melhorias:</strong> ① Auto-grow por <code>scrollHeight</code> até <code>40vh</code>. ② Apagar todo o texto mantém o editor aberto enquanto focado (colapsa só no <code>onBlur</code> vazio). ③ <code>Esc</code> usa <code>preventDefault()</code> e sai só da edição. ④ Anel de foco <code>3px</code> visível.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. COMENTÁRIOS: EDIÇÃO INLINE & DESFAZER -->
+    <section class="section-block">
+      <div class="section-head">
+        <h2>2. Comentários: Edição Inline e Desfazer Exclusão</h2>
+        <span>Botões "Salvar" duplicados e toast ocluso atrás do <code>&lt;dialog&gt;</code></span>
+      </div>
+      <div class="compare-grid">
+        <div class="panel">
+          <div class="panel-tag-row">
+            <span>Antes (atual)</span>
+            <span class="badge before">HIGH · Undo ocluso + 3x Salvar</span>
+          </div>
+          <div class="panel-body">
+            <div class="occluded-toast-demo">
+              <div class="mock-modal">
+                <div class="mock-modal-head">
+                  <span class="mock-modal-title">Editar projeto</span>
+                  <button type="button" class="btn primary">Salvar ①</button>
+                </div>
+                <div class="cm-card">
+                  <div class="cm-head">
+                    <span><strong style="color:var(--fg)">Você</strong> · agora</span>
+                    <span class="cm-actions">
+                      <button type="button" class="icon-btn" title="Excluir comentário" onclick="triggerBeforeDelete()">🗑</button>
+                    </span>
+                  </div>
+                  <div class="md-shell before">
+                    <div class="md-toolbar">
+                      <button type="button" class="md-tool">B</button>
+                      <button type="button" class="md-tool">I</button>
+                      <button type="button" class="md-tool">S</button>
+                      <button type="button" class="md-tool">H3</button>
+                      <button type="button" class="md-tool">•</button>
+                      <button type="button" class="md-tool">☑</button>
+                      <button type="button" class="md-tool">🔗</button>
+                      <button type="button" class="md-mode-btn" style="color:var(--primary-text)">✓ Salvar ②</button>
+                    </div>
+                    <textarea class="md-ta-before" style="height:54px">Ajustar contraste dos links no tema claro.</textarea>
+                  </div>
+                  <div style="display:flex;justify-content:flex-end;gap:6px">
+                    <button type="button" class="btn">Cancelar</button>
+                    <button type="button" class="btn primary">Salvar ③</button>
+                  </div>
+                </div>
+              </div>
+              <div id="beforeToastBehind" class="fake-toast-behind" style="display:none">
+                <span>Comentário removido</span>
+                <span style="color:var(--primary-text);font-weight:600">Desfazer (atrás do modal!)</span>
+              </div>
+            </div>
+            <div class="callout">
+              <strong>Falhas observadas:</strong> ① Três botões <strong>"Salvar"</strong> visíveis ao mesmo tempo e toolbar quebrada em 2 linhas. ② Clique em 🗑 acima: o toast <strong>"Comentário removido · Desfazer"</strong> nasce fora do <code>&lt;dialog&gt;</code> (top layer) e fica preso atrás do modal.
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-tag-row">
+            <span>Sugerido</span>
+            <span class="badge after">Ação única + Desfazer inline</span>
+          </div>
+          <div class="panel-body">
+            <div class="mock-modal">
+              <div class="mock-modal-head">
+                <span class="mock-modal-title">Editar projeto</span>
+                <button type="button" class="btn primary">Salvar</button>
+              </div>
+              <div id="afterCommentCard" class="cm-card">
+                <div class="cm-head">
+                  <span><strong style="color:var(--fg)">Você</strong> · agora</span>
+                  <span class="cm-actions">
+                    <button type="button" class="icon-btn" title="Excluir comentário" onclick="triggerAfterDelete()">🗑</button>
+                  </span>
+                </div>
+                <div class="md-shell after">
+                  <div class="md-toolbar">
+                    <button type="button" class="md-tool">B</button>
+                    <button type="button" class="md-tool">I</button>
+                    <button type="button" class="md-tool">S</button>
+                    <span class="md-sep"></span>
+                    <button type="button" class="md-tool">•</button>
+                    <button type="button" class="md-tool">☑</button>
+                    <button type="button" class="md-tool">🔗</button>
+                    <button type="button" class="md-mode-btn">Visualizar</button>
+                  </div>
+                  <textarea class="md-ta-after" style="min-height:54px" oninput="autoGrow(this)">Ajustar contraste dos links no tema claro.</textarea>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:6px">
+                  <button type="button" class="btn">Cancelar</button>
+                  <button type="button" class="btn primary">Salvar comentário</button>
+                </div>
+              </div>
+              <div id="afterUndoBanner" class="inline-undo-banner" style="display:none">
+                <span>Comentário removido.</span>
+                <button type="button" class="btn primary" onclick="undoAfterDelete()">Desfazer</button>
+              </div>
+            </div>
+            <div class="callout">
+              <strong>Melhorias:</strong> ① Toolbar sem <code>✓ Salvar</code> redundante (mantém só alternância <code>Visualizar</code> e rodapé único <code>Cancelar</code> / <code>Salvar comentário</code>). ② Clique em 🗑 acima: banner inline de <strong>Desfazer</strong> dentro do próprio modal, restaurando via <code>itemsRef</code>.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. MOBILE 320px & CONTRASTE DE LINKS -->
+    <section class="section-block">
+      <div class="section-head">
+        <h2>3. Reflow em 320px, Input Mobile (16px) e Contraste de Links</h2>
+        <span>Teste alternar para o <strong>tema claro</strong> no topo para comparar o contraste <code>4.24:1</code> vs <code>5.34:1</code></span>
+      </div>
+      <div class="compare-grid">
+        <div class="panel">
+          <div class="panel-tag-row">
+            <span>Antes (320px + Preview)</span>
+            <span class="badge before">HIGH · Aba cortada &amp; 4.24:1</span>
+          </div>
+          <div class="panel-body">
+            <div class="mobile-stage">
+              <div class="phone-320">
+                <div class="phone-head">
+                  <span>Editar projeto</span>
+                  <span class="badge warn">320px</span>
+                </div>
+                <div class="tabs-before">
+                  <button type="button" class="tab-before">Checklists 4/6</button>
+                  <button type="button" class="tab-before">Detalhes</button>
+                  <button type="button" class="tab-before active">Comentários 2</button>
+                </div>
+                <div class="composer-row">
+                  <input type="text" style="font-size:14px" placeholder="Adicionar comentário…" />
+                  <button type="button" class="composer-send" aria-label="Enviar">➤</button>
+                </div>
+              </div>
+            </div>
+            <div class="preview-box before">
+              Preview 13px (<code>0.8125rem</code>): Confira o <a href="#demo" class="before-link" onclick="return false">documento de arquitetura</a> e o link recém-inserido: <code>[texto](https://)</code> (não vira link).
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-tag-row">
+            <span>Sugerido (320px + Preview)</span>
+            <span class="badge after">Sem corte · 16px iOS · 5.34:1</span>
+          </div>
+          <div class="panel-body">
+            <div class="mobile-stage">
+              <div class="phone-320">
+                <div class="phone-head">
+                  <span>Editar projeto</span>
+                  <span class="badge after">320px OK</span>
+                </div>
+                <div class="tabs-after">
+                  <button type="button" class="tab-after">Checklists 4/6</button>
+                  <button type="button" class="tab-after">Detalhes</button>
+                  <button type="button" class="tab-after active">Comentários 2</button>
+                </div>
+                <div class="composer-row after">
+                  <input type="text" style="font-size:16px" placeholder="Adicionar comentário…" />
+                  <button type="button" class="composer-send" aria-label="Enviar">➤</button>
+                </div>
+              </div>
+            </div>
+            <div class="preview-box after">
+              Preview 14px (<code>0.875rem</code>): Confira o <a href="#demo" class="after-link" onclick="return false">documento de arquitetura</a> e o link recém-inserido: <a href="#demo" class="after-link" onclick="return false">texto</a> (<code>#0062c4</code> no claro = 5.34:1).
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function toggleTheme() {
+      const root = document.documentElement;
+      const btn = document.getElementById('themeBtn');
+      const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      root.setAttribute('data-theme', next);
+      btn.textContent = next === 'light' ? 'Alternar para tema escuro' : 'Alternar para tema claro';
+    }
+
+    function autoGrow(el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 220) + 'px';
+    }
+
+    function onBeforeDescInput(el) {
+      if (!el.value.trim()) {
+        document.getElementById('descBeforeShell').style.display = 'none';
+        document.getElementById('descBeforeCollapsed').style.display = 'block';
+      }
+    }
+
+    function reopenBeforeDesc() {
+      document.getElementById('descBeforeCollapsed').style.display = 'none';
+      document.getElementById('descBeforeShell').style.display = 'block';
+      const ta = document.getElementById('descBeforeTa');
+      ta.focus();
+    }
+
+    function triggerBeforeDelete() {
+      document.getElementById('beforeToastBehind').style.display = 'flex';
+    }
+
+    function triggerAfterDelete() {
+      document.getElementById('afterCommentCard').style.display = 'none';
+      document.getElementById('afterUndoBanner').style.display = 'flex';
+    }
+
+    function undoAfterDelete() {
+      document.getElementById('afterUndoBanner').style.display = 'none';
+      document.getElementById('afterCommentCard').style.display = 'flex';
+    }
+
+    // Initialize auto-grow height
+    document.querySelectorAll('.md-ta-after').forEach(autoGrow);
+  </script>
+</body>
+</html>

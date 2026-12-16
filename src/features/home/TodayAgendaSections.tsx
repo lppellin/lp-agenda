@@ -15,7 +15,7 @@ import {
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
 import {
   checklistReminderToCardTask,
-  expandAgendaColumnProjectsForDate,
+  expandAgendaColumnItemsForDate,
   expandChecklistRemindersForDate,
   expandEventsForDate,
   expandTasksForDate,
@@ -73,12 +73,12 @@ export function getEntriesForDate(
       occurrenceDate: t.occurrenceDate
     });
   });
-  expandAgendaColumnProjectsForDate(items, kanbanColumns, dateStr, todayStr, includedTaskIds).forEach((project) => {
+  expandAgendaColumnItemsForDate(items, kanbanColumns, dateStr, todayStr, includedTaskIds).forEach((item) => {
     entries.push({
       kind: 'task',
       time: '00:00',
       allDay: true,
-      raw: project,
+      raw: item,
       isProjectedOccurrence: false,
       isRecurring: false,
       occurrenceDate: dateStr
@@ -156,21 +156,12 @@ export function TodayAgendaSections({
   const overdueChecklistReminders = useMemo(() => getOverdueChecklistReminders(items), [items]);
   const totalOverdueCount = overdueItems.length + overdueChecklistReminders.length;
 
-  const untimedItems = useMemo(() => {
-    const entryTaskIds = new Set(entries.filter((e) => e.kind === 'task').map((e) => e.raw.id));
-    return items
-      .filter(
-        (i) => !i.completed && !i.isProject && (!i.reminderEnabled || !i.reminderAt) && !entryTaskIds.has(i.id)
-      )
-      .slice(0, 8);
-  }, [items, entries]);
-
   const nowInsertIndex = useMemo(() => {
     if (!isViewingToday) return -1;
     return entries.findIndex((e) => !e.allDay && e.time > nowTimeStr);
   }, [entries, isViewingToday, nowTimeStr]);
 
-  const totalTodayCount = entries.length + (isViewingToday ? untimedItems.length : 0);
+  const totalTodayCount = entries.length;
 
   const renderAgendaEntry = (entry: AgendaEntry, checkPast = isViewingToday) => {
     if (entry.kind === 'holiday') {
@@ -226,7 +217,7 @@ export function TodayAgendaSections({
     const isPast = checkPast && !entry.allDay && entry.time < nowTimeStr && !task.completed;
     const isSelected = editingItemId === task.id;
     const activeCol =
-      task.isProject && (!task.reminderEnabled || !task.reminderAt)
+      !task.reminderEnabled || !task.reminderAt
         ? kanbanColumns.find((c) => c.id === task.kanbanColumnId)
         : undefined;
 
@@ -304,22 +295,6 @@ export function TodayAgendaSections({
         </div>
       ) : (
         <>
-          {isViewingToday &&
-            untimedItems.map((task) => (
-              <AgendaItemCard
-                key={`untimed_${task.id}`}
-                variant="task"
-                task={task}
-                isSelected={editingItemId === task.id}
-                onOpen={() => {
-                  openItemModal(task.id);
-                  onItemNavigate?.();
-                }}
-                onToggleComplete={() => void toggleItemCompleted(task.id)}
-                onToggleStar={() => void toggleItemStarred(task.id)}
-              />
-            ))}
-
           {entries.map((entry, idx) => (
             <div
               key={

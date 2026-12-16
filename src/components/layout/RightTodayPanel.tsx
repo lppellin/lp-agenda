@@ -6,7 +6,7 @@ import { ModalDialog } from '../modals/ModalDialog';
 import { TodayAgendaSections } from '../../features/home/TodayAgendaSections';
 import { isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
 import {
-  expandAgendaColumnProjectsForDate,
+  expandAgendaColumnItemsForDate,
   expandChecklistRemindersForDate,
   expandEventsForDate,
   expandTasksForDate,
@@ -115,7 +115,7 @@ export function RightTodayPanel() {
     const todayTaskOccurrences = expandTasksForDate(items, todayStr).filter((t) => !t.item.completed);
     const todayTasks = todayTaskOccurrences.length;
     const includedTaskIds = new Set(todayTaskOccurrences.map((t) => t.item.id));
-    const todayAgendaProjects = expandAgendaColumnProjectsForDate(
+    const todayAgendaItems = expandAgendaColumnItemsForDate(
       items,
       kanbanColumns,
       todayStr,
@@ -127,7 +127,7 @@ export function RightTodayPanel() {
     ).length;
     const overdueCount = items.filter((i) => isOverdue(i)).length;
     const overdueChecklistCount = getOverdueChecklistReminders(items, today).length;
-    return todayEvents + todayTasks + todayAgendaProjects + todayChecklistItems + overdueCount + overdueChecklistCount;
+    return todayEvents + todayTasks + todayAgendaItems + todayChecklistItems + overdueCount + overdueChecklistCount;
   }, [events, items, kanbanColumns, todayStr]);
 
   if (isHomeRoute) return null;

@@ -8,7 +8,7 @@ import {
   toDateStr
 } from '../src/utils/dates.ts';
 import {
-  expandAgendaColumnProjectsForDate,
+  expandAgendaColumnItemsForDate,
   expandTasksForDate,
   getNextOccurrenceDateStr,
   isRecurringTask,
@@ -165,7 +165,7 @@ test('resolveTaskCompletion advances recurring task to next date keeping time an
   assert.equal(projDone.updated.kanbanColumnId, 'col_done');
 });
 
-test('expandAgendaColumnProjectsForDate includes open projects in showInAgenda columns only on todayStr and deduplicates', () => {
+test('expandAgendaColumnItemsForDate includes open tasks and projects in showInAgenda columns only on todayStr and deduplicates', () => {
   const agendaCols: KanbanColumn[] = [
     { id: 'col_todo', name: 'A Fazer', color: '#475569', position: 0, showInTracking: true, showInAgenda: false },
     { id: 'col_doing', name: 'Em Andamento', color: '#2563eb', position: 1, showInTracking: true, showInAgenda: true }
@@ -207,18 +207,40 @@ test('expandAgendaColumnProjectsForDate includes open projects in showInAgenda c
     reminderEnabled: false,
     reminderAt: ''
   });
+  const remFutureProject = makeTask({
+    id: 'p_rem_future',
+    isProject: true,
+    kanbanColumnId: 'col_doing',
+    reminderEnabled: true,
+    reminderAt: '2026-12-20T10:00'
+  });
+  const taskInTodo = makeTask({
+    id: 't_todo',
+    isProject: false,
+    kanbanColumnId: 'col_todo',
+    reminderEnabled: false,
+    reminderAt: ''
+  });
 
-  const allItems = [activeProject, alreadyIncludedProject, completedProject, taskInDoing, projectInTodo];
-  const todayResult = expandAgendaColumnProjectsForDate(
+  const allItems = [
+    activeProject,
+    alreadyIncludedProject,
+    completedProject,
+    taskInDoing,
+    projectInTodo,
+    remFutureProject,
+    taskInTodo
+  ];
+  const todayResult = expandAgendaColumnItemsForDate(
     allItems,
     agendaCols,
     '2026-12-16',
     '2026-12-16',
     new Set(['p_rem_today'])
   );
-  assert.deepEqual(todayResult.map((i) => i.id), ['p_active']);
+  assert.deepEqual(todayResult.map((i) => i.id), ['p_active', 't_doing']);
 
-  const otherDayResult = expandAgendaColumnProjectsForDate(
+  const otherDayResult = expandAgendaColumnItemsForDate(
     allItems,
     agendaCols,
     '2026-12-17',

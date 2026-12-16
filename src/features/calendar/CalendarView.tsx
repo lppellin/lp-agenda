@@ -28,7 +28,7 @@ import {
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
 import {
   checklistReminderToCardTask,
-  expandAgendaColumnProjectsForDate,
+  expandAgendaColumnItemsForDate,
   expandChecklistRemindersForDate,
   expandEventsForDate,
   expandTasksForDate,
@@ -175,22 +175,20 @@ export function CalendarView() {
             occurrenceDate: t.occurrenceDate
           });
         });
-        if (showCalendarProjects) {
-          const todayStr = toDateStr(new Date());
-          expandAgendaColumnProjectsForDate(items, kanbanColumns, dateStr, todayStr, includedTaskIds).forEach(
-            (project) => {
-              out.push({
-                kind: 'task',
-                time: '00:00',
-                allDay: true,
-                raw: project,
-                isProjectedOccurrence: false,
-                isRecurring: false,
-                occurrenceDate: dateStr
-              });
-            }
-          );
-        }
+        const todayStr = toDateStr(new Date());
+        expandAgendaColumnItemsForDate(items, kanbanColumns, dateStr, todayStr, includedTaskIds).forEach((item) => {
+          if (item.isProject && !showCalendarProjects) return;
+          if (!item.isProject && !showCalendarReminders) return;
+          out.push({
+            kind: 'task',
+            time: '00:00',
+            allDay: true,
+            raw: item,
+            isProjectedOccurrence: false,
+            isRecurring: false,
+            occurrenceDate: dateStr
+          });
+        });
       }
       if (showCalendarProjects) {
         expandChecklistRemindersForDate(items, dateStr).forEach((clRem) => {
@@ -548,7 +546,7 @@ export function CalendarView() {
     const task = entry.raw;
     const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
     const activeCol =
-      task.isProject && (!task.reminderEnabled || !task.reminderAt)
+      !task.reminderEnabled || !task.reminderAt
         ? kanbanColumns.find((c) => c.id === task.kanbanColumnId)
         : undefined;
     return (

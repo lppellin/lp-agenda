@@ -274,7 +274,7 @@ export function expandTasksForDate(items: TaskItem[], dateStr: string): Expanded
   return out;
 }
 
-export function expandAgendaColumnProjectsForDate(
+export function expandAgendaColumnItemsForDate(
   items: TaskItem[],
   kanbanColumns: KanbanColumn[],
   dateStr: string,
@@ -286,8 +286,8 @@ export function expandAgendaColumnProjectsForDate(
   if (activeColIds.size === 0) return [];
   return items.filter(
     (item) =>
-      item.isProject &&
       !item.completed &&
+      (!item.reminderEnabled || !item.reminderAt) &&
       activeColIds.has(item.kanbanColumnId) &&
       !alreadyIncludedIds?.has(item.id)
   );

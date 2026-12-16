@@ -357,7 +357,9 @@ export function HomeView() {
                 </button>
               </div>
               {overdueOpen && (
-                <div className="sched-day-list" style={{ marginTop: 6 }}>
+                <div className="sched-day-row home-overdue-row">
+                  <div aria-hidden="true" />
+                  <div className="sched-day-list">
                   {overdueItems.map((task) => {
                     const list = lists.find((l) => l.id === task.listId);
                     const isSelected = editingItemId === task.id;
@@ -408,6 +410,7 @@ export function HomeView() {
                       </div>
                     );
                   })}
+                  </div>
                 </div>
               )}
             </section>

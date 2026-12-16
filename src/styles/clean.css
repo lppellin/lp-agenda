@@ -1439,44 +1439,44 @@
   flex-direction: column;
   justify-content: center;
   min-height: 44px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--ev-c, var(--primary)) 15%, var(--bg));
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--ev-c, var(--primary)) 14%, var(--bg));
   color: var(--fg);
   text-decoration: none;
-  border-left: 3px solid var(--ev-c, var(--primary));
-  transition: filter 120ms ease-out;
+  border: 1px solid transparent;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ev-c, var(--primary)) 28%, transparent);
+  -webkit-tap-highlight-color: transparent;
+  transition: filter 120ms ease-out, opacity 150ms ease-out;
 }
 
-.sched-block:hover {
-  filter: brightness(0.97);
+@media (hover: hover) {
+  .sched-block:hover {
+    filter: brightness(1.06);
+  }
 }
 
 .sched-block.is-allday {
-  min-height: 34px;
-  padding: 6px 12px;
-  border-left: 0;
-  background: color-mix(in srgb, var(--ev-c, var(--primary)) 22%, var(--bg));
+  min-height: 36px;
+  padding: 7px 12px;
+  background: color-mix(in srgb, var(--ev-c, var(--primary)) 18%, var(--bg));
 }
 
 .sched-block.is-task {
-  background: var(--bg);
-  border: 1px solid var(--border-control);
-  border-left: 1px solid var(--border-control);
   flex-direction: row;
   align-items: center;
   gap: 10px;
   justify-content: flex-start;
 }
 
+.sched-block.is-task .clean-chk {
+  --pc: var(--ev-c, var(--primary));
+}
+
 .sched-block-title {
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.3;
-}
-
-.sched-block.is-task .sched-block-title {
-  font-weight: 500;
 }
 
 .sched-block-time {
@@ -1521,19 +1521,21 @@
   color: var(--muted);
 }
 
+.sched-block.is-task.done {
+  opacity: 0.56;
+}
+
 .sched-block.is-task.done .sched-block-title {
   text-decoration: line-through;
-  color: var(--muted);
 }
 
 .sched-block.is-task.selected {
-  background: var(--accent);
-  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 22%, var(--bg));
+  box-shadow: 0 0 0 1.5px var(--primary);
 }
 
 .sched-block.is-task.is-overdue {
-  border-color: color-mix(in srgb, var(--error) 45%, var(--border));
-  background: color-mix(in srgb, var(--danger-soft) 55%, var(--bg));
+  --ev-c: var(--error);
 }
 
 .sched-block.is-past .sched-block-title {
@@ -1549,6 +1551,11 @@
   border-top: 1px solid var(--border);
   border-bottom: 0;
   padding: 12px 0 8px;
+}
+
+.home-overdue-row {
+  border-bottom: 0;
+  padding: 6px 0 0;
 }
 
 .home-upcoming-sched .home-sched-row:last-child {

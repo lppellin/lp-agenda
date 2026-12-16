@@ -594,7 +594,7 @@ export function CalendarView() {
                     key={`m_ev_${ev.sourceId}_${ev.occurrenceDate}`}
                     type="button"
                     className={`sched-block ${ev.allDay ? 'is-allday' : ''}`}
-                    style={{ '--ev-c': ev.color, textAlign: 'left', border: 0, cursor: 'pointer' } as React.CSSProperties}
+                    style={{ '--ev-c': ev.color, textAlign: 'left', cursor: 'pointer' } as React.CSSProperties}
                     onClick={() => openEventModal(ev.sourceId, ev.occurrenceDate)}
                   >
                     <span className="sched-block-title">{ev.title}</span>
@@ -1310,7 +1310,7 @@ export function CalendarView() {
                   key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
                   type="button"
                   className="sched-block"
-                  style={{ '--ev-c': ev.color, textAlign: 'left', border: 0, cursor: 'pointer' } as React.CSSProperties}
+                  style={{ '--ev-c': ev.color, textAlign: 'left', cursor: 'pointer' } as React.CSSProperties}
                   onClick={() => {
                     setDayDetailDate(null);
                     openEventModal(ev.sourceId, ev.occurrenceDate);

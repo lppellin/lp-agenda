@@ -9,6 +9,7 @@ import {
   Kanban,
   List,
   MessageSquare,
+  Palette,
   Pencil,
   Plus,
   Repeat,
@@ -17,7 +18,9 @@ import {
   Trash2,
   X
 } from 'lucide-react';
-import type { RecurrenceFreq, TaskItem } from '../../../shared/types';
+import { type RecurrenceFreq, type TaskItem } from '../../../shared/types';
+import { ColorDropdown } from '../ui/ColorSwatchPicker';
+import { CustomSelect } from '../ui/CustomSelect';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { usePresence } from '../../utils/usePresence';
@@ -34,6 +37,7 @@ export function ItemModal() {
     lists,
     kanbanColumns,
     weekStartsOn,
+    typeColors,
     editingItemId,
     newItemDefaults,
     closeItemModal,
@@ -42,14 +46,7 @@ export function ItemModal() {
     notify
   } = useWorkspace();
 
-  const [isDesktop, setIsDesktop] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 960 : true));
-  useEffect(() => {
-    const onResize = () => setIsDesktop(window.innerWidth >= 960);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  const isOpen = newItemDefaults !== null || (editingItemId !== null && !isDesktop);
+  const isOpen = newItemDefaults !== null || editingItemId !== null;
   const isNew = editingItemId === null && newItemDefaults !== null;
 
   const [draft, setDraft] = useState<TaskItem | null>(null);
@@ -70,7 +67,20 @@ export function ItemModal() {
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editingCommentText, setEditingCommentText] = useState('');
   const [hideCompletedByChecklist, setHideCompletedByChecklist] = useState<Record<string, boolean>>({});
+  const [projectTab, setProjectTab] = useState<'checklists' | 'details' | 'comments'>('details');
+  const [isDesktopWide, setIsDesktopWide] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 960px)').matches : true
+  );
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 960px)');
+    const onChange = () => setIsDesktopWide(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const titleRef = useRef<HTMLInputElement>(null);
   const itemsRef = useRef(items);
@@ -94,6 +104,7 @@ export function ItemModal() {
         setDraft(JSON.parse(JSON.stringify(existing)));
         setMdDefaultMode(existing.description.trim() ? 'preview' : 'edit');
         setKanbanTouched(Boolean(existing.kanbanColumnId));
+        setProjectTab(existing.isProject && existing.checklists.length > 0 ? 'checklists' : 'details');
       }
     } else if (newItemDefaults) {
       const isProject = Boolean(newItemDefaults.isProject);
@@ -124,6 +135,7 @@ export function ItemModal() {
       });
       setMdDefaultMode('edit');
       setKanbanTouched(explicitKanban);
+      setProjectTab('details');
       setTimeout(() => titleRef.current?.focus(), 40);
     }
 
@@ -234,16 +246,25 @@ export function ItemModal() {
     setChecklistInputs((prev) => ({ ...prev, [clId]: '' }));
   };
 
+  const persistComments = (nextComments: TaskItem['comments']) => {
+    if (isNew) return;
+    const existing = itemsRef.current.find((i) => i.id === draft.id);
+    if (!existing) return;
+    void saveItem({ ...existing, comments: nextComments }, false, { silent: true });
+  };
+
   const handleAddComment = () => {
     if (!newComment.trim()) return;
+    const nextComments = [
+      ...draft.comments,
+      { id: uid('cm'), author: 'Você', text: newComment.trim(), createdAt: new Date().toISOString() }
+    ];
     setDraft({
       ...draft,
-      comments: [
-        ...draft.comments,
-        { id: uid('cm'), author: 'Você', text: newComment.trim(), createdAt: new Date().toISOString() }
-      ]
+      comments: nextComments
     });
     setNewComment('');
+    persistComments(nextComments);
   };
 
   const handleSaveEditComment = () => {
@@ -253,26 +274,35 @@ export function ItemModal() {
       notify('O comentário não pode ficar vazio', undefined, 'error');
       return;
     }
+    const nextComments = draft.comments.map((cm) => (cm.id === editingCommentId ? { ...cm, text: trimmed } : cm));
     setDraft({
       ...draft,
-      comments: draft.comments.map((cm) => (cm.id === editingCommentId ? { ...cm, text: trimmed } : cm))
+      comments: nextComments
     });
     setEditingCommentId(null);
     setEditingCommentText('');
+    persistComments(nextComments);
   };
 
   const handleDeleteComment = (id: string) => {
     const removed = draft.comments.find((x) => x.id === id);
     if (!removed) return;
-    setDraft((prev) => (prev ? { ...prev, comments: prev.comments.filter((x) => x.id !== id) } : prev));
+    const nextComments = draft.comments.filter((x) => x.id !== id);
+    setDraft((prev) => (prev ? { ...prev, comments: nextComments } : prev));
     if (editingCommentId === id) {
       setEditingCommentId(null);
       setEditingCommentText('');
     }
+    persistComments(nextComments);
     notify('Comentário removido', undefined, 'default', {
       label: 'Desfazer',
       onClick: () => {
-        setDraft((prev) => (prev ? { ...prev, comments: [...prev.comments, removed] } : prev));
+        setDraft((prev) => {
+          if (!prev) return prev;
+          const restored = [...prev.comments, removed];
+          persistComments(restored);
+          return { ...prev, comments: restored };
+        });
       }
     });
   };
@@ -342,67 +372,24 @@ export function ItemModal() {
   const kanbanLabel =
     kanbanColumns.find((c) => c.id === draft.kanbanColumnId)?.name || 'Não exibir no Quadro';
 
-  return (
-    <ModalDialog
-      open={isOpen}
-      onClose={() => {
-        if (!saving) closeItemModal();
-      }}
-      ariaLabel={
-        isNew
-          ? draft.isProject
-            ? 'Novo projeto'
-            : 'Nova tarefa'
-          : draft.isProject
-            ? 'Editar projeto'
-            : 'Editar tarefa'
-      }
-      boxClassName="modal-box gc-create-box"
-    >
-      <div className="gc-sheet-grab" aria-hidden="true">
-        <ChevronDown size={18} strokeWidth={2} />
-      </div>
+  const projectChecklistTotals = draft.checklists.reduce(
+    (acc, cl) => {
+      acc.total += cl.items.length;
+      acc.done += cl.items.filter((x) => x.done).length;
+      return acc;
+    },
+    { total: 0, done: 0 }
+  );
+  const projectChecklistPct = projectChecklistTotals.total
+    ? Math.round((projectChecklistTotals.done / projectChecklistTotals.total) * 100)
+    : 0;
 
-      {/* Unified Google Header (Close | Delete + Save) */}
-      <div className="gc-sheet-head">
-        <button
-          type="button"
-          className="gc-close-btn"
-          aria-label="Fechar"
-          disabled={saving}
-          onClick={closeItemModal}
-        >
-          <X size={20} strokeWidth={1.9} aria-hidden="true" />
-        </button>
+  const isMobileProjectTabs = draft.isProject && !isDesktopWide;
+  const showChecklistsBody = isMobileProjectTabs || checklistsOpen;
+  const showCommentsBody = isMobileProjectTabs || commentsOpen;
 
-        <div className="gc-head-right">
-          {!isNew && (
-            <button
-              type="button"
-              className="gc-delete-btn"
-              aria-label={draft.isProject ? 'Excluir projeto' : 'Excluir tarefa'}
-              title="Excluir"
-              disabled={saving}
-              onClick={() => void handleDelete()}
-            >
-              <Trash2 size={18} strokeWidth={1.85} aria-hidden="true" />
-            </button>
-          )}
-          <button
-            type="button"
-            className="gc-save-btn"
-            disabled={saving}
-            onClick={() => void handleSave()}
-          >
-            {saving ? 'Salvando…' : 'Salvar'}
-          </button>
-        </div>
-      </div>
-
-      {/* Scrollable Body */}
-      <div className="gc-sheet-body">
-        {/* Hero Title + Complete Checkbox + Type Pills */}
-        <div className="gc-hero-with-lead">
+  const heroSection = (
+    <div className="gc-hero-with-lead">
           <div className="gc-hero-lead-row">
             <span className="gc-hero-lead-slot">
               <button
@@ -466,8 +453,9 @@ export function ItemModal() {
             </div>
           </div>
         </div>
+  );
 
-        {/* Details / Markdown */}
+  const descriptionSection = (
         <div className="gc-row">
           <span className="gc-row-ico" aria-hidden="true">
             <AlignLeft size={19} strokeWidth={1.75} />
@@ -485,10 +473,22 @@ export function ItemModal() {
               defaultMode={mdDefaultMode}
               placeholder="Adicionar detalhes"
               emptyPreviewText="Sem detalhes."
+              onSave={
+                !isNew
+                  ? async (nextDesc) => {
+                      const existing = itemsRef.current.find((i) => i.id === draft.id);
+                      if (!existing) return;
+                      await saveItem({ ...existing, description: nextDesc }, false, { silent: true });
+                    }
+                  : undefined
+              }
             />
           </div>
         </div>
+  );
 
+  const propertiesSection = (
+    <>
         {/* Date & Time + QuickTimeChips */}
         <div className="gc-row">
           <span className="gc-row-ico" aria-hidden="true">
@@ -607,37 +607,26 @@ export function ItemModal() {
           </div>
         )}
 
-        {/* List chips */}
+        {/* List dropdown */}
         <div className="gc-row">
           <span className="gc-row-ico" aria-hidden="true">
             <List size={19} strokeWidth={1.75} />
           </span>
           <div className="gc-row-content">
-            <div className="gc-chip-strip" role="group" aria-label="Lista">
-              {lists.map((l) => {
-                const active = draft.listId === l.id;
-                return (
-                  <button
-                    key={l.id}
-                    type="button"
-                    className={`gc-pill gc-dot-pill ${active ? 'active' : ''}`}
-                    aria-pressed={active}
-                    onClick={() => setDraft({ ...draft, listId: l.id })}
-                  >
-                    <span className="gc-dot" style={{ background: l.color }} aria-hidden="true" />
-                    <span>{l.name}</span>
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                className={`gc-pill ${draft.listId === '' ? 'active' : ''}`}
-                aria-pressed={draft.listId === ''}
-                onClick={() => setDraft({ ...draft, listId: '' })}
-              >
-                Sem lista
-              </button>
-            </div>
+            <CustomSelect
+              id="item-list-select"
+              className="gc-select"
+              ariaLabel="Lista"
+              value={draft.listId}
+              onChange={(val) => setDraft({ ...draft, listId: val })}
+              options={[
+                ...lists.map((l) => ({
+                  value: l.id,
+                  label: l.name
+                })),
+                { value: '', label: 'Sem lista' }
+              ]}
+            />
           </div>
         </div>
 
@@ -675,6 +664,24 @@ export function ItemModal() {
           </div>
         )}
 
+        {/* Color override (default per type or individual) */}
+        <div className="gc-row">
+          <span className="gc-row-ico" aria-hidden="true">
+            <Palette size={19} strokeWidth={1.75} />
+          </span>
+          <div className="gc-row-content">
+            <ColorDropdown
+              value={draft.color || ''}
+              onChange={(hex) => setDraft({ ...draft, color: hex })}
+              ariaLabel={draft.isProject ? 'Cor do projeto' : 'Cor da tarefa'}
+              defaultOption={{
+                label: 'Padrão',
+                color: draft.isProject ? typeColors.project : typeColors.task
+              }}
+            />
+          </div>
+        </div>
+
         {/* High priority / Starred */}
         <div className="gc-row">
           <span className="gc-row-ico" aria-hidden="true">
@@ -701,9 +708,10 @@ export function ItemModal() {
             </label>
           </div>
         </div>
+    </>
+  );
 
-        {/* Project Checklists (collapsible) */}
-        {draft.isProject && (
+  const checklistsSection = draft.isProject ? (
           <div className="gc-row">
             <span className="gc-row-ico" aria-hidden="true">
               <CheckSquare size={19} strokeWidth={1.75} />
@@ -713,7 +721,7 @@ export function ItemModal() {
                 <button
                   type="button"
                   className="gc-section-toggle"
-                  aria-expanded={checklistsOpen}
+                  aria-expanded={showChecklistsBody}
                   onClick={toggleChecklistsOpen}
                 >
                   <ChevronDown size={15} className="chev" aria-hidden="true" />
@@ -722,7 +730,7 @@ export function ItemModal() {
                     <span className="gc-cl-card-cnt tabular">{draft.checklists.length}</span>
                   )}
                 </button>
-                {checklistsOpen && (
+                {showChecklistsBody && (
                   <button
                     type="button"
                     className="gc-project-add-btn"
@@ -733,9 +741,10 @@ export function ItemModal() {
                   </button>
                 )}
               </div>
+            </div>
 
-              {checklistsOpen && (
-                <>
+            {showChecklistsBody && (
+              <div className="gc-row-full">
                   {addingNamedChecklist && (
                     <div className="gc-inline-composer">
                       <input
@@ -796,7 +805,7 @@ export function ItemModal() {
                         const total = cl.items.length;
                         const done = cl.items.filter((x) => x.done).length;
                         const pct = total ? Math.round((done / total) * 100) : 0;
-                        const hideDone = Boolean(hideCompletedByChecklist[cl.id]);
+                        const hideDone = hideCompletedByChecklist[cl.id] ?? true;
                         const visibleItems = hideDone ? cl.items.filter((x) => !x.done) : cl.items;
 
                         return (
@@ -811,7 +820,7 @@ export function ItemModal() {
                                   onClick={() =>
                                     setHideCompletedByChecklist((prev) => ({
                                       ...prev,
-                                      [cl.id]: !prev[cl.id]
+                                      [cl.id]: !(prev[cl.id] ?? true)
                                     }))
                                   }
                                 >
@@ -955,14 +964,12 @@ export function ItemModal() {
                       })}
                     </div>
                   )}
-                </>
-              )}
-            </div>
+              </div>
+            )}
           </div>
-        )}
+  ) : null;
 
-        {/* Project Comments (collapsible, with Markdown & Edit/Delete) */}
-        {draft.isProject && (
+  const commentsSection = draft.isProject ? (
           <div className="gc-row">
             <span className="gc-row-ico" aria-hidden="true">
               <MessageSquare size={19} strokeWidth={1.75} />
@@ -972,7 +979,7 @@ export function ItemModal() {
                 <button
                   type="button"
                   className="gc-section-toggle"
-                  aria-expanded={commentsOpen}
+                  aria-expanded={showCommentsBody}
                   onClick={toggleCommentsOpen}
                 >
                   <ChevronDown size={15} className="chev" aria-hidden="true" />
@@ -982,9 +989,10 @@ export function ItemModal() {
                   )}
                 </button>
               </div>
+            </div>
 
-              {commentsOpen && (
-                <>
+            {showCommentsBody && (
+              <div className="gc-row-full">
                   <div className="gc-inline-composer">
                     <input
                       type="text"
@@ -1059,6 +1067,7 @@ export function ItemModal() {
                                   autoFocus
                                   interactiveCheckboxes={false}
                                   emptyPreviewText="Comentário vazio."
+                                  onSave={handleSaveEditComment}
                                   onSubmitShortcut={handleSaveEditComment}
                                   onEscape={() => {
                                     setEditingCommentId(null);
@@ -1098,12 +1107,156 @@ export function ItemModal() {
                       })}
                     </div>
                   )}
-                </>
-              )}
-            </div>
+              </div>
+            )}
+          </div>
+  ) : null;
+
+  const deleteFooterSection = !isNew ? (
+          <div className="gc-footer-delete-row">
+            <button
+              type="button"
+              className="gc-footer-delete-btn"
+              disabled={saving}
+              onClick={() => void handleDelete()}
+            >
+              <Trash2 size={16} strokeWidth={1.85} aria-hidden="true" />
+              <span>{draft.isProject ? 'Excluir projeto' : 'Excluir tarefa'}</span>
+            </button>
+          </div>
+  ) : null;
+
+  return (
+    <ModalDialog
+      open={isOpen}
+      onClose={() => {
+        if (!saving) closeItemModal();
+      }}
+      ariaLabel={
+        isNew
+          ? draft.isProject
+            ? 'Novo projeto'
+            : 'Nova tarefa'
+          : draft.isProject
+            ? 'Editar projeto'
+            : 'Editar tarefa'
+      }
+      boxClassName={`modal-box gc-create-box ${draft.isProject ? 'gc-project-wide' : ''}`}
+    >
+      {/* Unified Header (Close | Overall Progress | Save) */}
+      <div className="gc-sheet-head">
+        <button
+          type="button"
+          className="gc-close-btn"
+          aria-label="Fechar"
+          disabled={saving}
+          onClick={closeItemModal}
+        >
+          <X size={20} strokeWidth={1.9} aria-hidden="true" />
+        </button>
+
+        {draft.isProject && projectChecklistTotals.total > 0 && (
+          <div className="gc-project-progress-pill" aria-label={`Progresso das checklists: ${projectChecklistPct}%`}>
+            <span className="gc-project-mini-bar" aria-hidden="true">
+              <i
+                className={projectChecklistPct === 100 ? 'done' : ''}
+                style={{ width: `${projectChecklistPct}%` }}
+              />
+            </span>
+            <span className="tabular">
+              {projectChecklistTotals.done}/{projectChecklistTotals.total} ({projectChecklistPct}%)
+            </span>
           </div>
         )}
+
+        <div className="gc-head-right">
+          <button
+            type="button"
+            className="gc-save-btn"
+            disabled={saving}
+            onClick={() => void handleSave()}
+          >
+            {saving ? 'Salvando…' : 'Salvar'}
+          </button>
+        </div>
       </div>
+
+      {!draft.isProject ? (
+        <div className="gc-sheet-body">
+          {heroSection}
+          {descriptionSection}
+          {propertiesSection}
+          {deleteFooterSection}
+        </div>
+      ) : isDesktopWide ? (
+        <div className="gc-sheet-body gc-project-grid">
+          <div className="gc-project-col-main">
+            {heroSection}
+            {descriptionSection}
+            {checklistsSection}
+          </div>
+          <div className="gc-project-col-side">
+            {propertiesSection}
+            {commentsSection}
+            {deleteFooterSection}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="gc-project-mobile-top">
+            {heroSection}
+            <div className="gc-project-tabs" role="tablist" aria-label="Seções do projeto">
+              <button
+                type="button"
+                role="tab"
+                className="gc-project-tab"
+                aria-selected={projectTab === 'checklists'}
+                onClick={() => setProjectTab('checklists')}
+              >
+                Checklists
+                {projectChecklistTotals.total > 0 && (
+                  <span className="gc-project-tab-cnt tabular">
+                    {projectChecklistTotals.done}/{projectChecklistTotals.total}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="gc-project-tab"
+                aria-selected={projectTab === 'details'}
+                onClick={() => setProjectTab('details')}
+              >
+                Detalhes
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="gc-project-tab"
+                aria-selected={projectTab === 'comments'}
+                onClick={() => setProjectTab('comments')}
+              >
+                Comentários
+                {draft.comments.length > 0 && (
+                  <span className="gc-project-tab-cnt tabular">{draft.comments.length}</span>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="gc-sheet-body gc-project-tab-panel" role="tabpanel">
+            {projectTab === 'checklists' && checklistsSection}
+            {projectTab === 'details' && (
+              <>
+                {descriptionSection}
+                {propertiesSection}
+                {deleteFooterSection}
+              </>
+            )}
+            {projectTab === 'comments' && commentsSection}
+          </div>
+        </>
+      )}
     </ModalDialog>
   );
 }

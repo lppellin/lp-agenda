@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlignLeft, ChevronDown, ChevronsUpDown, Clock, Repeat, Trash2, X } from 'lucide-react';
+import { AlignLeft, ChevronDown, ChevronsUpDown, Clock, Palette, Repeat, Trash2, X } from 'lucide-react';
 import {
-  COLOR_PALETTE,
+  getEventEffectiveColor,
   type CalendarEvent,
   type RecurrenceEditScope,
   type RecurrenceFreq
 } from '../../../shared/types';
+import { ColorDropdown } from '../ui/ColorSwatchPicker';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { usePresence } from '../../utils/usePresence';
@@ -46,6 +47,7 @@ export function EventModal() {
     editingEventId,
     editingEventOccurrenceDate,
     newEventDate,
+    typeColors,
     closeEventModal,
     saveEvent,
     saveRecurringEvent,
@@ -68,6 +70,8 @@ export function EventModal() {
 
   const titleRef = useRef<HTMLInputElement>(null);
   const endTimeRef = useRef<HTMLButtonElement>(null);
+  const eventsRef = useRef(events);
+  eventsRef.current = events;
   const { mounted } = usePresence(isOpen, 170);
 
   useEffect(() => {
@@ -82,7 +86,8 @@ export function EventModal() {
     }
     if (!isOpen) return;
     if (editingEventId) {
-      const existing = events.find((e) => e.id === editingEventId);
+      const currentEvents = eventsRef.current;
+      const existing = currentEvents.find((e) => e.id === editingEventId);
       if (existing) {
         const occ = editingEventOccurrenceDate || existing.date;
         const spanOffset =
@@ -90,13 +95,13 @@ export function EventModal() {
             ? diffDaysBetween(existing.date, existing.endDate)
             : 0;
         const seriesId = existing.recurrenceParentId || existing.id;
-        const hasLinkedSiblings = events.some(
+        const hasLinkedSiblings = currentEvents.some(
           (e) => e.id !== existing.id && (e.id === seriesId || e.recurrenceParentId === seriesId)
         );
         const seriesFreq =
           (existing.recurrence && existing.recurrence !== 'none' ? existing.recurrence : undefined) ||
           (hasLinkedSiblings
-            ? events.find((e) => (e.id === seriesId || e.recurrenceParentId === seriesId) && isRecurringEvent(e))?.recurrence
+            ? currentEvents.find((e) => (e.id === seriesId || e.recurrenceParentId === seriesId) && isRecurringEvent(e))?.recurrence
             : undefined) ||
           'none';
         setDraft({
@@ -120,7 +125,7 @@ export function EventModal() {
         startTime: '10:00',
         endTime: '11:00',
         allDay: false,
-        color: '#2563eb',
+        color: '',
         recurrence: 'none',
         recurrenceEnd: '',
         recurrenceExceptions: []
@@ -135,7 +140,7 @@ export function EventModal() {
     setTitleError(null);
     setTimeError(null);
     setSaving(false);
-  }, [isOpen, mounted, editingEventId, editingEventOccurrenceDate, newEventDate, events]);
+  }, [isOpen, mounted, editingEventId, editingEventOccurrenceDate, newEventDate]);
 
   if (!mounted || !draft) return null;
 
@@ -257,10 +262,6 @@ export function EventModal() {
         ariaLabel={isNew ? 'Novo evento' : 'Editar evento'}
         boxClassName="modal-box gc-create-box"
       >
-        <div className="gc-sheet-grab" aria-hidden="true">
-          <ChevronDown size={18} strokeWidth={2} />
-        </div>
-
         {/* Unified Google Header */}
         <div className="gc-sheet-head">
           <button
@@ -274,18 +275,6 @@ export function EventModal() {
           </button>
 
           <div className="gc-head-right">
-            {!isNew && (
-              <button
-                type="button"
-                className="gc-delete-btn"
-                aria-label="Excluir evento"
-                title="Excluir"
-                disabled={saving}
-                onClick={() => void handleDelete()}
-              >
-                <Trash2 size={18} strokeWidth={1.85} aria-hidden="true" />
-              </button>
-            )}
             <button
               type="button"
               className="gc-save-btn"
@@ -305,7 +294,7 @@ export function EventModal() {
               <span className="gc-hero-lead-slot">
                 <span
                   className="gc-dot"
-                  style={{ background: draft.color, width: 12, height: 12 }}
+                  style={{ background: getEventEffectiveColor(draft, typeColors), width: 12, height: 12 }}
                   aria-hidden="true"
                 />
               </span>
@@ -443,25 +432,16 @@ export function EventModal() {
 
           {/* Color Chips */}
           <div className="gc-row">
-            <span className="gc-row-ico" aria-hidden="true" />
+            <span className="gc-row-ico" aria-hidden="true">
+              <Palette size={19} strokeWidth={1.75} />
+            </span>
             <div className="gc-row-content">
-              <div className="gc-chip-strip" role="group" aria-label="Cor do evento">
-                {COLOR_PALETTE.map((c) => {
-                  const active = draft.color === c.hex;
-                  return (
-                    <button
-                      key={c.hex}
-                      type="button"
-                      className={`gc-pill gc-dot-pill ${active ? 'active' : ''}`}
-                      aria-pressed={active}
-                      onClick={() => setDraft({ ...draft, color: c.hex })}
-                    >
-                      <span className="gc-dot" style={{ background: c.hex }} aria-hidden="true" />
-                      <span>{c.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <ColorDropdown
+                value={draft.color || ''}
+                onChange={(hex) => setDraft({ ...draft, color: hex })}
+                ariaLabel="Cor do evento"
+                defaultOption={{ label: 'Padrão', color: typeColors.event }}
+              />
             </div>
           </div>
 
@@ -531,9 +511,32 @@ export function EventModal() {
                 defaultMode={descDefaultMode}
                 placeholder="Adicionar detalhes"
                 emptyPreviewText="Sem detalhes."
+                onSave={
+                  !isNew && !isExistingRecurring
+                    ? async (nextDesc) => {
+                        const existing = eventsRef.current.find((e) => e.id === draft.id);
+                        if (!existing) return;
+                        await saveEvent({ ...existing, description: nextDesc }, false, { silent: true });
+                      }
+                    : undefined
+                }
               />
             </div>
           </div>
+
+          {!isNew && (
+            <div className="gc-footer-delete-row">
+              <button
+                type="button"
+                className="gc-footer-delete-btn"
+                disabled={saving}
+                onClick={() => void handleDelete()}
+              >
+                <Trash2 size={16} strokeWidth={1.85} aria-hidden="true" />
+                <span>Excluir evento</span>
+              </button>
+            </div>
+          )}
         </div>
       </ModalDialog>
 

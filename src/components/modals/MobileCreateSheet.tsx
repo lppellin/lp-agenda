@@ -9,6 +9,7 @@ import {
   Kanban,
   List,
   MessageSquare,
+  Palette,
   Plus,
   Repeat,
   Send,
@@ -21,9 +22,11 @@ import {
   type ItemComment,
   type RecurrenceFreq
 } from '../../../shared/types';
-import { useWorkspace } from '../../context/WorkspaceContext';
+import { useWorkspace, type ItemModalDefaults } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { DateTimePicker } from '../ui/DateTimePicker';
+import { ColorDropdown } from '../ui/ColorSwatchPicker';
+import { CustomSelect } from '../ui/CustomSelect';
 import { QuickTimeChips } from '../ui/QuickTimeChips';
 import { MarkdownEditor } from '../MarkdownEditor';
 import { addHoursToTime, pad, toDateStr, uid } from '../../utils/dates';
@@ -36,6 +39,7 @@ interface MobileCreateSheetProps {
   onClose: () => void;
   defaultMode?: CreateSheetMode;
   defaultDateStr?: string;
+  taskDefaults?: Omit<ItemModalDefaults, 'isProject'>;
 }
 
 function getSmartDefaultSlot(): { start: string; end: string } {
@@ -59,9 +63,10 @@ export function MobileCreateSheet({
   open,
   onClose,
   defaultMode = 'task',
-  defaultDateStr
+  defaultDateStr,
+  taskDefaults
 }: MobileCreateSheetProps) {
-  const { lists, kanbanColumns, weekStartsOn, saveItem, saveEvent } = useWorkspace();
+  const { lists, kanbanColumns, weekStartsOn, typeColors, saveItem, saveEvent } = useWorkspace();
 
   const defaultTodoColumnId =
     kanbanColumns.find((c) => /a fazer|todo/i.test(c.name))?.id || kanbanColumns[0]?.id || '';
@@ -77,7 +82,7 @@ export function MobileCreateSheet({
   const [endTime, setEndTime] = useState('11:00');
   const [recurrence, setRecurrence] = useState<RecurrenceFreq>('none');
   const [recurrenceEnd, setRecurrenceEnd] = useState('');
-  const [color, setColor] = useState<string>(COLOR_PALETTE[0]?.hex || '#2563eb');
+  const [color, setColor] = useState<string>('');
   const [listId, setListId] = useState<string>(lists[0]?.id || '');
   const [kanbanColumnId, setKanbanColumnId] = useState<string>(defaultTodoColumnId);
   const [kanbanTouched, setKanbanTouched] = useState(false);
@@ -105,23 +110,28 @@ export function MobileCreateSheet({
   useEffect(() => {
     if (!open) return;
     const slot = getSmartDefaultSlot();
-    const initialDate = defaultDateStr || toDateStr(new Date());
+    const reminderDate = taskDefaults?.reminderAt ? taskDefaults.reminderAt.slice(0, 10) : undefined;
+    const reminderTime =
+      taskDefaults?.reminderAt && taskDefaults.reminderAt.includes('T')
+        ? taskDefaults.reminderAt.slice(11, 16)
+        : undefined;
+    const initialDate = defaultDateStr || reminderDate || toDateStr(new Date());
     setMode(defaultMode);
     setTitle('');
     setDescription('');
     setAllDay(false);
-    setHasDate(true);
+    setHasDate(taskDefaults?.reminderEnabled ?? true);
     setDate(initialDate);
     setEndDate('');
-    setStartTime(slot.start);
-    setEndTime(slot.end);
+    setStartTime(reminderTime || slot.start);
+    setEndTime(reminderTime ? addHoursToTime(reminderTime, 1) : slot.end);
     setRecurrence('none');
     setRecurrenceEnd('');
-    setColor(COLOR_PALETTE[0]?.hex || '#2563eb');
-    setListId(lists[0]?.id || '');
+    setColor('');
+    setListId(taskDefaults?.listId || lists[0]?.id || '');
     setKanbanColumnId(defaultTodoColumnId);
     setKanbanTouched(false);
-    setStarred(false);
+    setStarred(Boolean(taskDefaults?.starred));
     setChecklists([]);
     setHideCompletedByChecklist({});
     setNewChecklistTitle('');
@@ -406,11 +416,7 @@ export function MobileCreateSheet({
       }
       boxClassName="modal-box gc-create-box"
     >
-      {/* Top Grabber + Google Header (Close circle | Save pill) */}
-      <div className="gc-sheet-grab" aria-hidden="true">
-        <ChevronDown size={18} strokeWidth={2} />
-      </div>
-
+      {/* Google Header (Close circle | Save pill) */}
       <div className="gc-sheet-head">
         <button
           type="button"
@@ -643,25 +649,16 @@ export function MobileCreateSheet({
         {/* Event Color Chips (matches Google Calendar chips row) */}
         {mode === 'event' && (
           <div className="gc-row">
-            <span className="gc-row-ico" aria-hidden="true" />
+            <span className="gc-row-ico" aria-hidden="true">
+              <Palette size={19} strokeWidth={1.75} />
+            </span>
             <div className="gc-row-content">
-              <div className="gc-chip-strip" role="group" aria-label="Cor do evento">
-                {COLOR_PALETTE.map((c) => {
-                  const active = color === c.hex;
-                  return (
-                    <button
-                      key={c.hex}
-                      type="button"
-                      className={`gc-pill gc-dot-pill ${active ? 'active' : ''}`}
-                      aria-pressed={active}
-                      onClick={() => setColor(c.hex)}
-                    >
-                      <span className="gc-dot" style={{ background: c.hex }} aria-hidden="true" />
-                      <span>{c.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <ColorDropdown
+                value={color}
+                onChange={setColor}
+                ariaLabel="Cor do evento"
+                defaultOption={{ label: 'Padrão', color: typeColors.event }}
+              />
             </div>
           </div>
         )}
@@ -711,38 +708,27 @@ export function MobileCreateSheet({
           </div>
         )}
 
-        {/* Task / Project List chips */}
+        {/* Task / Project List dropdown */}
         {mode !== 'event' && (
           <div className="gc-row">
             <span className="gc-row-ico" aria-hidden="true">
               <List size={19} strokeWidth={1.75} />
             </span>
             <div className="gc-row-content">
-              <div className="gc-chip-strip" role="group" aria-label="Lista">
-                {lists.map((l) => {
-                  const active = listId === l.id;
-                  return (
-                    <button
-                      key={l.id}
-                      type="button"
-                      className={`gc-pill gc-dot-pill ${active ? 'active' : ''}`}
-                      aria-pressed={active}
-                      onClick={() => setListId(l.id)}
-                    >
-                      <span className="gc-dot" style={{ background: l.color }} aria-hidden="true" />
-                      <span>{l.name}</span>
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  className={`gc-pill ${listId === '' ? 'active' : ''}`}
-                  aria-pressed={listId === ''}
-                  onClick={() => setListId('')}
-                >
-                  Sem lista
-                </button>
-              </div>
+              <CustomSelect
+                id="create-list-select"
+                className="gc-select"
+                ariaLabel="Lista"
+                value={listId}
+                onChange={setListId}
+                options={[
+                  ...lists.map((l) => ({
+                    value: l.id,
+                    label: l.name
+                  })),
+                  { value: '', label: 'Sem lista' }
+                ]}
+              />
             </div>
           </div>
         )}
@@ -840,9 +826,10 @@ export function MobileCreateSheet({
                   </button>
                 )}
               </div>
+            </div>
 
-              {checklistsOpen && (
-                <>
+            {checklistsOpen && (
+              <div className="gc-row-full">
                   {addingNamedChecklist && (
                     <div className="gc-inline-composer">
                       <input
@@ -903,7 +890,7 @@ export function MobileCreateSheet({
                         const total = cl.items.length;
                         const done = cl.items.filter((x) => x.done).length;
                         const pct = total ? Math.round((done / total) * 100) : 0;
-                        const hideDone = Boolean(hideCompletedByChecklist[cl.id]);
+                        const hideDone = hideCompletedByChecklist[cl.id] ?? true;
                         const visibleItems = hideDone ? cl.items.filter((x) => !x.done) : cl.items;
                         return (
                           <div key={cl.id} className="gc-cl-card">
@@ -917,7 +904,7 @@ export function MobileCreateSheet({
                                   onClick={() =>
                                     setHideCompletedByChecklist((prev) => ({
                                       ...prev,
-                                      [cl.id]: !prev[cl.id]
+                                      [cl.id]: !(prev[cl.id] ?? true)
                                     }))
                                   }
                                 >
@@ -1009,9 +996,8 @@ export function MobileCreateSheet({
                       })}
                     </div>
                   )}
-                </>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1036,9 +1022,10 @@ export function MobileCreateSheet({
                   )}
                 </button>
               </div>
+            </div>
 
-              {commentsOpen && (
-                <>
+            {commentsOpen && (
+              <div className="gc-row-full">
                   <div className="gc-inline-composer">
                     <input
                       type="text"
@@ -1083,9 +1070,8 @@ export function MobileCreateSheet({
                       ))}
                     </div>
                   )}
-                </>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
 

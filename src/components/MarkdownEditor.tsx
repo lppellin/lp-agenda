@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import {
   Bold,
+  Check,
   Code,
-  Eye,
   Heading3,
   Italic,
   Link2,
@@ -40,6 +40,7 @@ export interface MarkdownEditorProps {
   showPreviewToggle?: boolean;
   collapsible?: boolean;
   footer?: ReactNode;
+  onSave?: (value: string) => void | Promise<void>;
   onSubmitShortcut?: () => void;
   onEscape?: () => void;
 }
@@ -86,6 +87,7 @@ export function MarkdownEditor({
   showPreviewToggle = true,
   collapsible = false,
   footer,
+  onSave,
   onSubmitShortcut,
   onEscape
 }: MarkdownEditorProps) {
@@ -256,48 +258,28 @@ export function MarkdownEditor({
       ) : (
         <>
           <div className={`md-editor-shell ${compact ? 'compact' : ''}`}>
-        {(mode === 'edit' || (!hasHeaderBar && showPreviewToggle)) && (
+        {mode === 'edit' && (
           <div className="md-toolbar" role="toolbar" aria-label="Formatação de texto">
-            {mode === 'edit' ? (
-              <>
-                {INLINE_ACTIONS.map(renderToolButton)}
-                <span className="md-toolbar-sep" aria-hidden="true" />
-                {BLOCK_ACTIONS.map(renderToolButton)}
-                <span className="md-toolbar-sep" aria-hidden="true" />
-                {EXTRA_ACTIONS.map(renderToolButton)}
-              </>
-            ) : (
-              <span style={{ fontSize: '0.75rem', color: 'var(--muted)', paddingLeft: 4 }}>
-                Pré-visualização
-              </span>
-            )}
+            {INLINE_ACTIONS.map(renderToolButton)}
+            <span className="md-toolbar-sep" aria-hidden="true" />
+            {BLOCK_ACTIONS.map(renderToolButton)}
+            <span className="md-toolbar-sep" aria-hidden="true" />
+            {EXTRA_ACTIONS.map(renderToolButton)}
 
             {!hasHeaderBar && showPreviewToggle ? (
               <button
                 type="button"
                 className="md-toolbar-mode-btn"
-                aria-pressed={mode === 'preview'}
-                title={mode === 'edit' ? 'Visualizar formatação' : 'Voltar para edição'}
+                aria-pressed={false}
+                title="Salvar edição"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  const next = mode === 'edit' ? 'preview' : 'edit';
-                  setMode(next);
-                  if (next === 'edit') {
-                    setTimeout(() => textareaRef.current?.focus(), 0);
-                  }
+                  setMode('preview');
+                  if (onSave) void onSave(value);
                 }}
               >
-                {mode === 'edit' ? (
-                  <>
-                    <Eye size={12} aria-hidden="true" />
-                    <span>Visualizar</span>
-                  </>
-                ) : (
-                  <>
-                    <Pencil size={12} aria-hidden="true" />
-                    <span>Editar</span>
-                  </>
-                )}
+                <Check size={12} aria-hidden="true" />
+                <span>Salvar</span>
               </button>
             ) : (
               <span className="hide-mobile" style={{ marginLeft: 'auto', fontSize: '0.75rem', color: 'var(--muted)', paddingRight: 4 }}>
@@ -322,22 +304,39 @@ export function MarkdownEditor({
               placeholder={placeholder}
             />
           ) : (
-            <div
-              className="md-preview md-preview-pane"
-              onClick={(e) => {
-                if (!interactiveCheckboxes) return;
-                const target = e.target as HTMLElement;
-                if (target.matches('input[data-md-cb]')) {
-                  const idx = Number(target.getAttribute('data-md-cb'));
-                  onChange(toggleNthMarkdownCheckbox(value, idx));
-                }
-              }}
-              dangerouslySetInnerHTML={{
-                __html: value.trim()
-                  ? renderMarkdownToHtml(value, interactiveCheckboxes)
-                  : `<p style="color:var(--muted)">${emptyPreviewText}</p>`
-              }}
-            />
+            <div className="md-preview-wrap">
+              {!hasHeaderBar && showPreviewToggle && (
+                <button
+                  type="button"
+                  className="md-floating-edit-btn"
+                  aria-label="Editar"
+                  title="Voltar para edição"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setMode('edit');
+                    setTimeout(() => textareaRef.current?.focus(), 0);
+                  }}
+                >
+                  <Pencil size={13} aria-hidden="true" />
+                </button>
+              )}
+              <div
+                className={`md-preview md-preview-pane ${!hasHeaderBar && showPreviewToggle ? 'has-floating-edit' : ''}`}
+                onClick={(e) => {
+                  if (!interactiveCheckboxes) return;
+                  const target = e.target as HTMLElement;
+                  if (target.matches('input[data-md-cb]')) {
+                    const idx = Number(target.getAttribute('data-md-cb'));
+                    onChange(toggleNthMarkdownCheckbox(value, idx));
+                  }
+                }}
+                dangerouslySetInnerHTML={{
+                  __html: value.trim()
+                    ? renderMarkdownToHtml(value, interactiveCheckboxes)
+                    : `<p style="color:var(--muted)">${emptyPreviewText}</p>`
+                }}
+              />
+            </div>
           )}
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { getEventEffectiveColor } from '../../../shared/types';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -29,6 +30,7 @@ export function CommandSearch() {
     events,
     lists,
     kanbanColumns,
+    typeColors,
     searchOpen,
     setSearchOpen,
     openItemModal,
@@ -134,7 +136,7 @@ export function CommandSearch() {
             ? `${getRecurrenceLabel(ev.recurrence)} · desde ${dateRangeText}${ev.allDay ? ' (Dia inteiro)' : ` às ${ev.startTime}`}`
             : `Evento em ${dateRangeText}${ev.allDay ? ' (Dia inteiro)' : ` às ${ev.startTime}`}`,
           badge: isPast ? 'Passado' : recurring ? 'Recorrente' : 'Calendário',
-          color: ev.color,
+          color: getEventEffectiveColor(ev, typeColors),
           dimmed: isPast,
           sortTs,
           href: `/calendario?event=${encodeURIComponent(ev.id)}`,
@@ -187,7 +189,6 @@ export function CommandSearch() {
           title: l.name,
           subtitle: 'Lista personalizada de tarefas',
           badge: 'Lista',
-          color: l.color,
           sortTs: 0,
           href: `/tarefas/${encodeURIComponent(l.id)}`,
           onSelect: () => navigate(`/tarefas/${encodeURIComponent(l.id)}`)
@@ -202,7 +203,6 @@ export function CommandSearch() {
           title: col.name,
           subtitle: 'Lista do Quadro',
           badge: 'Quadro',
-          color: col.color,
           sortTs: 0,
           href: '/kanban',
           onSelect: () => navigate('/kanban')

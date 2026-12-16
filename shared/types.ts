@@ -47,6 +47,7 @@ export interface TaskItem {
   listId: string;
   kanbanColumnId: string;
   kanbanPosition: number;
+  color?: string;
   checklists: Checklist[];
   comments: ItemComment[];
   createdAt: string;
@@ -103,15 +104,46 @@ export interface NotificationHistoryEntry {
 
 export const COLOR_PALETTE = [
   { id: 'blue', name: 'Azul', hex: '#2563eb' },
+  { id: 'cyan', name: 'Ciano', hex: '#06b6d4' },
   { id: 'indigo', name: 'Índigo', hex: '#4f46e5' },
   { id: 'violet', name: 'Roxo', hex: '#7c3aed' },
-  { id: 'pink', name: 'Rosa', hex: '#db2777' },
-  { id: 'rose', name: 'Coral', hex: '#e11d48' },
-  { id: 'orange', name: 'Laranja', hex: '#ea580c' },
-  { id: 'amber', name: 'Âmbar', hex: '#d97706' },
-  { id: 'lime', name: 'Lima', hex: '#65a30d' },
-  { id: 'emerald', name: 'Verde', hex: '#059669' },
-  { id: 'teal', name: 'Turquesa', hex: '#0d9488' },
-  { id: 'cyan', name: 'Ciano', hex: '#0891b2' },
-  { id: 'slate', name: 'Grafite', hex: '#475569' }
+  { id: 'pink', name: 'Rosa', hex: '#ec4899' },
+  { id: 'red', name: 'Vermelho', hex: '#dc2626' },
+  { id: 'orange', name: 'Laranja', hex: '#f97316' },
+  { id: 'yellow', name: 'Amarelo', hex: '#eab308' },
+  { id: 'lime', name: 'Lima', hex: '#84cc16' },
+  { id: 'emerald', name: 'Verde', hex: '#16a34a' },
+  { id: 'brown', name: 'Marrom', hex: '#92400e' },
+  { id: 'slate', name: 'Grafite', hex: '#64748b' }
 ] as const;
+
+export type ItemTypeKey = 'event' | 'task' | 'project';
+
+export interface TypeColorConfig {
+  event: string;
+  task: string;
+  project: string;
+}
+
+export const DEFAULT_TYPE_COLORS: TypeColorConfig = {
+  event: '#eab308',
+  task: '#f97316',
+  project: '#64748b'
+};
+
+export function getItemEffectiveColor(
+  item: Pick<TaskItem, 'isProject' | 'color'>,
+  typeColors: TypeColorConfig
+): string {
+  const custom = item.color?.trim();
+  if (custom) return custom;
+  return item.isProject ? typeColors.project : typeColors.task;
+}
+
+export function getEventEffectiveColor(
+  ev: Pick<CalendarEvent, 'color'>,
+  typeColors: TypeColorConfig
+): string {
+  const custom = ev.color?.trim();
+  return custom || typeColors.event;
+}

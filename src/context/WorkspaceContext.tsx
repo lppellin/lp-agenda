@@ -1,14 +1,17 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  CalendarEvent,
-  KanbanColumn,
-  NotificationHistoryEntry,
-  NotificationSource,
-  RecurrenceEditScope,
-  RecurrenceFreq,
-  TaskItem,
-  TaskList,
-  WorkspaceSnapshot
+import {
+  DEFAULT_TYPE_COLORS,
+  type CalendarEvent,
+  type ItemTypeKey,
+  type KanbanColumn,
+  type NotificationHistoryEntry,
+  type NotificationSource,
+  type RecurrenceEditScope,
+  type RecurrenceFreq,
+  type TaskItem,
+  type TaskList,
+  type TypeColorConfig,
+  type WorkspaceSnapshot
 } from '../../shared/types';
 import {
   api,
@@ -32,7 +35,7 @@ interface HistoryEntry {
 
 const MAX_HISTORY = 35;
 
-export type CalendarLayerId = 'events' | 'reminders' | 'holidays';
+export type CalendarLayerId = 'events' | 'reminders' | 'projects' | 'holidays';
 export type CalViewMode = 'month' | 'week' | 'day' | 'agenda';
 
 export interface CalendarLayerConfig {
@@ -42,10 +45,28 @@ export interface CalendarLayerConfig {
 }
 
 const DEFAULT_CALENDAR_LAYERS: Record<CalendarLayerId, CalendarLayerConfig> = {
-  events: { id: 'events', name: 'Eventos', color: '#2563eb' },
-  reminders: { id: 'reminders', name: 'Lembretes', color: '#d97706' },
+  events: { id: 'events', name: 'Eventos', color: DEFAULT_TYPE_COLORS.event },
+  reminders: { id: 'reminders', name: 'Tarefas', color: DEFAULT_TYPE_COLORS.task },
+  projects: { id: 'projects', name: 'Projetos', color: DEFAULT_TYPE_COLORS.project },
   holidays: { id: 'holidays', name: 'Feriados (Brasil)', color: '#0d9488' }
 };
+
+function readTypeColors(): TypeColorConfig {
+  try {
+    const raw = localStorage.getItem('lp_agenda_type_colors_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<TypeColorConfig>;
+      return {
+        event: parsed.event || DEFAULT_TYPE_COLORS.event,
+        task: parsed.task || DEFAULT_TYPE_COLORS.task,
+        project: parsed.project || DEFAULT_TYPE_COLORS.project
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return { ...DEFAULT_TYPE_COLORS };
+}
 
 function readCalendarLayers(): Record<CalendarLayerId, CalendarLayerConfig> {
   try {
@@ -62,6 +83,11 @@ function readCalendarLayers(): Record<CalendarLayerId, CalendarLayerConfig> {
           id: 'reminders',
           name: parsed.reminders?.name?.trim() || DEFAULT_CALENDAR_LAYERS.reminders.name,
           color: parsed.reminders?.color || DEFAULT_CALENDAR_LAYERS.reminders.color
+        },
+        projects: {
+          id: 'projects',
+          name: parsed.projects?.name?.trim() || DEFAULT_CALENDAR_LAYERS.projects.name,
+          color: parsed.projects?.color || DEFAULT_CALENDAR_LAYERS.projects.color
         },
         holidays: {
           id: 'holidays',
@@ -127,8 +153,12 @@ interface WorkspaceContextValue {
   setShowCalendarEvents: (show: boolean) => void;
   showCalendarReminders: boolean;
   setShowCalendarReminders: (show: boolean) => void;
+  showCalendarProjects: boolean;
+  setShowCalendarProjects: (show: boolean) => void;
   calendarLayers: Record<CalendarLayerId, CalendarLayerConfig>;
   updateCalendarLayer: (id: CalendarLayerId, name: string, color: string) => void;
+  typeColors: TypeColorConfig;
+  setTypeColor: (type: ItemTypeKey, color: string) => void;
   leftSidebarOpen: boolean;
   setLeftSidebarOpen: (open: boolean) => void;
   rightPanelOpen: boolean;
@@ -164,7 +194,7 @@ interface WorkspaceContextValue {
   toggleItemStarred: (id: string) => Promise<void>;
   moveItemToColumn: (itemId: string, colId: string) => Promise<void>;
   reorderKanbanColumnItems: (colId: string, orderedIds: string[]) => Promise<void>;
-  saveEvent: (ev: CalendarEvent, isNew: boolean) => Promise<void>;
+  saveEvent: (ev: CalendarEvent, isNew: boolean, options?: { silent?: boolean }) => Promise<void>;
   saveRecurringEvent: (
     sourceId: string,
     occurrenceDate: string,
@@ -280,7 +310,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setShowCalendarRemindersState(show);
     localStorage.setItem('lp_agenda_cal_reminders', String(show));
   }, []);
+  const [showCalendarProjects, setShowCalendarProjectsState] = useState<boolean>(() => {
+    return localStorage.getItem('lp_agenda_cal_show_projects') !== 'false';
+  });
+  const setShowCalendarProjects = useCallback((show: boolean) => {
+    setShowCalendarProjectsState(show);
+    localStorage.setItem('lp_agenda_cal_show_projects', String(show));
+  }, []);
   const [calendarLayers, setCalendarLayers] = useState<Record<CalendarLayerId, CalendarLayerConfig>>(readCalendarLayers);
+  const [typeColors, setTypeColors] = useState<TypeColorConfig>(readTypeColors);
   const [leftSidebarOpen, setLeftSidebarOpenState] = useState<boolean>(() => {
     const saved = localStorage.getItem('lp_agenda_left_sidebar');
     return saved === 'false' ? false : true;
@@ -289,7 +327,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setLeftSidebarOpenState(open);
     localStorage.setItem('lp_agenda_left_sidebar', String(open));
   }, []);
-  const [rightPanelOpen, setRightPanelOpen] = useState(true);
+  const [rightPanelOpen, setRightPanelOpenState] = useState<boolean>(() => {
+    const saved = localStorage.getItem('lp_agenda_right_panel');
+    return saved === 'false' ? false : true;
+  });
+  const setRightPanelOpen = useCallback((open: boolean) => {
+    setRightPanelOpenState(open);
+    localStorage.setItem('lp_agenda_right_panel', String(open));
+  }, []);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [pwaModalOpen, setPwaModalOpen] = useState(false);
@@ -429,10 +474,49 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }
         return next;
       });
+      const syncedTypeKey: ItemTypeKey | null =
+        id === 'events' ? 'event' : id === 'reminders' ? 'task' : id === 'projects' ? 'project' : null;
+      if (syncedTypeKey) {
+        setTypeColors((prev) => {
+          const next = { ...prev, [syncedTypeKey]: color };
+          try {
+            localStorage.setItem('lp_agenda_type_colors_v1', JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      }
       notify('Calendário atualizado', name.trim() || DEFAULT_CALENDAR_LAYERS[id].name, 'success');
     },
     [notify]
   );
+
+  const setTypeColor = useCallback((type: ItemTypeKey, color: string) => {
+    setTypeColors((prev) => {
+      const next = { ...prev, [type]: color };
+      try {
+        localStorage.setItem('lp_agenda_type_colors_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    const syncedLayerId: CalendarLayerId =
+      type === 'event' ? 'events' : type === 'task' ? 'reminders' : 'projects';
+    setCalendarLayers((prev) => {
+      const next = {
+        ...prev,
+        [syncedLayerId]: { ...prev[syncedLayerId], color }
+      };
+      try {
+        localStorage.setItem('lp_agenda_calendar_layers_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -1030,7 +1114,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const saveEvent = useCallback(
-    async (ev: CalendarEvent, isNew: boolean) => {
+    async (ev: CalendarEvent, isNew: boolean, options?: { silent?: boolean }) => {
       const previous = isNew ? null : snapshot.events.find((x) => x.id === ev.id) || null;
       setSnapshot((prev) => ({
         ...prev,
@@ -1072,7 +1156,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           }
         }
       });
-      notify(isNew ? 'Evento agendado' : 'Evento atualizado', ev.title, 'success');
+      if (!options?.silent) {
+        notify(isNew ? 'Evento agendado' : 'Evento atualizado', ev.title, 'success');
+      }
     },
     [snapshot.events, notify, pushHistory]
   );
@@ -1757,8 +1843,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setShowCalendarEvents,
       showCalendarReminders,
       setShowCalendarReminders,
+      showCalendarProjects,
+      setShowCalendarProjects,
       calendarLayers,
       updateCalendarLayer,
+      typeColors,
+      setTypeColor,
       leftSidebarOpen,
       setLeftSidebarOpen,
       rightPanelOpen,
@@ -1820,7 +1910,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       clearNotificationHistory
     }),
     [
-      loading, refreshing, refreshWorkspace, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, calendarLayers, updateCalendarLayer, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen, syncModalOpen,
+      loading, refreshing, refreshWorkspace, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, showCalendarProjects, setShowCalendarProjects, calendarLayers, updateCalendarLayer, typeColors, setTypeColor, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen, syncModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, editingEventOccurrenceDate, newEventDate, openEventModal, openNewEventModal, closeEventModal,
       saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, reorderKanbanColumnItems, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,

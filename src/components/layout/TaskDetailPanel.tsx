@@ -158,7 +158,7 @@ export function TaskDetailPanel() {
             onChange={(val) => void patch({ kanbanColumnId: val })}
             options={[
               { value: '', label: 'Sem status' },
-              ...kanbanColumns.map((c) => ({ value: c.id, label: c.name, dotColor: c.color }))
+              ...kanbanColumns.map((c) => ({ value: c.id, label: c.name }))
             ]}
           />
         </div>

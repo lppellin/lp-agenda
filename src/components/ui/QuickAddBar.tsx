@@ -87,8 +87,7 @@ export const QuickAddBar = forwardRef<HTMLInputElement, QuickAddBarProps>(functi
             )}
             {parsed.list && (
               <span className="qa-chip neutral">
-                <span className="clean-list-dot" style={{ background: parsed.list.color }} />
-                {parsed.list.name}
+                #{parsed.list.name}
               </span>
             )}
             {parsed.priority && (

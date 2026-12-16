@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import {
   Bell,
   BellRing,
@@ -43,7 +45,33 @@ function formatNotificationTime(iso: string): string {
   return `${day}, ${time}`;
 }
 
-export function AccountMenuControls({ placement = 'sidebar' }: { placement?: 'sidebar' | 'mobile-header' }) {
+function computePopoverPos(
+  el: HTMLElement | null,
+  width: number,
+  placement: 'sidebar' | 'sidebar-collapsed'
+) {
+  if (!el) return null;
+  const rect = el.getBoundingClientRect();
+  const maxLeft = Math.max(12, window.innerWidth - width - 12);
+  if (placement === 'sidebar-collapsed') {
+    const left = Math.min(rect.right + 12, maxLeft);
+    const top = Math.max(12, rect.top);
+    const maxHeight = Math.max(200, window.innerHeight - top - 16);
+    return { left, top, maxHeight };
+  }
+  const left = Math.min(Math.max(12, rect.left), maxLeft);
+  const top = Math.max(12, rect.bottom + 8);
+  const maxHeight = Math.max(200, window.innerHeight - top - 16);
+  return { left, top, maxHeight };
+}
+
+export function AccountMenuControls({
+  placement = 'sidebar',
+  trailingAction
+}: {
+  placement?: 'sidebar' | 'sidebar-collapsed' | 'mobile-header';
+  trailingAction?: ReactNode;
+}) {
   const {
     items,
     events,
@@ -80,17 +108,55 @@ export function AccountMenuControls({ placement = 'sidebar' }: { placement?: 'si
 
   const settingsRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
+  const settingsMenuRef = useRef<HTMLDivElement>(null);
+  const notificationsMenuRef = useRef<HTMLDivElement>(null);
+  const [settingsPos, setSettingsPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
+  const [notificationsPos, setNotificationsPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   const settingsPresence = usePresence(settingsOpen, 150);
   const notificationsPresence = usePresence(notificationsOpen, 150);
 
   const totalDataCount = items.length + events.length;
 
+  const isCollapsedSidebar = placement === 'sidebar-collapsed';
+  const isSidebar = placement === 'sidebar' || isCollapsedSidebar;
+
+  const updatePositions = useCallback(() => {
+    if (placement === 'mobile-header') return;
+    if (settingsPresence.mounted) {
+      setSettingsPos(computePopoverPos(settingsRef.current, 248, placement));
+    }
+    if (notificationsPresence.mounted) {
+      setNotificationsPos(computePopoverPos(notificationsRef.current, 316, placement));
+    }
+  }, [placement, settingsPresence.mounted, notificationsPresence.mounted]);
+
   useEffect(() => {
+    if (!isSidebar || (!settingsPresence.mounted && !notificationsPresence.mounted)) return;
+    updatePositions();
+    window.addEventListener('resize', updatePositions);
+    window.addEventListener('scroll', updatePositions, true);
+    return () => {
+      window.removeEventListener('resize', updatePositions);
+      window.removeEventListener('scroll', updatePositions, true);
+    };
+  }, [isSidebar, settingsPresence.mounted, notificationsPresence.mounted, updatePositions]);
+
+  useEffect(() => {
+    if (!isSidebar) return;
     const onDocClick = (e: MouseEvent) => {
-      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        settingsRef.current &&
+        !settingsRef.current.contains(target) &&
+        (!settingsMenuRef.current || !settingsMenuRef.current.contains(target))
+      ) {
         setSettingsOpen(false);
       }
-      if (notificationsRef.current && !notificationsRef.current.contains(e.target as Node)) {
+      if (
+        notificationsRef.current &&
+        !notificationsRef.current.contains(target) &&
+        (!notificationsMenuRef.current || !notificationsMenuRef.current.contains(target))
+      ) {
         setNotificationsOpen(false);
       }
     };
@@ -106,36 +172,102 @@ export function AccountMenuControls({ placement = 'sidebar' }: { placement?: 'si
       document.removeEventListener('click', onDocClick);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, []);
+  }, [isSidebar]);
 
-  const isSidebar = placement === 'sidebar';
+  const handleToggleWeekStart = () => {
+    const next: 0 | 1 = weekStartsOn === 0 ? 1 : 0;
+    setWeekStartsOn(next);
+    notify('Início da semana atualizado', next === 0 ? 'Domingo a Sábado' : 'Segunda a Domingo', 'success');
+  };
 
-  const popoverStyle: React.CSSProperties = isSidebar
-    ? { bottom: 42, top: 'auto', left: 0, right: 'auto', width: 248 }
-    : { top: 44, right: 0, left: 'auto', width: 256 };
+  const handleToggleHolidays = () => {
+    const next = !showBrazilHolidays;
+    setShowBrazilHolidays(next);
+    notify('Feriados do Brasil', next ? 'Exibidos no calendário' : 'Ocultados', 'success');
+  };
 
-  const notifPopoverStyle: React.CSSProperties = isSidebar
-    ? { bottom: 42, top: 'auto', left: 0, right: 'auto', width: 316 }
-    : { top: 44, right: 0, left: 'auto', width: 'min(320px, calc(100vw - 24px))' };
+  const handleSelectNotification = (entry: ReturnType<typeof useWorkspace>['notifications'][number]) => {
+    if (!entry.read) void markNotificationRead(entry.id);
+    if (entry.itemId) {
+      openItemModal(entry.itemId);
+      setNotificationsOpen(false);
+    }
+  };
+
+  const settingsItemsProps = {
+    isDemoMode,
+    backendMode,
+    theme,
+    weekStartsOn,
+    showBrazilHolidays,
+    totalDataCount,
+    onClose: () => setSettingsOpen(false),
+    onToggleTheme: toggleTheme,
+    onToggleWeekStart: handleToggleWeekStart,
+    onToggleHolidays: handleToggleHolidays,
+    onOpenImport: () => setImportModalOpen(true),
+    onOpenSync: () => setSyncModalOpen(true),
+    onOpenPush: () => setPushModalOpen(true),
+    onOpenShortcuts: () => setShortcutsModalOpen(true),
+    onOpenPwa: () => setPwaModalOpen(true),
+    onResetDemo: resetDemoData,
+    onOpenClear: () => setClearModalOpen(true)
+  };
+
+  const popoverStyle: React.CSSProperties = {
+    position: 'fixed',
+    top: settingsPos?.top ?? 56,
+    right: 'auto',
+    bottom: 'auto',
+    left: settingsPos?.left ?? 12,
+    maxHeight: settingsPos?.maxHeight,
+    width: 248,
+    transformOrigin: 'top left',
+    zIndex: 50
+  };
+
+  const notifPopoverStyle: React.CSSProperties = {
+    position: 'fixed',
+    top: notificationsPos?.top ?? 56,
+    right: 'auto',
+    bottom: 'auto',
+    left: notificationsPos?.left ?? 12,
+    maxHeight: notificationsPos?.maxHeight,
+    width: 316,
+    transformOrigin: 'top left',
+    zIndex: 50
+  };
 
   return (
     <>
       {isSidebar ? (
-        <div className="sidebar-footer">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
-            <span className="sidebar-avatar" aria-hidden="true">LP</span>
-            <div className="sidebar-account-info">
-              <span className="sidebar-account-name">LP Agenda</span>
-              <span className="sidebar-account-sub">
-                {isDemoMode ? 'Modo demo' : backendMode === 'd1' ? 'Cloudflare D1' : 'Modo local'}
-              </span>
-            </div>
-          </div>
+        <div
+          className={isCollapsedSidebar ? undefined : 'sidebar-footer'}
+          style={
+            isCollapsedSidebar
+              ? { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: '100%' }
+              : undefined
+          }
+        >
+          {!isCollapsedSidebar && (
+            <Link to="/" className="sidebar-account-brand">
+              <span className="sidebar-avatar" aria-hidden="true">LP</span>
+              <div className="sidebar-account-info">
+                <span className="sidebar-account-name">LP Agenda</span>
+                {(isDemoMode || backendMode !== 'd1') && (
+                  <span className="sidebar-account-sub">
+                    {isDemoMode ? 'Modo demo' : 'Modo local'}
+                  </span>
+                )}
+              </div>
+            </Link>
+          )}
 
           <div ref={notificationsRef} style={{ position: 'relative' }}>
             <button
               type="button"
               className="clean-icon-btn"
+              style={isCollapsedSidebar ? { width: 36, height: 36 } : undefined}
               aria-label={unreadNotificationCount > 0 ? `Notificações (${unreadNotificationCount} não lidas)` : 'Notificações'}
               aria-haspopup="dialog"
               aria-expanded={notificationsOpen}
@@ -150,36 +282,35 @@ export function AccountMenuControls({ placement = 'sidebar' }: { placement?: 'si
                 <span className="notif-dot-badge">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>
               )}
             </button>
-            {notificationsPresence.mounted && (
-              <div
-                className="dropdown-menu notifications-dropdown"
-                data-state={notificationsPresence.state}
-                role="dialog"
-                aria-label="Histórico de notificações"
-                style={notifPopoverStyle}
-              >
-                <NotificationsContent
-                  notifications={notifications}
-                  unreadNotificationCount={unreadNotificationCount}
-                  onMarkAllRead={() => void markAllNotificationsRead()}
-                  onClearAll={() => void clearNotificationHistory()}
-                  onSelect={(entry) => {
-                    if (!entry.read) void markNotificationRead(entry.id);
-                    if (entry.itemId) {
-                      openItemModal(entry.itemId);
-                      setNotificationsOpen(false);
-                    }
-                  }}
-                  onDelete={(id) => void deleteNotificationEntry(id)}
-                />
-              </div>
-            )}
+            {notificationsPresence.mounted &&
+              notificationsPos &&
+              createPortal(
+                <div
+                  ref={notificationsMenuRef}
+                  className="dropdown-menu notifications-dropdown"
+                  data-state={notificationsPresence.state}
+                  role="dialog"
+                  aria-label="Histórico de notificações"
+                  style={notifPopoverStyle}
+                >
+                  <NotificationsContent
+                    notifications={notifications}
+                    unreadNotificationCount={unreadNotificationCount}
+                    onMarkAllRead={() => void markAllNotificationsRead()}
+                    onClearAll={() => void clearNotificationHistory()}
+                    onSelect={handleSelectNotification}
+                    onDelete={(id) => void deleteNotificationEntry(id)}
+                  />
+                </div>,
+                document.body
+              )}
           </div>
 
           <div ref={settingsRef} style={{ position: 'relative' }}>
             <button
               type="button"
               className="clean-icon-btn"
+              style={isCollapsedSidebar ? { width: 36, height: 36 } : undefined}
               aria-label="Configurações e conta"
               aria-haspopup="menu"
               aria-expanded={settingsOpen}
@@ -191,158 +322,176 @@ export function AccountMenuControls({ placement = 'sidebar' }: { placement?: 'si
             >
               <SlidersHorizontal size={15} aria-hidden="true" />
             </button>
-            {settingsPresence.mounted && (
-              <div
-                className="dropdown-menu"
-                data-state={settingsPresence.state}
-                role="menu"
-                style={popoverStyle}
-              >
-                <SettingsMenuItems
-                  isDemoMode={isDemoMode}
-                  backendMode={backendMode}
-                  theme={theme}
-                  weekStartsOn={weekStartsOn}
-                  showBrazilHolidays={showBrazilHolidays}
-                  totalDataCount={totalDataCount}
-                  onClose={() => setSettingsOpen(false)}
-                  onToggleTheme={toggleTheme}
-                  onToggleWeekStart={() => {
-                    const next: 0 | 1 = weekStartsOn === 0 ? 1 : 0;
-                    setWeekStartsOn(next);
-                    notify(
-                      'Início da semana atualizado',
-                      next === 0 ? 'Domingo a Sábado' : 'Segunda a Domingo',
-                      'success'
-                    );
-                  }}
-                  onToggleHolidays={() => {
-                    const next = !showBrazilHolidays;
-                    setShowBrazilHolidays(next);
-                    notify('Feriados do Brasil', next ? 'Exibidos no calendário' : 'Ocultados', 'success');
-                  }}
-                  onOpenImport={() => setImportModalOpen(true)}
-                  onOpenSync={() => setSyncModalOpen(true)}
-                  onOpenPush={() => setPushModalOpen(true)}
-                  onOpenShortcuts={() => setShortcutsModalOpen(true)}
-                  onOpenPwa={() => setPwaModalOpen(true)}
-                  onResetDemo={resetDemoData}
-                  onOpenClear={() => setClearModalOpen(true)}
-                />
-              </div>
-            )}
+            {settingsPresence.mounted &&
+              settingsPos &&
+              createPortal(
+                <div
+                  ref={settingsMenuRef}
+                  className="dropdown-menu"
+                  data-state={settingsPresence.state}
+                  role="menu"
+                  style={popoverStyle}
+                >
+                  <SettingsMenuItems {...settingsItemsProps} />
+                </div>,
+                document.body
+              )}
           </div>
+
+          {trailingAction}
         </div>
       ) : (
-        <div className="mobile-only" style={{ alignItems: 'center', gap: 4 }}>
-          <button
-            type="button"
-            className="clean-icon-btn"
-            style={{ width: 40, height: 40 }}
-            aria-label="Pesquisar"
-            onClick={() => setSearchOpen(true)}
-          >
-            <Search size={19} aria-hidden="true" />
-          </button>
-
-          <div ref={notificationsRef} style={{ position: 'relative' }}>
-            <button
-              type="button"
-              className="clean-icon-btn"
-              style={{ width: 40, height: 40 }}
-              aria-label="Notificações"
-              aria-expanded={notificationsOpen}
-              onClick={() => {
-                setSettingsOpen(false);
-                setNotificationsOpen((o) => !o);
-              }}
-            >
-              <Bell size={19} aria-hidden="true" />
-              {unreadNotificationCount > 0 && (
-                <span className="notif-dot-badge">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>
+        <div className="mobile-top-bar-inner">
+          <Link to="/" className="sidebar-account-brand">
+            <span className="sidebar-avatar" aria-hidden="true">LP</span>
+            <div className="sidebar-account-info">
+              <span className="sidebar-account-name">LP Agenda</span>
+              {(isDemoMode || backendMode !== 'd1') && (
+                <span className="sidebar-account-sub">
+                  {isDemoMode ? 'Modo demo' : 'Modo local'}
+                </span>
               )}
-            </button>
-            {notificationsPresence.mounted && (
-              <div
-                className="dropdown-menu notifications-dropdown"
-                data-state={notificationsPresence.state}
-                role="dialog"
-                aria-label="Histórico de notificações"
-                style={notifPopoverStyle}
-              >
-                <NotificationsContent
-                  notifications={notifications}
-                  unreadNotificationCount={unreadNotificationCount}
-                  onMarkAllRead={() => void markAllNotificationsRead()}
-                  onClearAll={() => void clearNotificationHistory()}
-                  onSelect={(entry) => {
-                    if (!entry.read) void markNotificationRead(entry.id);
-                    if (entry.itemId) {
-                      openItemModal(entry.itemId);
-                      setNotificationsOpen(false);
-                    }
-                  }}
-                  onDelete={(id) => void deleteNotificationEntry(id)}
-                />
-              </div>
-            )}
-          </div>
+            </div>
+          </Link>
 
-          <div ref={settingsRef} style={{ position: 'relative' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
             <button
               type="button"
               className="clean-icon-btn"
-              style={{ width: 40, height: 40 }}
-              aria-label="Conta e configurações"
-              aria-expanded={settingsOpen}
-              onClick={() => {
-                setNotificationsOpen(false);
-                setSettingsOpen((o) => !o);
-              }}
+              style={{ width: 36, height: 36 }}
+              aria-label="Pesquisar"
+              onClick={() => setSearchOpen(true)}
             >
-              <span className="sidebar-avatar" style={{ width: 30, height: 30 }}>LP</span>
+              <Search size={18} aria-hidden="true" />
             </button>
-            {settingsPresence.mounted && (
-              <div
-                className="dropdown-menu"
-                data-state={settingsPresence.state}
-                role="menu"
-                style={popoverStyle}
+
+            <div ref={notificationsRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="clean-icon-btn"
+                style={{ width: 36, height: 36 }}
+                aria-label={unreadNotificationCount > 0 ? `Notificações (${unreadNotificationCount} não lidas)` : 'Notificações'}
+                aria-haspopup="dialog"
+                aria-expanded={notificationsOpen}
+                onClick={() => {
+                  setSettingsOpen(false);
+                  setNotificationsOpen((o) => !o);
+                }}
               >
-                <SettingsMenuItems
-                  isDemoMode={isDemoMode}
-                  backendMode={backendMode}
-                  theme={theme}
-                  weekStartsOn={weekStartsOn}
-                  showBrazilHolidays={showBrazilHolidays}
-                  totalDataCount={totalDataCount}
-                  onClose={() => setSettingsOpen(false)}
-                  onToggleTheme={toggleTheme}
-                  onToggleWeekStart={() => {
-                    const next: 0 | 1 = weekStartsOn === 0 ? 1 : 0;
-                    setWeekStartsOn(next);
-                    notify(
-                      'Início da semana atualizado',
-                      next === 0 ? 'Domingo a Sábado' : 'Segunda a Domingo',
-                      'success'
-                    );
-                  }}
-                  onToggleHolidays={() => {
-                    const next = !showBrazilHolidays;
-                    setShowBrazilHolidays(next);
-                    notify('Feriados do Brasil', next ? 'Exibidos no calendário' : 'Ocultados', 'success');
-                  }}
-                  onOpenImport={() => setImportModalOpen(true)}
-                  onOpenSync={() => setSyncModalOpen(true)}
-                  onOpenPush={() => setPushModalOpen(true)}
-                  onOpenShortcuts={() => setShortcutsModalOpen(true)}
-                  onOpenPwa={() => setPwaModalOpen(true)}
-                  onResetDemo={resetDemoData}
-                  onOpenClear={() => setClearModalOpen(true)}
-                />
-              </div>
-            )}
+                <Bell size={18} aria-hidden="true" />
+                {unreadNotificationCount > 0 && (
+                  <span className="notif-dot-badge">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>
+                )}
+              </button>
+            </div>
+
+            <div ref={settingsRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="clean-icon-btn"
+                style={{ width: 36, height: 36 }}
+                aria-label="Configurações e conta"
+                aria-haspopup="menu"
+                aria-expanded={settingsOpen}
+                onClick={() => {
+                  setNotificationsOpen(false);
+                  setSettingsOpen((o) => !o);
+                }}
+              >
+                <SlidersHorizontal size={17} aria-hidden="true" />
+              </button>
+            </div>
           </div>
+
+          <ModalDialog
+            open={notificationsOpen}
+            onClose={() => setNotificationsOpen(false)}
+            ariaLabelledBy="mobile-notifications-sheet-title"
+            boxClassName="modal-box"
+          >
+            <div className="mobile-sheet-handle" aria-hidden="true" />
+            <div className="modal-header">
+              <h2 id="mobile-notifications-sheet-title" className="modal-title">
+                Notificações
+              </h2>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                {unreadNotificationCount > 0 && (
+                  <button
+                    type="button"
+                    className="clean-icon-btn"
+                    title="Marcar todas como lidas"
+                    aria-label="Marcar todas como lidas"
+                    onClick={() => void markAllNotificationsRead()}
+                  >
+                    <CheckCheck size={15} aria-hidden="true" />
+                  </button>
+                )}
+                {notifications.length > 0 && (
+                  <button
+                    type="button"
+                    className="clean-icon-btn"
+                    title="Limpar histórico"
+                    aria-label="Limpar histórico"
+                    onClick={() => void clearNotificationHistory()}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="clean-icon-btn"
+                  aria-label="Fechar"
+                  onClick={() => setNotificationsOpen(false)}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <div
+              className="modal-body"
+              style={{ padding: '6px 10px max(18px, env(safe-area-inset-bottom, 0px))' }}
+            >
+              <NotificationsList
+                notifications={notifications}
+                onSelect={handleSelectNotification}
+                onDelete={(id) => void deleteNotificationEntry(id)}
+              />
+            </div>
+          </ModalDialog>
+
+          <ModalDialog
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            ariaLabelledBy="mobile-account-sheet-title"
+            boxClassName="modal-box"
+          >
+            <div className="mobile-sheet-handle" aria-hidden="true" />
+            <div className="modal-header">
+              <div>
+                <h2 id="mobile-account-sheet-title" className="modal-title">
+                  LP Agenda
+                </h2>
+                <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 2 }}>
+                  {isDemoMode ? 'Modo Demo · Local' : `${backendMode === 'd1' ? 'Cloudflare D1' : 'Modo local'} · PWA`}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="clean-icon-btn"
+                aria-label="Fechar"
+                onClick={() => setSettingsOpen(false)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div
+              className="modal-body"
+              role="menu"
+              style={{ padding: '8px 10px max(18px, env(safe-area-inset-bottom, 0px))' }}
+            >
+              <SettingsMenuItems showHeader={false} {...settingsItemsProps} />
+            </div>
+          </ModalDialog>
         </div>
       )}
 
@@ -465,58 +614,77 @@ function NotificationsContent({
       </div>
 
       <div style={{ maxHeight: 300, overflowY: 'auto', overscrollBehavior: 'contain', padding: '4px 0' }}>
-        {notifications.length === 0 ? (
-          <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--muted)', fontSize: '0.8125rem' }}>
-            <BellRing size={18} style={{ opacity: 0.5, marginBottom: 6 }} aria-hidden="true" />
-            <div>Nenhuma notificação recente</div>
-          </div>
-        ) : (
-          notifications.map((entry) => (
-            <div
-              key={entry.id}
-              className="dropdown-item"
-              style={{ alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, cursor: 'default' }}
-            >
-              <button
-                type="button"
-                style={{
-                  minWidth: 0,
-                  flex: 1,
-                  border: 0,
-                  background: 'transparent',
-                  padding: 0,
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  color: 'inherit'
-                }}
-                onClick={() => onSelect(entry)}
-              >
-                <div style={{ fontWeight: entry.read ? 400 : 600, fontSize: 13 }}>{entry.title}</div>
-                {entry.body && (
-                  <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>{entry.body}</div>
-                )}
-                <div className="tabular" style={{ fontSize: 11, color: 'var(--muted)', marginTop: 3 }}>
-                  {formatNotificationTime(entry.createdAt)}
-                </div>
-              </button>
-              <button
-                type="button"
-                className="clean-icon-btn"
-                style={{ width: 28, height: 28 }}
-                aria-label="Remover notificação"
-                onClick={() => onDelete(entry.id)}
-              >
-                <X size={12} aria-hidden="true" />
-              </button>
-            </div>
-          ))
-        )}
+        <NotificationsList notifications={notifications} onSelect={onSelect} onDelete={onDelete} />
       </div>
     </div>
   );
 }
 
+function NotificationsList({
+  notifications,
+  onSelect,
+  onDelete
+}: {
+  notifications: ReturnType<typeof useWorkspace>['notifications'];
+  onSelect: (entry: ReturnType<typeof useWorkspace>['notifications'][number]) => void;
+  onDelete: (id: string) => void;
+}) {
+  if (notifications.length === 0) {
+    return (
+      <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--muted)', fontSize: '0.8125rem' }}>
+        <BellRing size={18} style={{ opacity: 0.5, marginBottom: 6 }} aria-hidden="true" />
+        <div>Nenhuma notificação recente</div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {notifications.map((entry) => (
+        <div
+          key={entry.id}
+          className="dropdown-item"
+          style={{ alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, cursor: 'default' }}
+        >
+          <button
+            type="button"
+            style={{
+              minWidth: 0,
+              flex: 1,
+              border: 0,
+              background: 'transparent',
+              padding: 0,
+              textAlign: 'left',
+              cursor: 'pointer',
+              color: 'inherit'
+            }}
+            onClick={() => onSelect(entry)}
+          >
+            <div style={{ fontWeight: entry.read ? 400 : 600, fontSize: 13 }}>{entry.title}</div>
+            {entry.body && (
+              <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>{entry.body}</div>
+            )}
+            <div className="tabular" style={{ fontSize: 11, color: 'var(--muted)', marginTop: 3 }}>
+              {formatNotificationTime(entry.createdAt)}
+            </div>
+          </button>
+          <button
+            type="button"
+            className="clean-icon-btn"
+            style={{ width: 28, height: 28 }}
+            aria-label="Remover notificação"
+            onClick={() => onDelete(entry.id)}
+          >
+            <X size={12} aria-hidden="true" />
+          </button>
+        </div>
+      ))}
+    </>
+  );
+}
+
 function SettingsMenuItems({
+  showHeader = true,
   isDemoMode,
   backendMode,
   theme,
@@ -535,6 +703,7 @@ function SettingsMenuItems({
   onResetDemo,
   onOpenClear
 }: {
+  showHeader?: boolean;
   isDemoMode: boolean;
   backendMode: 'd1' | 'local' | 'demo';
   theme: 'dark' | 'light';
@@ -555,12 +724,14 @@ function SettingsMenuItems({
 }) {
   return (
     <>
-      <div style={{ padding: '6px 10px 8px', borderBottom: '1px solid var(--border)', marginBottom: 4 }}>
-        <div style={{ fontWeight: 600, fontSize: '0.8125rem' }}>LP Agenda</div>
-        <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 1 }}>
-          {isDemoMode ? 'Modo Demo · Local' : `${backendMode === 'd1' ? 'Cloudflare D1' : 'Modo local'} · PWA`}
+      {showHeader && (
+        <div style={{ padding: '6px 10px 8px', borderBottom: '1px solid var(--border)', marginBottom: 4 }}>
+          <div style={{ fontWeight: 600, fontSize: '0.8125rem' }}>LP Agenda</div>
+          <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginTop: 1 }}>
+            {isDemoMode ? 'Modo Demo · Local' : `${backendMode === 'd1' ? 'Cloudflare D1' : 'Modo local'} · PWA`}
+          </div>
         </div>
-      </div>
+      )}
 
       <button
         type="button"

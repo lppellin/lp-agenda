@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
 import { COLOR_PALETTE } from '../../../shared/types';
 import { ModalDialog } from './ModalDialog';
+import { ColorSwatchPicker } from '../ui/ColorSwatchPicker';
 import { usePresence } from '../../utils/usePresence';
 
 interface SimpleListModalProps {
@@ -11,11 +12,15 @@ interface SimpleListModalProps {
   submitLabel?: string;
   initialName?: string;
   initialColor?: string;
+  defaultColor?: string;
+  showColor?: boolean;
   checkboxLabel?: string;
   checkboxHelp?: string;
   initialChecked?: boolean;
   onClose: () => void;
   onSubmit: (name: string, color: string, checked: boolean) => void;
+  onDelete?: () => void;
+  deleteLabel?: string;
 }
 
 export function SimpleListModal({
@@ -25,12 +30,17 @@ export function SimpleListModal({
   submitLabel = 'Criar',
   initialName = '',
   initialColor = '#2563eb',
+  defaultColor,
+  showColor = true,
   checkboxLabel,
   checkboxHelp,
   initialChecked = false,
   onClose,
-  onSubmit
+  onSubmit,
+  onDelete,
+  deleteLabel = 'Excluir'
 }: SimpleListModalProps) {
+  const resolvedDefaultColor = defaultColor || initialColor || COLOR_PALETTE[0]?.hex || '#2563eb';
   const [name, setName] = useState(initialName);
   const [color, setColor] = useState(initialColor);
   const [checked, setChecked] = useState(initialChecked);
@@ -92,37 +102,21 @@ export function SimpleListModal({
             />
           </div>
 
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>
-                Cor
-              </span>
-              {COLOR_PALETTE.find((c) => c.hex === color) && (
-                <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                  {COLOR_PALETTE.find((c) => c.hex === color)?.name}
+          {showColor && (
+            <div>
+              <div style={{ marginBottom: 6 }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>
+                  Cor
                 </span>
-              )}
+              </div>
+              <ColorSwatchPicker
+                value={color}
+                onChange={setColor}
+                ariaLabel="Cor"
+                defaultOption={{ label: 'Padrão', color: resolvedDefaultColor, hex: resolvedDefaultColor }}
+              />
             </div>
-            <div className="event-swatches-row" role="group" aria-label="Cor">
-              {COLOR_PALETTE.map((c) => {
-                const selected = color === c.hex;
-                return (
-                  <button
-                    key={c.hex}
-                    type="button"
-                    className="event-swatch"
-                    onClick={() => setColor(c.hex)}
-                    aria-label={`Cor ${c.name}`}
-                    aria-pressed={selected}
-                    title={c.name}
-                    style={{ background: c.hex }}
-                  >
-                    {selected && <Check size={14} strokeWidth={2.75} aria-hidden="true" />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          )}
 
           {checkboxLabel && (
             <label
@@ -154,9 +148,25 @@ export function SimpleListModal({
           )}
         </div>
 
-        <div className="modal-footer" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn btn-sm" onClick={onClose}>Cancelar</button>
-          <button type="submit" className="btn btn-primary btn-sm">{submitLabel}</button>
+        <div className="modal-footer" style={{ justifyContent: onDelete ? 'space-between' : 'flex-end' }}>
+          {onDelete && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ color: 'var(--error-text)' }}
+              onClick={() => {
+                onDelete();
+                onClose();
+              }}
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              {deleteLabel}
+            </button>
+          )}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <button type="button" className="btn btn-sm" onClick={onClose}>Cancelar</button>
+            <button type="submit" className="btn btn-primary btn-sm">{submitLabel}</button>
+          </div>
         </div>
       </form>
     </ModalDialog>

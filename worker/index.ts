@@ -170,6 +170,7 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
       listId: row.list_id ? String(row.list_id) : '',
       kanbanColumnId: row.kanban_column_id ? String(row.kanban_column_id) : '',
       kanbanPosition: Number(row.kanban_position || 0),
+      color: row.color ? String(row.color) : '',
       checklists: checklistsByItem.get(id) || [],
       comments: commentsByItem.get(id) || [],
       createdAt: String(row.created_at || new Date().toISOString())
@@ -196,7 +197,7 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
       startTime: String(row.start_time || '09:00'),
       endTime: String(row.end_time || '10:00'),
       allDay: Boolean(row.all_day),
-      color: String(row.color || '#2563eb'),
+      color: row.color ? String(row.color) : '',
       recurrence: rec || 'none',
       recurrenceEnd: row.recurrence_end ? String(row.recurrence_end) : '',
       recurrenceExceptions: exceptions,
@@ -246,8 +247,8 @@ app.post('/api/items', async (c) => {
   try {
     await db
       .prepare(
-        `INSERT INTO items (id, title, description_md, is_project, completed, priority, reminder_enabled, reminder_at, reminder_all_day, recurrence, recurrence_end, list_id, kanban_column_id, kanban_position, tags_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+        `INSERT INTO items (id, title, description_md, is_project, completed, priority, reminder_enabled, reminder_at, reminder_all_day, recurrence, recurrence_end, list_id, kanban_column_id, kanban_position, color, tags_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
       )
       .bind(
         item.id,
@@ -264,33 +265,62 @@ app.post('/api/items', async (c) => {
         item.listId || null,
         item.kanbanColumnId || null,
         item.kanbanPosition || 0,
+        item.color || '',
         '[]',
         item.createdAt || new Date().toISOString()
       )
       .run();
   } catch {
-    // Fallback if migration 0007 hasn't been applied yet
-    await db
-      .prepare(
-        `INSERT INTO items (id, title, description_md, is_project, completed, priority, reminder_enabled, reminder_at, list_id, kanban_column_id, kanban_position, tags_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-      )
-      .bind(
-        item.id,
-        item.title,
-        item.description || '',
-        item.isProject ? 1 : 0,
-        item.completed ? 1 : 0,
-        item.starred ? 'high' : 'medium',
-        item.reminderEnabled ? 1 : 0,
-        item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
-        item.listId || null,
-        item.kanbanColumnId || null,
-        item.kanbanPosition || 0,
-        '[]',
-        item.createdAt || new Date().toISOString()
-      )
-      .run();
+    try {
+      // Fallback if migration 0009 hasn't been applied yet
+      await db
+        .prepare(
+          `INSERT INTO items (id, title, description_md, is_project, completed, priority, reminder_enabled, reminder_at, reminder_all_day, recurrence, recurrence_end, list_id, kanban_column_id, kanban_position, tags_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+        )
+        .bind(
+          item.id,
+          item.title,
+          item.description || '',
+          item.isProject ? 1 : 0,
+          item.completed ? 1 : 0,
+          item.starred ? 'high' : 'medium',
+          item.reminderEnabled ? 1 : 0,
+          item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
+          item.reminderAllDay ? 1 : 0,
+          recurrence,
+          recurrenceEnd,
+          item.listId || null,
+          item.kanbanColumnId || null,
+          item.kanbanPosition || 0,
+          '[]',
+          item.createdAt || new Date().toISOString()
+        )
+        .run();
+    } catch {
+      // Fallback if migration 0007 hasn't been applied yet
+      await db
+        .prepare(
+          `INSERT INTO items (id, title, description_md, is_project, completed, priority, reminder_enabled, reminder_at, list_id, kanban_column_id, kanban_position, tags_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+        )
+        .bind(
+          item.id,
+          item.title,
+          item.description || '',
+          item.isProject ? 1 : 0,
+          item.completed ? 1 : 0,
+          item.starred ? 'high' : 'medium',
+          item.reminderEnabled ? 1 : 0,
+          item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
+          item.listId || null,
+          item.kanbanColumnId || null,
+          item.kanbanPosition || 0,
+          '[]',
+          item.createdAt || new Date().toISOString()
+        )
+        .run();
+    }
   }
 
   const savedItem: TaskItem = { ...item, recurrence, recurrenceEnd };
@@ -313,7 +343,7 @@ app.put('/api/items/:id', async (c) => {
           title = ?, description_md = ?, is_project = ?, completed = ?, priority = ?,
           reminder_enabled = ?, reminder_at = ?, reminder_all_day = ?, reminder_sent = 0,
           recurrence = ?, recurrence_end = ?,
-          list_id = ?, kanban_column_id = ?, kanban_position = ?, tags_json = ?,
+          list_id = ?, kanban_column_id = ?, kanban_position = ?, color = ?, tags_json = ?,
           updated_at = datetime('now')
          WHERE id = ?`
       )
@@ -331,36 +361,69 @@ app.put('/api/items/:id', async (c) => {
         item.listId || null,
         item.kanbanColumnId || null,
         item.kanbanPosition || 0,
+        item.color || '',
         '[]',
         id
       )
       .run();
   } catch {
-    // Fallback if migration 0007 hasn't been applied yet
-    await db
-      .prepare(
-        `UPDATE items SET
-          title = ?, description_md = ?, is_project = ?, completed = ?, priority = ?,
-          reminder_enabled = ?, reminder_at = ?, reminder_sent = 0,
-          list_id = ?, kanban_column_id = ?, kanban_position = ?, tags_json = ?,
-          updated_at = datetime('now')
-         WHERE id = ?`
-      )
-      .bind(
-        item.title,
-        item.description || '',
-        item.isProject ? 1 : 0,
-        item.completed ? 1 : 0,
-        item.starred ? 'high' : 'medium',
-        item.reminderEnabled ? 1 : 0,
-        item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
-        item.listId || null,
-        item.kanbanColumnId || null,
-        item.kanbanPosition || 0,
-        '[]',
-        id
-      )
-      .run();
+    try {
+      // Fallback if migration 0009 hasn't been applied yet
+      await db
+        .prepare(
+          `UPDATE items SET
+            title = ?, description_md = ?, is_project = ?, completed = ?, priority = ?,
+            reminder_enabled = ?, reminder_at = ?, reminder_all_day = ?, reminder_sent = 0,
+            recurrence = ?, recurrence_end = ?,
+            list_id = ?, kanban_column_id = ?, kanban_position = ?, tags_json = ?,
+            updated_at = datetime('now')
+           WHERE id = ?`
+        )
+        .bind(
+          item.title,
+          item.description || '',
+          item.isProject ? 1 : 0,
+          item.completed ? 1 : 0,
+          item.starred ? 'high' : 'medium',
+          item.reminderEnabled ? 1 : 0,
+          item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
+          item.reminderAllDay ? 1 : 0,
+          recurrence,
+          recurrenceEnd,
+          item.listId || null,
+          item.kanbanColumnId || null,
+          item.kanbanPosition || 0,
+          '[]',
+          id
+        )
+        .run();
+    } catch {
+      // Fallback if migration 0007 hasn't been applied yet
+      await db
+        .prepare(
+          `UPDATE items SET
+            title = ?, description_md = ?, is_project = ?, completed = ?, priority = ?,
+            reminder_enabled = ?, reminder_at = ?, reminder_sent = 0,
+            list_id = ?, kanban_column_id = ?, kanban_position = ?, tags_json = ?,
+            updated_at = datetime('now')
+           WHERE id = ?`
+        )
+        .bind(
+          item.title,
+          item.description || '',
+          item.isProject ? 1 : 0,
+          item.completed ? 1 : 0,
+          item.starred ? 'high' : 'medium',
+          item.reminderEnabled ? 1 : 0,
+          item.reminderEnabled && item.reminderAt ? item.reminderAt : null,
+          item.listId || null,
+          item.kanbanColumnId || null,
+          item.kanbanPosition || 0,
+          '[]',
+          id
+        )
+        .run();
+    }
   }
 
   const savedItem: TaskItem = { ...item, id, recurrence, recurrenceEnd };
@@ -433,7 +496,7 @@ app.post('/api/events', async (c) => {
         ev.startTime || '09:00',
         ev.endTime || '10:00',
         ev.allDay ? 1 : 0,
-        ev.color || '#2563eb',
+        ev.color ?? '',
         ev.recurrence || 'none',
         ev.recurrenceEnd || '',
         exceptionsJson,
@@ -454,7 +517,7 @@ app.post('/api/events', async (c) => {
           ev.startTime || '09:00',
           ev.endTime || '10:00',
           ev.allDay ? 1 : 0,
-          ev.color || '#2563eb',
+          ev.color ?? '',
           ev.recurrence || 'none',
           ev.recurrenceEnd || '',
           exceptionsJson,
@@ -537,7 +600,7 @@ app.put('/api/events/:id', async (c) => {
         ev.startTime || '09:00',
         ev.endTime || '10:00',
         ev.allDay ? 1 : 0,
-        ev.color || '#2563eb',
+        ev.color ?? '',
         ev.recurrence || 'none',
         ev.recurrenceEnd || '',
         exceptionsJson,
@@ -558,7 +621,7 @@ app.put('/api/events/:id', async (c) => {
           ev.startTime || '09:00',
           ev.endTime || '10:00',
           ev.allDay ? 1 : 0,
-          ev.color || '#2563eb',
+          ev.color ?? '',
           ev.recurrence || 'none',
           ev.recurrenceEnd || '',
           exceptionsJson,
@@ -572,7 +635,7 @@ app.put('/api/events/:id', async (c) => {
         `UPDATE calendar_events SET title = ?, description_md = ?, date = ?, start_time = ?, end_time = ?, all_day = ?, color = ?, updated_at = datetime('now')
          WHERE id = ?`
       )
-        .bind(ev.title, ev.description || '', ev.date, ev.startTime || '09:00', ev.endTime || '10:00', ev.allDay ? 1 : 0, ev.color || '#2563eb', id)
+        .bind(ev.title, ev.description || '', ev.date, ev.startTime || '09:00', ev.endTime || '10:00', ev.allDay ? 1 : 0, ev.color ?? '', id)
         .run();
     }
   }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Calendar, Check, FileSpreadsheet, Upload, X } from 'lucide-react';
+import { AlertCircle, Calendar, FileSpreadsheet, Upload, X } from 'lucide-react';
 import { COLOR_PALETTE } from '../../../shared/types';
+import { ColorSwatchPicker } from '../ui/ColorSwatchPicker';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { usePresence } from '../../utils/usePresence';
@@ -16,12 +17,12 @@ function formatBrDate(dateStr: string): string {
 }
 
 export function CalendarImportModal() {
-  const { importModalOpen, setImportModalOpen, events, importEvents, notify } = useWorkspace();
+  const { importModalOpen, setImportModalOpen, events, importEvents, notify, typeColors } = useWorkspace();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [parsed, setParsed] = useState<CalendarImportResult | null>(null);
-  const [color, setColor] = useState<string>(COLOR_PALETTE[0].hex);
+  const [color, setColor] = useState<string>(typeColors.event || COLOR_PALETTE[0].hex);
   const [skipDuplicates, setSkipDuplicates] = useState(true);
   const [dragActive, setDragActive] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -225,25 +226,16 @@ export function CalendarImportModal() {
                 <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginBottom: 6 }}>
                   Cor dos eventos importados
                 </div>
-                <div className="event-swatches-row" role="group" aria-label="Cor dos eventos importados">
-                  {COLOR_PALETTE.map((c) => {
-                    const selected = color === c.hex;
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        className="event-swatch"
-                        aria-label={`Cor ${c.name}`}
-                        aria-pressed={selected}
-                        onClick={() => setColor(c.hex)}
-                        style={{ background: c.hex }}
-                        title={c.name}
-                      >
-                        {selected && <Check size={14} strokeWidth={2.75} aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
-                </div>
+                <ColorSwatchPicker
+                  value={color}
+                  onChange={setColor}
+                  ariaLabel="Cor dos eventos importados"
+                  defaultOption={{
+                    label: 'Padrão',
+                    color: typeColors.event || COLOR_PALETTE[0].hex,
+                    hex: typeColors.event || COLOR_PALETTE[0].hex
+                  }}
+                />
               </div>
 
               <label

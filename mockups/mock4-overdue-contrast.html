@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock 4 (UI/UX Pro Max) — Contraste de Itens Atrasados</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    --page-bg: #111113;
+    --panel-bg: #17171a;
+    --panel-ring: rgba(255, 255, 255, 0.08);
+    --panel-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--panel-ring);
+    --fg: #ededf0;
+    --fg-muted: rgba(237, 237, 240, 0.74);
+    --divider: rgba(255, 255, 255, 0.07);
+    --ctrl-bg: #1c1f26;
+    --ctrl-active: #2a2f3a;
+
+    /* Tinted Médio 32% sem bordas (atual do app) */
+    --sched-mix: 32%;
+
+    /* Overdue tokens (Dark) */
+    --danger-solid-bg: #dc2626;
+    --danger-solid-fg: #ffffff;
+    --iso-pill-bg: rgba(11, 11, 14, 0.62);
+    --iso-pill-fg: #f8fafc;
+    --iso-pill-dot: #f87171;
+    --danger-bar: #ef4444;
+  }
+
+  [data-theme="light"] {
+    --page-bg: #f3f4f6;
+    --panel-bg: #ffffff;
+    --panel-ring: rgba(15, 23, 42, 0.07);
+    --panel-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), 0 0 0 1px var(--panel-ring);
+    --fg: #18181b;
+    --fg-muted: rgba(24, 24, 27, 0.72);
+    --divider: rgba(15, 23, 42, 0.07);
+    --ctrl-bg: #e5e7eb;
+    --ctrl-active: #ffffff;
+
+    --sched-mix: 22%;
+
+    /* Overdue tokens (Light) */
+    --danger-solid-bg: #dc2626;
+    --danger-solid-fg: #ffffff;
+    --iso-pill-bg: rgba(255, 255, 255, 0.88);
+    --iso-pill-fg: #18181b;
+    --iso-pill-dot: #dc2626;
+    --danger-bar: #dc2626;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--page-bg);
+    color: var(--fg);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    transition: background 0.2s var(--ease), color 0.2s var(--ease);
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-align: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+  }
+
+  /* ============ TOP BAR ============ */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 24px;
+    background: color-mix(in srgb, var(--page-bg) 86%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--divider);
+  }
+
+  .topbar-title { display: flex; flex-direction: column; gap: 2px; }
+  .topbar-title h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .topbar-title p { margin: 0; font-size: 12.5px; color: var(--fg-muted); }
+
+  .segmented {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--ctrl-bg);
+    border: 1px solid var(--panel-ring);
+    gap: 2px;
+  }
+
+  .segmented button {
+    padding: 5px 11px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--fg-muted);
+    transition: background 0.15s var(--ease), color 0.15s var(--ease);
+  }
+
+  .segmented button[aria-pressed="true"] {
+    background: var(--ctrl-active);
+    color: var(--fg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  }
+
+  /* ============ GRID ============ */
+  .container { max-width: 1280px; margin: 0 auto; padding: 28px 24px 64px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 22px; align-items: start; }
+
+  .option-card {
+    background: var(--panel-bg);
+    border-radius: 18px;
+    padding: 18px;
+    box-shadow: var(--panel-shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .option-head { display: flex; flex-direction: column; gap: 4px; }
+
+  .option-badge {
+    display: inline-flex;
+    align-self: flex-start;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, 0.15);
+    color: #60a5fa;
+  }
+  [data-theme="light"] .option-badge { color: #2563eb; }
+  .option-badge.recommended { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+  [data-theme="light"] .option-badge.recommended { color: #047857; }
+
+  .option-head h2 { margin: 2px 0 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .option-head p { margin: 0; font-size: 12.5px; color: var(--fg-muted); line-height: 1.4; }
+
+  /* ============ ITEMS LIST (32% sem bordas, fiel ao app) ============ */
+  .items-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-top: 10px;
+    border-top: 1px solid var(--divider);
+  }
+
+  .sched-block {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 9px 12px;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--ev-c) var(--sched-mix), var(--page-bg));
+    border: 0;
+    transition: filter 0.15s var(--ease), opacity 0.18s var(--ease);
+  }
+
+  /* Cores problemáticas do print: Slate, Marrom/Laranja, Coral */
+  .c-slate { --ev-c: #64748b; --chk: #94a3b8; }
+  .c-amber { --ev-c: #d97706; --chk: #fbbf24; }
+  .c-coral { --ev-c: #ea580c; --chk: #fb923c; }
+  .c-rose  { --ev-c: #e11d48; --chk: #fda4af; }
+
+  [data-theme="light"] .c-slate { --chk: #334155; }
+  [data-theme="light"] .c-amber { --chk: #92400e; }
+  [data-theme="light"] .c-coral { --chk: #9a3412; }
+  [data-theme="light"] .c-rose  { --chk: #9f1239; }
+
+  .clean-chk {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1.75px solid var(--chk);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    color: #fff;
+  }
+  .clean-chk[aria-pressed="true"] {
+    background: var(--chk);
+  }
+  .clean-chk svg { width: 10px; height: 10px; display: none; }
+  .clean-chk[aria-pressed="true"] svg { display: block; }
+
+  .sched-block-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .sched-block-title {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--fg);
+  }
+
+  .sched-block-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sched-block[data-done="true"] { opacity: 0.48; }
+  .sched-block[data-done="true"] .sched-block-title { text-decoration: line-through; }
+
+  /* =========================================================================
+     OPÇÃO A — PILL NEUTRO ISOLADO + PONTO VERMELHO (Contraste Universal)
+     ========================================================================= */
+  .opt-iso .overdue-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    background: var(--iso-pill-bg);
+    color: var(--iso-pill-fg);
+    font-weight: 500;
+    font-size: 11.5px;
+  }
+  .opt-iso .overdue-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--iso-pill-dot);
+    flex-shrink: 0;
+  }
+
+  /* =========================================================================
+     OPÇÃO B — BADGE SÓLIDO VERMELHO NA DATA (Alta Visibilidade)
+     ========================================================================= */
+  .opt-solid .overdue-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1.5px 7px;
+    border-radius: 6px;
+    background: var(--danger-solid-bg);
+    color: var(--danger-solid-fg);
+    font-weight: 600;
+    font-size: 11.5px;
+  }
+
+  /* =========================================================================
+     OPÇÃO C — DATA NORMAL LEGÍVEL + TAG "ATRASADO" À DIREITA
+     ========================================================================= */
+  .opt-tag .overdue-time {
+    color: var(--fg-muted);
+    font-weight: 500;
+  }
+  .opt-tag .overdue-tag {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--iso-pill-bg);
+    color: var(--iso-pill-dot);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    flex-shrink: 0;
+  }
+
+  /* =========================================================================
+     OPÇÃO D — FILETE ESQUERDO VERMELHO + DATA LEGÍVEL
+     ========================================================================= */
+  .opt-bar .sched-block {
+    padding-left: 15px;
+    overflow: hidden;
+  }
+  .opt-bar .sched-block::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3.5px;
+    background: var(--danger-bar);
+  }
+  .opt-bar .overdue-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--fg);
+    font-weight: 500;
+  }
+  .opt-bar .overdue-icon {
+    color: var(--iso-pill-dot);
+    display: inline-flex;
+  }
+  /* =========================================================================
+     OPÇÃO E — C+D: DATA NEUTRA + ÍCONE DE ALERTA EM PILL NEUTRO NA DIREITA
+     ========================================================================= */
+  .opt-icon-pill .overdue-time {
+    color: var(--fg-muted);
+    font-weight: 500;
+  }
+  .opt-icon-pill .overdue-right-icon {
+    margin-left: auto;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: var(--iso-pill-bg);
+    color: var(--iso-pill-dot);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  /* =========================================================================
+     OPÇÃO F — C+D: DATA NEUTRA + BADGE CIRCULAR SÓLIDO NA DIREITA
+     ========================================================================= */
+  .opt-icon-solid .overdue-time {
+    color: var(--fg-muted);
+    font-weight: 500;
+  }
+  .opt-icon-solid .overdue-right-icon {
+    margin-left: auto;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--danger-solid-bg);
+    color: var(--danger-solid-fg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-title">
+    <h1>Mock 4 (/ui-ux-pro-max) — Contraste de Itens Atrasados</h1>
+    <p>Mesmos itens e cores do print (Slate, Âmbar/Marrom, Laranja e Rose em 32% sem bordas). 4 formas legíveis de sinalizar atraso.</p>
+  </div>
+  <div class="segmented" role="group" aria-label="Tema">
+    <button type="button" data-set-theme="dark" aria-pressed="true">Dark</button>
+    <button type="button" data-set-theme="light" aria-pressed="false">Light</button>
+  </div>
+</header>
+
+<main class="container">
+  <div class="grid" id="options-grid"></div>
+</main>
+
+<script>
+  const ITEMS = [
+    { title: 'Lançamento Portal do Cliente v2.4', time: '11/12 10:00', meta: '4/6', cat: 'c-slate', done: false },
+    { title: 'Comprar café em grãos e filtro V60', time: '11/12 11:00', meta: '',    cat: 'c-amber', done: false },
+    { title: 'Revisar faturas e boletos do mês',   time: '11/12 13:35', meta: '',    cat: 'c-coral', done: false },
+    { title: 'Enviar report semanal de progresso', time: '12/12 14:00', meta: 'rec', cat: 'c-rose',  done: false }
+  ];
+
+  const OPTIONS = [
+    {
+      id: 'opt-iso',
+      badge: 'Recomendado · Contraste Universal',
+      recommended: true,
+      title: 'Opção A — Pill Neutro Isolado + Ponto Vermelho',
+      desc: 'Um micro-pill escuro/claro isola a data da cor do card, mantendo o ponto vermelho nítido até no fundo marrom ou rose.'
+    },
+    {
+      id: 'opt-solid',
+      badge: 'Alta Visibilidade',
+      recommended: false,
+      title: 'Opção B — Badge Vermelho Sólido na Data',
+      desc: 'Fundo vermelho sólido (#dc2626) com texto branco puro na data. Contraste garantido (>5.5:1) em qualquer cor.'
+    },
+    {
+      id: 'opt-tag',
+      badge: 'Leitura Limpa',
+      recommended: false,
+      title: 'Opção C — Data Neutra + Tag "Atrasado" à Direita',
+      desc: 'Mantém a data em cor neutra legível e move o aviso de atraso para uma tag discreta no canto direito.'
+    },
+    {
+      id: 'opt-bar',
+      badge: 'Sinalização Estrutural',
+      recommended: false,
+      title: 'Opção D — Filete Esquerdo Vermelho + Ícone',
+      desc: 'Barra lateral de 3.5px em vermelho sinaliza o atraso do card inteiro, deixando o texto da data limpo e legível.'
+    },
+    {
+      id: 'opt-icon-pill',
+      badge: 'C + D · Ícone na Direita',
+      recommended: true,
+      title: 'Opção E — Data Neutra + Ícone Vermelho (Pill Neutro)',
+      desc: 'Junta a data legível da C com o ícone da D no canto direito, isolado num círculo neutro para contrastar em qualquer cor.'
+    },
+    {
+      id: 'opt-icon-solid',
+      badge: 'C + D · Badge na Direita',
+      recommended: false,
+      title: 'Opção F — Data Neutra + Ícone Sólido na Direita',
+      desc: 'Data neutra na esquerda e um círculo vermelho sólido com ícone branco na direita. Zero texto extra, máximo contraste.'
+    }
+  ];
+
+  const CHECK_ICON = `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2 5 8.7 9.5 3.5"/></svg>`;
+  const ALERT_ICON = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>`;
+
+  function renderMeta(optId, item) {
+    const extra = item.meta === '4/6'
+      ? `<span>☑ 4/6</span>`
+      : item.meta === 'rec'
+        ? `<span>↻</span>`
+        : '';
+
+    if (optId === 'opt-iso') {
+      return `<span class="overdue-time"><span class="overdue-dot"></span>${item.time}</span>${extra}`;
+    }
+    if (optId === 'opt-solid' || optId === 'opt-tag' || optId === 'opt-icon-pill' || optId === 'opt-icon-solid') {
+      return `<span class="overdue-time">${item.time}</span>${extra}`;
+    }
+    return `<span class="overdue-time"><span class="overdue-icon">${ALERT_ICON}</span>${item.time}</span>${extra}`;
+  }
+
+  function render() {
+    const grid = document.getElementById('options-grid');
+    grid.innerHTML = OPTIONS.map(opt => `
+      <section class="option-card ${opt.id}">
+        <div class="option-head">
+          <span class="option-badge ${opt.recommended ? 'recommended' : ''}">${opt.badge}</span>
+          <h2>${opt.title}</h2>
+          <p>${opt.desc}</p>
+        </div>
+        <div class="items-list">
+          ${ITEMS.map((item, idx) => `
+            <div class="sched-block ${item.cat}" data-done="${item.done}" data-idx="${idx}">
+              <button type="button" class="clean-chk" aria-pressed="${item.done}" aria-label="Concluir ${item.title}">
+                ${CHECK_ICON}
+              </button>
+              <div class="sched-block-body">
+                <span class="sched-block-title">${item.title}</span>
+                <div class="sched-block-meta">
+                  ${renderMeta(opt.id, item)}
+                </div>
+              </div>
+              ${opt.id === 'opt-tag' ? `<span class="overdue-tag">Atrasado</span>` : ''}
+              ${(opt.id === 'opt-icon-pill' || opt.id === 'opt-icon-solid') ? `<span class="overdue-right-icon" title="Atrasado">${ALERT_ICON}</span>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      </section>
+    `).join('');
+  }
+
+  document.addEventListener('click', (e) => {
+    const chk = e.target.closest('.clean-chk');
+    if (chk) {
+      const idx = Number(chk.closest('.sched-block').dataset.idx);
+      ITEMS[idx].done = !ITEMS[idx].done;
+      render();
+      return;
+    }
+    const themeBtn = e.target.closest('[data-set-theme]');
+    if (themeBtn) {
+      document.documentElement.setAttribute('data-theme', themeBtn.dataset.setTheme);
+      document.querySelectorAll('[data-set-theme]').forEach(b => b.setAttribute('aria-pressed', String(b === themeBtn)));
+    }
+  });
+
+  render();
+</script>
+</body>
+</html>

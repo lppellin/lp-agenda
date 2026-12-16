@@ -1,4 +1,4 @@
-import type { TaskItem } from '../../shared/types';
+import type { ChecklistItem, TaskItem } from '../../shared/types';
 
 export const MONTHS_PT = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -97,8 +97,23 @@ export function isPastReminderTime(item: TaskItem): boolean {
   return getReminderStatus(item) === 'past-time';
 }
 
+export function getChecklistItemReminderStatus(
+  ci: ChecklistItem,
+  now = new Date()
+): ReminderStatus {
+  if (!ci || ci.done || !ci.reminderEnabled || !ci.reminderAt) return 'none';
+  const dt = new Date(ci.reminderAt);
+  if (Number.isNaN(dt.getTime())) return 'none';
+  if (ci.reminderAllDay) {
+    return ci.reminderAt.slice(0, 10) < toDateStr(now) ? 'overdue' : 'none';
+  }
+  if (toDateStr(dt) < toDateStr(now)) return 'overdue';
+  if (dt.getTime() < now.getTime()) return 'past-time';
+  return 'none';
+}
+
 export function getReminderSortTimestamp(
-  item: Pick<TaskItem, 'reminderEnabled' | 'reminderAt' | 'reminderAllDay'>
+  item: Pick<ChecklistItem, 'reminderEnabled' | 'reminderAt' | 'reminderAllDay'>
 ): number {
   if (!item?.reminderEnabled || !item.reminderAt) return Number.POSITIVE_INFINITY;
   const iso = item.reminderAllDay ? `${item.reminderAt.slice(0, 10)}T00:00` : item.reminderAt;

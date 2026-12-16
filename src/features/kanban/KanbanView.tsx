@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRightLeft, ArrowUpDown, Check, Plus, X } from 'lucide-react';
+import { ArrowUpDown, Check, Plus } from 'lucide-react';
 import type { KanbanColumn, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../../components/modals/SimpleListModal';
-import { ModalDialog } from '../../components/modals/ModalDialog';
 import { AgendaItemCard } from '../../components/ui/AgendaItemCard';
 import { CustomSelect } from '../../components/ui/CustomSelect';
 import { NewItemMenuButton } from '../../components/ui/NewItemMenuButton';
@@ -202,8 +201,6 @@ export function KanbanView() {
     return true;
   });
 
-  const [movingCard, setMovingCard] = useState<TaskItem | null>(null);
-
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <header className="clean-view-head">
@@ -261,6 +258,7 @@ export function KanbanView() {
             <div
               key={col.id}
               className={`kanban-col ${dropColId === col.id ? 'drop-active' : ''}`}
+              style={col.bgColor ? ({ '--col-bg': col.bgColor } as React.CSSProperties) : undefined}
               onDragOver={(e) => {
                 e.preventDefault();
                 setDropColId(col.id);
@@ -287,8 +285,7 @@ export function KanbanView() {
             >
               <div
                 style={{
-                  padding: '10px 12px',
-                  borderBottom: '1px solid var(--border)',
+                  padding: '12px 12px 2px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -362,35 +359,14 @@ export function KanbanView() {
                         ? formatReminderShort(card.reminderAt, Boolean(card.reminderAllDay))
                         : null;
                     const showProgress = card.isProject && stats.total > 0;
-                    const showMobileMove = kanbanColumns.length > 1;
-                    const footer =
-                      showProgress || showMobileMove ? (
-                        <>
-                          {showProgress && (
-                            <div className="progress-track">
-                              <div
-                                className={`progress-fill ${stats.pct === 100 ? 'complete' : ''}`}
-                                style={{ width: `${stats.pct}%` }}
-                              />
-                            </div>
-                          )}
-                          {showMobileMove && (
-                            <div className="kanban-card-mobile-actions">
-                              <button
-                                type="button"
-                                className="kanban-move-pill"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setMovingCard(card);
-                                }}
-                              >
-                                <ArrowRightLeft size={12} aria-hidden="true" />
-                                <span>Mover</span>
-                              </button>
-                            </div>
-                          )}
-                        </>
-                      ) : undefined;
+                    const footer = showProgress ? (
+                      <div className="progress-track">
+                        <div
+                          className={`progress-fill ${stats.pct === 100 ? 'complete' : ''}`}
+                          style={{ width: `${stats.pct}%` }}
+                        />
+                      </div>
+                    ) : undefined;
 
                     return (
                       <AgendaItemCard
@@ -510,7 +486,11 @@ export function KanbanView() {
         placeholder="Nome da coluna"
         submitLabel="Salvar"
         initialName={editingCol?.name || ''}
-        showColor={false}
+        initialColor={editingCol?.bgColor || ''}
+        defaultColor="var(--surface-quiet)"
+        colorLabel="Cor de fundo"
+        allowEmptyDefault
+        showColor
         deleteLabel="Excluir coluna"
         onDelete={
           editingCol
@@ -520,60 +500,12 @@ export function KanbanView() {
             : undefined
         }
         onClose={() => setEditingCol(null)}
-        onSubmit={(name) => {
+        onSubmit={(name, bgColor) => {
           if (editingCol) {
-            void updateColumn({ ...editingCol, name });
+            void updateColumn({ ...editingCol, name, bgColor });
           }
         }}
       />
-
-      <ModalDialog
-        open={movingCard !== null}
-        onClose={() => setMovingCard(null)}
-        ariaLabelledBy="kanban-move-sheet-title"
-        boxClassName="modal-box"
-      >
-        <div className="mobile-sheet-handle" aria-hidden="true" />
-        <div className="modal-header">
-          <h2 id="kanban-move-sheet-title" className="modal-title">
-            Mover cartão para…
-          </h2>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon btn-sm"
-            aria-label="Fechar"
-            onClick={() => setMovingCard(null)}
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
-        </div>
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {movingCard && (
-            <div style={{ fontSize: '0.8125rem', color: 'var(--muted)', marginBottom: 4 }}>
-              {movingCard.title}
-            </div>
-          )}
-          {kanbanColumns.map((col) => {
-            const isCurrent = movingCard?.kanbanColumnId === col.id;
-            return (
-              <button
-                key={col.id}
-                type="button"
-                className={`mobile-sheet-action ${isCurrent ? 'active' : ''}`}
-                disabled={isCurrent}
-                onClick={() => {
-                  if (!movingCard) return;
-                  void moveItemToColumn(movingCard.id, col.id);
-                  setMovingCard(null);
-                }}
-              >
-                <span style={{ flex: 1, fontWeight: 600, fontSize: '0.9rem', textAlign: 'left' }}>{col.name}</span>
-                {isCurrent && <Check size={16} color="var(--primary-text)" aria-hidden="true" />}
-              </button>
-            );
-          })}
-        </div>
-      </ModalDialog>
     </div>
   );
 }

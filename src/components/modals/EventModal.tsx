@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlignLeft, ChevronDown, ChevronsUpDown, Clock, Palette, Repeat, Trash2, X } from 'lucide-react';
+import { AlignLeft, ChevronDown, Clock, Palette, Repeat, Trash2, X } from 'lucide-react';
 import {
   getEventEffectiveColor,
   type CalendarEvent,
@@ -7,6 +7,7 @@ import {
   type RecurrenceFreq
 } from '../../../shared/types';
 import { ColorDropdown } from '../ui/ColorSwatchPicker';
+import { CustomSelect } from '../ui/CustomSelect';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { usePresence } from '../../utils/usePresence';
@@ -249,8 +250,6 @@ export function EventModal() {
   };
 
   const formattedOccDate = (occurrenceDate || draft.date).split('-').reverse().join('/');
-  const recurrenceLabel =
-    RECURRENCE_OPTIONS.find((opt) => opt.value === (draft.recurrence || 'none'))?.label || 'Não se repete';
 
   return (
     <>
@@ -451,30 +450,21 @@ export function EventModal() {
               <Repeat size={19} strokeWidth={1.75} />
             </span>
             <div className="gc-row-content gc-schedule-stack">
-              <div className="gc-native-select-wrap">
-                <span className="gc-native-select-label">{recurrenceLabel}</span>
-                <ChevronsUpDown size={16} className="gc-native-select-chev" aria-hidden="true" />
-                <select
-                  id="event-recurrence-select"
-                  className="gc-native-select"
-                  aria-label="Repetição"
-                  value={draft.recurrence || 'none'}
-                  onChange={(e) => {
-                    const freq = e.target.value as RecurrenceFreq;
-                    setDraft({
-                      ...draft,
-                      recurrence: freq,
-                      recurrenceEnd: freq === 'none' ? '' : draft.recurrenceEnd || ''
-                    });
-                  }}
-                >
-                  {RECURRENCE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <CustomSelect
+                id="event-recurrence-select"
+                className="gc-select"
+                ariaLabel="Repetição"
+                value={draft.recurrence || 'none'}
+                onChange={(val) => {
+                  const freq = val as RecurrenceFreq;
+                  setDraft({
+                    ...draft,
+                    recurrence: freq,
+                    recurrenceEnd: freq === 'none' ? '' : draft.recurrenceEnd || ''
+                  });
+                }}
+                options={RECURRENCE_OPTIONS}
+              />
 
               {draft.recurrence && draft.recurrence !== 'none' && (
                 <DateTimePicker

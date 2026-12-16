@@ -1,10 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlignLeft,
-  Check,
-  CheckSquare,
   ChevronDown,
-  ChevronsUpDown,
   Clock,
   Kanban,
   List,
@@ -25,6 +22,7 @@ import {
 import { useWorkspace, type ItemModalDefaults } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
 import { DateTimePicker } from '../ui/DateTimePicker';
+import { ProjectChecklistsSection } from '../ui/ProjectChecklistsSection';
 import { ColorDropdown } from '../ui/ColorSwatchPicker';
 import { CustomSelect } from '../ui/CustomSelect';
 import { QuickTimeChips } from '../ui/QuickTimeChips';
@@ -94,9 +92,6 @@ export function MobileCreateSheet({
   const [commentsOpen, setCommentsOpen] = useState<boolean>(
     () => localStorage.getItem('lp_agenda_item_comments_open') !== 'false'
   );
-  const [hideCompletedByChecklist, setHideCompletedByChecklist] = useState<Record<string, boolean>>({});
-  const [newChecklistTitle, setNewChecklistTitle] = useState('');
-  const [addingNamedChecklist, setAddingNamedChecklist] = useState(false);
   const [quickStepInput, setQuickStepInput] = useState('');
   const [checklistItemInputs, setChecklistItemInputs] = useState<Record<string, string>>({});
   const [comments, setComments] = useState<ItemComment[]>([]);
@@ -133,9 +128,6 @@ export function MobileCreateSheet({
     setKanbanTouched(false);
     setStarred(Boolean(taskDefaults?.starred));
     setChecklists([]);
-    setHideCompletedByChecklist({});
-    setNewChecklistTitle('');
-    setAddingNamedChecklist(false);
     setQuickStepInput('');
     setChecklistItemInputs({});
     setComments([]);
@@ -145,12 +137,6 @@ export function MobileCreateSheet({
     setTimeError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, defaultMode, defaultDateStr]);
-
-  // Synchronous focus inside layout commit so iOS Safari opens the keyboard on tap
-  useLayoutEffect(() => {
-    if (!open) return;
-    titleRef.current?.focus();
-  }, [open]);
 
   const toggleChecklistsOpen = () => {
     setChecklistsOpen((prev) => {
@@ -226,61 +212,6 @@ export function MobileCreateSheet({
     const [nextDate, nextTime = startTime] = next.split('T');
     if (nextDate) setDate(nextDate);
     if (nextTime) setStartTime(nextTime);
-  };
-
-  const handleAddNamedChecklist = () => {
-    const name = newChecklistTitle.trim();
-    if (!name) return;
-    setChecklists((prev) => [...prev, { id: uid('cl'), title: name, items: [] }]);
-    setNewChecklistTitle('');
-    setAddingNamedChecklist(false);
-  };
-
-  const handleAddQuickStep = () => {
-    const text = quickStepInput.trim();
-    if (!text) return;
-    setChecklists((prev) => {
-      if (prev.length === 0) {
-        return [{ id: uid('cl'), title: 'Checklist', items: [{ id: uid('cli'), text, done: false }] }];
-      }
-      return prev.map((cl, idx) =>
-        idx === 0 ? { ...cl, items: [...cl.items, { id: uid('cli'), text, done: false }] } : cl
-      );
-    });
-    setQuickStepInput('');
-  };
-
-  const handleAddChecklistItem = (clId: string) => {
-    const text = (checklistItemInputs[clId] || '').trim();
-    if (!text) return;
-    setChecklists((prev) =>
-      prev.map((cl) =>
-        cl.id === clId ? { ...cl, items: [...cl.items, { id: uid('cli'), text, done: false }] } : cl
-      )
-    );
-    setChecklistItemInputs((prev) => ({ ...prev, [clId]: '' }));
-  };
-
-  const handleToggleChecklistItem = (clId: string, itemId: string) => {
-    setChecklists((prev) =>
-      prev.map((cl) =>
-        cl.id === clId
-          ? { ...cl, items: cl.items.map((it) => (it.id === itemId ? { ...it, done: !it.done } : it)) }
-          : cl
-      )
-    );
-  };
-
-  const handleRemoveChecklistItem = (clId: string, itemId: string) => {
-    setChecklists((prev) =>
-      prev.map((cl) =>
-        cl.id === clId ? { ...cl, items: cl.items.filter((it) => it.id !== itemId) } : cl
-      )
-    );
-  };
-
-  const handleRemoveChecklist = (clId: string) => {
-    setChecklists((prev) => prev.filter((cl) => cl.id !== clId));
   };
 
   const handleAddComment = () => {
@@ -380,6 +311,7 @@ export function MobileCreateSheet({
           isProject,
           completed: false,
           starred,
+          color,
           reminderEnabled: hasDate,
           reminderAt: hasDate ? `${date}T${allDay ? '00:00' : startTime}` : '',
           reminderAllDay: hasDate ? allDay : false,
@@ -400,11 +332,6 @@ export function MobileCreateSheet({
     }
   };
 
-  const recurrenceLabel =
-    RECURRENCE_OPTIONS.find((opt) => opt.value === recurrence)?.label || 'Não se repete';
-  const kanbanLabel =
-    kanbanColumns.find((c) => c.id === kanbanColumnId)?.name || 'Não exibir no Quadro';
-
   return (
     <ModalDialog
       open={open}
@@ -415,6 +342,7 @@ export function MobileCreateSheet({
         mode === 'event' ? 'Criar evento' : mode === 'project' ? 'Criar projeto' : 'Criar tarefa'
       }
       boxClassName="modal-box gc-create-box"
+      initialFocusRef={titleRef}
     >
       {/* Google Header (Close circle | Save pill) */}
       <div className="gc-sheet-head">
@@ -646,22 +574,34 @@ export function MobileCreateSheet({
           </div>
         </div>
 
-        {/* Event Color Chips (matches Google Calendar chips row) */}
-        {mode === 'event' && (
-          <div className="gc-row">
-            <span className="gc-row-ico" aria-hidden="true">
-              <Palette size={19} strokeWidth={1.75} />
-            </span>
-            <div className="gc-row-content">
-              <ColorDropdown
-                value={color}
-                onChange={setColor}
-                ariaLabel="Cor do evento"
-                defaultOption={{ label: 'Padrão', color: typeColors.event }}
-              />
-            </div>
+        {/* Color Chips */}
+        <div className="gc-row">
+          <span className="gc-row-ico" aria-hidden="true">
+            <Palette size={19} strokeWidth={1.75} />
+          </span>
+          <div className="gc-row-content">
+            <ColorDropdown
+              value={color}
+              onChange={setColor}
+              ariaLabel={
+                mode === 'event'
+                  ? 'Cor do evento'
+                  : mode === 'project'
+                    ? 'Cor do projeto'
+                    : 'Cor da tarefa'
+              }
+              defaultOption={{
+                label: 'Padrão',
+                color:
+                  mode === 'event'
+                    ? typeColors.event
+                    : mode === 'project'
+                      ? typeColors.project
+                      : typeColors.task
+              }}
+            />
           </div>
-        )}
+        </div>
 
         {/* Recurrence row (Event & Scheduled Task) */}
         {(mode === 'event' || (mode === 'task' && hasDate)) && (
@@ -670,26 +610,18 @@ export function MobileCreateSheet({
               <Repeat size={19} strokeWidth={1.75} />
             </span>
             <div className="gc-row-content gc-schedule-stack">
-              <div className="gc-native-select-wrap">
-                <span className="gc-native-select-label">{recurrenceLabel}</span>
-                <ChevronsUpDown size={16} className="gc-native-select-chev" aria-hidden="true" />
-                <select
-                  className="gc-native-select"
-                  aria-label="Repetição"
-                  value={recurrence}
-                  onChange={(e) => {
-                    const next = e.target.value as RecurrenceFreq;
-                    setRecurrence(next);
-                    if (next === 'none') setRecurrenceEnd('');
-                  }}
-                >
-                  {RECURRENCE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <CustomSelect
+                id="create-recurrence-select"
+                className="gc-select"
+                ariaLabel="Repetição"
+                value={recurrence}
+                onChange={(val) => {
+                  const next = val as RecurrenceFreq;
+                  setRecurrence(next);
+                  if (next === 'none') setRecurrenceEnd('');
+                }}
+                options={RECURRENCE_OPTIONS}
+              />
 
               {recurrence !== 'none' && (
                 <DateTimePicker
@@ -740,28 +672,20 @@ export function MobileCreateSheet({
               <Kanban size={19} strokeWidth={1.75} />
             </span>
             <div className="gc-row-content">
-              <div className="gc-native-select-wrap">
-                <span className={`gc-native-select-label ${!kanbanColumnId ? 'muted' : ''}`}>
-                  {kanbanLabel}
-                </span>
-                <ChevronsUpDown size={16} className="gc-native-select-chev" aria-hidden="true" />
-                <select
-                  className="gc-native-select"
-                  aria-label="Coluna no Quadro"
-                  value={kanbanColumnId}
-                  onChange={(e) => {
-                    setKanbanTouched(true);
-                    setKanbanColumnId(e.target.value);
-                  }}
-                >
-                  <option value="">Não exibir no Quadro</option>
-                  {kanbanColumns.map((col) => (
-                    <option key={col.id} value={col.id}>
-                      {col.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <CustomSelect
+                id="create-kanban-select"
+                className="gc-select"
+                ariaLabel="Coluna no Quadro"
+                value={kanbanColumnId}
+                onChange={(val) => {
+                  setKanbanTouched(true);
+                  setKanbanColumnId(val);
+                }}
+                options={[
+                  { value: '', label: 'Não exibir no Quadro' },
+                  ...kanbanColumns.map((col) => ({ value: col.id, label: col.name }))
+                ]}
+              />
             </div>
           </div>
         )}
@@ -797,208 +721,18 @@ export function MobileCreateSheet({
 
         {/* Project Checklists (collapsible) */}
         {mode === 'project' && (
-          <div className="gc-row">
-            <span className="gc-row-ico" aria-hidden="true">
-              <CheckSquare size={19} strokeWidth={1.75} />
-            </span>
-            <div className="gc-row-content gc-project-block">
-              <div className="gc-project-head">
-                <button
-                  type="button"
-                  className="gc-section-toggle"
-                  aria-expanded={checklistsOpen}
-                  onClick={toggleChecklistsOpen}
-                >
-                  <ChevronDown size={15} className="chev" aria-hidden="true" />
-                  <span>Checklists</span>
-                  {checklists.length > 0 && (
-                    <span className="gc-cl-card-cnt tabular">{checklists.length}</span>
-                  )}
-                </button>
-                {checklistsOpen && (
-                  <button
-                    type="button"
-                    className="gc-project-add-btn"
-                    onClick={() => setAddingNamedChecklist((v) => !v)}
-                  >
-                    <Plus size={14} aria-hidden="true" />
-                    <span>Nova lista</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {checklistsOpen && (
-              <div className="gc-row-full">
-                  {addingNamedChecklist && (
-                    <div className="gc-inline-composer">
-                      <input
-                        type="text"
-                        className="gc-composer-input"
-                        aria-label="Nome da nova checklist"
-                        placeholder="Ex.: Etapas, Revisão, Entrega…"
-                        value={newChecklistTitle}
-                        onChange={(e) => setNewChecklistTitle(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddNamedChecklist();
-                          }
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="gc-composer-btn"
-                        aria-label="Criar checklist"
-                        disabled={!newChecklistTitle.trim()}
-                        onClick={handleAddNamedChecklist}
-                      >
-                        <Plus size={16} aria-hidden="true" />
-                      </button>
-                    </div>
-                  )}
-
-                  {checklists.length === 0 ? (
-                    <div className="gc-inline-composer">
-                      <input
-                        type="text"
-                        className="gc-composer-input"
-                        aria-label="Adicionar etapa à checklist"
-                        placeholder="Adicionar etapa da checklist…"
-                        value={quickStepInput}
-                        onChange={(e) => setQuickStepInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddQuickStep();
-                          }
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="gc-composer-btn"
-                        aria-label="Adicionar etapa"
-                        disabled={!quickStepInput.trim()}
-                        onClick={handleAddQuickStep}
-                      >
-                        <Plus size={16} aria-hidden="true" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="gc-cl-list">
-                      {checklists.map((cl) => {
-                        const total = cl.items.length;
-                        const done = cl.items.filter((x) => x.done).length;
-                        const pct = total ? Math.round((done / total) * 100) : 0;
-                        const hideDone = hideCompletedByChecklist[cl.id] ?? true;
-                        const visibleItems = hideDone ? cl.items.filter((x) => !x.done) : cl.items;
-                        return (
-                          <div key={cl.id} className="gc-cl-card">
-                            <div className="gc-cl-card-head">
-                              <span className="gc-cl-card-title">{cl.title}</span>
-                              {done > 0 && (
-                                <button
-                                  type="button"
-                                  className="gc-cl-hide-btn"
-                                  aria-pressed={hideDone}
-                                  onClick={() =>
-                                    setHideCompletedByChecklist((prev) => ({
-                                      ...prev,
-                                      [cl.id]: !(prev[cl.id] ?? true)
-                                    }))
-                                  }
-                                >
-                                  {hideDone ? `Mostrar (${done})` : 'Ocultar concluídos'}
-                                </button>
-                              )}
-                              <span className="gc-cl-card-cnt tabular">
-                                {done}/{total} ({pct}%)
-                              </span>
-                              <button
-                                type="button"
-                                className="clean-icon-btn"
-                                style={{ width: 28, height: 28 }}
-                                aria-label={`Remover checklist ${cl.title}`}
-                                onClick={() => handleRemoveChecklist(cl.id)}
-                              >
-                                <X size={14} aria-hidden="true" />
-                              </button>
-                            </div>
-
-                            {total > 0 && (
-                              <div className="gc-cl-prog">
-                                <div
-                                  className={`gc-cl-prog-fill ${pct === 100 ? 'complete' : ''}`}
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </div>
-                            )}
-
-                            {visibleItems.length > 0 && (
-                              <div className="gc-cl-items">
-                                {visibleItems.map((ci) => (
-                                  <div key={ci.id} className="gc-cl-item">
-                                    <button
-                                      type="button"
-                                      className={`clean-chk ${ci.done ? 'done' : ''}`}
-                                      aria-label={ci.done ? `Reabrir ${ci.text}` : `Concluir ${ci.text}`}
-                                      aria-pressed={ci.done}
-                                      onClick={() => handleToggleChecklistItem(cl.id, ci.id)}
-                                    >
-                                      {ci.done && <Check size={10} strokeWidth={3} aria-hidden="true" />}
-                                    </button>
-                                    <span className={`gc-cl-item-text ${ci.done ? 'done' : ''}`}>
-                                      {ci.text}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      className="clean-icon-btn"
-                                      style={{ width: 26, height: 26 }}
-                                      aria-label={`Remover etapa ${ci.text}`}
-                                      onClick={() => handleRemoveChecklistItem(cl.id, ci.id)}
-                                    >
-                                      <X size={13} aria-hidden="true" />
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-
-                            <div className="gc-inline-composer compact">
-                              <input
-                                type="text"
-                                className="gc-composer-input"
-                                aria-label={`Nova etapa para ${cl.title}`}
-                                placeholder="Adicionar etapa…"
-                                value={checklistItemInputs[cl.id] || ''}
-                                onChange={(e) =>
-                                  setChecklistItemInputs((prev) => ({ ...prev, [cl.id]: e.target.value }))
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    handleAddChecklistItem(cl.id);
-                                  }
-                                }}
-                              />
-                              <button
-                                type="button"
-                                className="gc-composer-btn"
-                                aria-label={`Adicionar etapa em ${cl.title}`}
-                                disabled={!(checklistItemInputs[cl.id] || '').trim()}
-                                onClick={() => handleAddChecklistItem(cl.id)}
-                              >
-                                <Plus size={15} aria-hidden="true" />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-              </div>
-            )}
-          </div>
+          <ProjectChecklistsSection
+            checklists={checklists}
+            isOpen={checklistsOpen}
+            onToggleOpen={toggleChecklistsOpen}
+            quickStepInput={quickStepInput}
+            onQuickStepInputChange={setQuickStepInput}
+            checklistInputs={checklistItemInputs}
+            onChecklistInputsChange={setChecklistItemInputs}
+            weekStartsOn={weekStartsOn}
+            onChange={(nextChecklists) => setChecklists(nextChecklists)}
+            removeChecklistAriaPrefix="Remover checklist"
+          />
         )}
 
         {/* Project Comments (collapsible) */}

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import type { CalendarEvent, TaskItem } from '../../../shared/types';
+import { getItemEffectiveColor, type CalendarEvent, type TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { AgendaItemCard } from '../../components/ui/AgendaItemCard';
 import {
   formatReminderShort,
+  getChecklistItemReminderStatus,
   getReminderSortTimestamp,
   getReminderStatus,
   isOverdue,
@@ -12,7 +13,15 @@ import {
   WEEKDAYS_SHORT
 } from '../../utils/dates';
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
-import { expandEventsForDate, expandTasksForDate, type ExpandedCalendarEvent } from '../../utils/recurrence';
+import {
+  checklistReminderToCardTask,
+  expandChecklistRemindersForDate,
+  expandEventsForDate,
+  expandTasksForDate,
+  getOverdueChecklistReminders,
+  type ExpandedCalendarEvent,
+  type ExpandedChecklistReminder
+} from '../../utils/recurrence';
 
 export type AgendaEntry =
   | { kind: 'holiday'; time: '00:00'; allDay: true; raw: BrazilHoliday }
@@ -25,6 +34,12 @@ export type AgendaEntry =
       isProjectedOccurrence: boolean;
       isRecurring: boolean;
       occurrenceDate: string;
+    }
+  | {
+      kind: 'checklist';
+      time: string;
+      allDay: boolean;
+      raw: ExpandedChecklistReminder;
     };
 
 export function getEntriesForDate(
@@ -53,6 +68,14 @@ export function getEntriesForDate(
       occurrenceDate: t.occurrenceDate
     })
   );
+  expandChecklistRemindersForDate(items, dateStr).forEach((clRem) =>
+    entries.push({
+      kind: 'checklist',
+      time: clRem.time,
+      allDay: clRem.allDay,
+      raw: clRem
+    })
+  );
 
   entries.sort((a, b) => {
     if (a.kind === 'holiday' && b.kind !== 'holiday') return -1;
@@ -78,10 +101,12 @@ export function TodayAgendaSections({
     items,
     showBrazilHolidays,
     holidaysVersion,
+    typeColors,
     editingItemId,
     openEventModal,
     openItemModal,
     toggleItemCompleted,
+    toggleChecklistItemCompleted,
     toggleItemStarred
   } = useWorkspace();
 
@@ -110,6 +135,9 @@ export function TodayAgendaSections({
         .sort((a, b) => getReminderSortTimestamp(a) - getReminderSortTimestamp(b)),
     [items]
   );
+
+  const overdueChecklistReminders = useMemo(() => getOverdueChecklistReminders(items), [items]);
+  const totalOverdueCount = overdueItems.length + overdueChecklistReminders.length;
 
   const untimedItems = useMemo(
     () => items.filter((i) => !i.completed && (!i.reminderEnabled || !i.reminderAt)).slice(0, 8),
@@ -141,6 +169,33 @@ export function TodayAgendaSections({
             openEventModal(ev.sourceId, ev.occurrenceDate);
             onItemNavigate?.();
           }}
+        />
+      );
+    }
+
+    if (entry.kind === 'checklist') {
+      const { project, checklistId, checklistItem } = entry.raw;
+      const status = getChecklistItemReminderStatus(checklistItem);
+      const isPast = checkPast && !entry.allDay && entry.time < nowTimeStr && !checklistItem.done;
+      const cardTask = checklistReminderToCardTask(entry.raw);
+      return (
+        <AgendaItemCard
+          key={`ci_${project.id}_${checklistItem.id}_${entry.raw.occurrenceDate}`}
+          variant="task"
+          task={cardTask}
+          subtitle={project.title}
+          color={getItemEffectiveColor(project, typeColors)}
+          timeLabel={entry.allDay ? 'Dia inteiro' : entry.time}
+          timeTone={status === 'overdue' ? 'danger' : isPast ? 'warn' : 'default'}
+          isSelected={editingItemId === project.id}
+          showChecklist={false}
+          showComments={false}
+          showStar={false}
+          onOpen={() => {
+            openItemModal(project.id);
+            onItemNavigate?.();
+          }}
+          onToggleComplete={() => void toggleChecklistItemCompleted(project.id, checklistId, checklistItem.id)}
         />
       );
     }
@@ -189,6 +244,30 @@ export function TodayAgendaSections({
           onToggleStar={() => void toggleItemStarred(task.id)}
         />
       ))}
+      {overdueChecklistReminders.map((clRem) => {
+        const { project, checklistId, checklistItem } = clRem;
+        return (
+          <AgendaItemCard
+            key={`ov_ci_${project.id}_${checklistItem.id}`}
+            variant="task"
+            task={checklistReminderToCardTask(clRem)}
+            subtitle={project.title}
+            color={getItemEffectiveColor(project, typeColors)}
+            isOverdueTone
+            timeLabel={formatReminderShort(checklistItem.reminderAt || '', Boolean(checklistItem.reminderAllDay))}
+            timeTone="danger"
+            isSelected={editingItemId === project.id}
+            showChecklist={false}
+            showComments={false}
+            showStar={false}
+            onOpen={() => {
+              openItemModal(project.id);
+              onItemNavigate?.();
+            }}
+            onToggleComplete={() => void toggleChecklistItemCompleted(project.id, checklistId, checklistItem.id)}
+          />
+        );
+      })}
     </div>
   );
 
@@ -223,7 +302,9 @@ export function TodayAgendaSections({
                   ? entry.raw.id
                   : entry.kind === 'event'
                     ? `e_${entry.raw.sourceId}_${idx}`
-                    : `t_${entry.raw.id}_${idx}`
+                    : entry.kind === 'checklist'
+                      ? `ci_${entry.raw.project.id}_${entry.raw.checklistItem.id}_${idx}`
+                      : `t_${entry.raw.id}_${idx}`
               }
               style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
             >
@@ -237,17 +318,41 @@ export function TodayAgendaSections({
           ))}
         </>
       )}
+      {overdueChecklistReminders.map((clRem) => {
+        const { project, checklistId, checklistItem } = clRem;
+        return (
+          <AgendaItemCard
+            key={`ov_ci_${project.id}_${checklistItem.id}`}
+            variant="task"
+            task={checklistReminderToCardTask(clRem)}
+            subtitle={project.title}
+            color={getItemEffectiveColor(project, typeColors)}
+            isOverdueTone
+            timeLabel={formatReminderShort(checklistItem.reminderAt || '', Boolean(checklistItem.reminderAllDay))}
+            timeTone="danger"
+            isSelected={editingItemId === project.id}
+            showChecklist={false}
+            showComments={false}
+            showStar={false}
+            onOpen={() => {
+              openItemModal(project.id);
+              onItemNavigate?.();
+            }}
+            onToggleComplete={() => void toggleChecklistItemCompleted(project.id, checklistId, checklistItem.id)}
+          />
+        );
+      })}
     </div>
   );
 
   if (compact) {
     return (
       <>
-        {overdueItems.length > 0 && (
+        {totalOverdueCount > 0 && (
           <section className="clean-group is-compact" aria-label="Atrasadas">
             <div className="clean-group-head">
               <span style={{ color: 'var(--error-text)' }}>Atrasadas</span>
-              <span className="clean-group-cnt danger">{overdueItems.length}</span>
+              <span className="clean-group-cnt danger">{totalOverdueCount}</span>
             </div>
             {overdueList}
           </section>
@@ -264,13 +369,37 @@ export function TodayAgendaSections({
     );
   }
 
-  const hasOverdue = overdueItems.length > 0;
+  const hasOverdue = totalOverdueCount > 0;
   const activeFilter = hasOverdue ? homeFilter : 'today';
   const showOverdue = hasOverdue && (activeFilter === 'all' || activeFilter === 'overdue');
   const showToday = activeFilter === 'all' || activeFilter === 'today';
 
   return (
     <div className="home-agenda-wrap">
+      {showOverdue && (
+        <section className="home-overdue-section" aria-label="Atrasadas">
+          <div className="sched-day-row home-overdue-row">
+            <div aria-hidden="true" />
+            {overdueList}
+          </div>
+        </section>
+      )}
+
+      {showToday && (
+        <section
+          className={`clean-group home-today-group ${showOverdue ? 'has-divider' : ''}`}
+          aria-label={isViewingToday ? 'Hoje' : 'Agenda'}
+        >
+          <div className={`sched-day-row ${isViewingToday ? 'today' : ''} home-sched-row`}>
+            <div className="sched-day-badge">
+              <small>{WEEKDAYS_SHORT[selectedDate.getDay()]}</small>
+              <b>{selectedDate.getDate()}</b>
+            </div>
+            {todayList}
+          </div>
+        </section>
+      )}
+
       {hasOverdue && (
         <div className="home-seg-control" role="tablist" aria-label="Filtrar agenda">
           <button
@@ -300,35 +429,35 @@ export function TodayAgendaSections({
             className={`home-seg-btn is-overdue ${activeFilter === 'overdue' ? 'is-active' : ''}`}
             onClick={() => setHomeFilter('overdue')}
           >
-            {hasOverdue && <span className="home-seg-dot" aria-hidden="true" />}
             <span>Atrasadas</span>
+            {hasOverdue && <span className="home-seg-dot" aria-hidden="true" />}
           </button>
         </div>
       )}
-
-      {showOverdue && (
-        <section className="home-overdue-section" aria-label="Atrasadas">
-          <div className="sched-day-row home-overdue-row">
-            <div aria-hidden="true" />
-            {overdueList}
-          </div>
-        </section>
-      )}
-
-      {showToday && (
-        <section
-          className={`clean-group home-today-group ${showOverdue ? 'has-divider' : ''}`}
-          aria-label={isViewingToday ? 'Hoje' : 'Agenda'}
-        >
-          <div className={`sched-day-row ${isViewingToday ? 'today' : ''} home-sched-row`}>
-            <div className="sched-day-badge">
-              <small>{WEEKDAYS_SHORT[selectedDate.getDay()]}</small>
-              <b>{selectedDate.getDate()}</b>
-            </div>
-            {todayList}
-          </div>
-        </section>
-      )}
+      {overdueChecklistReminders.map((clRem) => {
+        const { project, checklistId, checklistItem } = clRem;
+        return (
+          <AgendaItemCard
+            key={`ov_ci_${project.id}_${checklistItem.id}`}
+            variant="task"
+            task={checklistReminderToCardTask(clRem)}
+            subtitle={project.title}
+            color={getItemEffectiveColor(project, typeColors)}
+            isOverdueTone
+            timeLabel={formatReminderShort(checklistItem.reminderAt || '', Boolean(checklistItem.reminderAllDay))}
+            timeTone="danger"
+            isSelected={editingItemId === project.id}
+            showChecklist={false}
+            showComments={false}
+            showStar={false}
+            onOpen={() => {
+              openItemModal(project.id);
+              onItemNavigate?.();
+            }}
+            onToggleComplete={() => void toggleChecklistItemCompleted(project.id, checklistId, checklistItem.id)}
+          />
+        );
+      })}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Plus } from 'lucide-react';
 import type { ItemModalDefaults } from '../../context/WorkspaceContext';
 import { MobileCreateSheet, type CreateSheetMode } from '../modals/MobileCreateSheet';
@@ -26,7 +27,7 @@ export function NewItemMenuButton({
           className="clean-btn primary"
           aria-haspopup="dialog"
           aria-expanded={open}
-          onClick={() => setOpen(true)}
+          onClick={() => flushSync(() => setOpen(true))}
         >
           <Plus size={15} aria-hidden="true" />
           <span>Novo</span>

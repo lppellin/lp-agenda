@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LP Agenda — Tinted Satin (Variações de Borda)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    /* Base Dark Theme */
+    --page-bg: #0c0d10;
+    --panel-bg: #14161b;
+    --panel-ring: rgba(255, 255, 255, 0.08);
+    --panel-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--panel-ring);
+    --fg: #f8fafc;
+    --fg-muted: rgba(248, 250, 252, 0.74);
+    --divider: rgba(255, 255, 255, 0.07);
+    --ctrl-bg: #1c1f26;
+    --ctrl-active: #2a2f3a;
+
+    /* Tinted Satin (48% Dark) */
+    --satin-mix: 48%;
+    --neutral-hairline: rgba(255, 255, 255, 0.09);
+    --top-sheen: rgba(255, 255, 255, 0.08);
+    --soft-drop: 0 4px 12px rgba(0, 0, 0, 0.32);
+  }
+
+  [data-theme="light"] {
+    --page-bg: #f3f4f6;
+    --panel-bg: #ffffff;
+    --panel-ring: rgba(15, 23, 42, 0.07);
+    --panel-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), 0 0 0 1px var(--panel-ring);
+    --fg: #0f172a;
+    --fg-muted: rgba(15, 23, 42, 0.70);
+    --divider: rgba(15, 23, 42, 0.07);
+    --ctrl-bg: #e5e7eb;
+    --ctrl-active: #ffffff;
+
+    /* Tinted Satin (34% Light) */
+    --satin-mix: 34%;
+    --neutral-hairline: rgba(15, 23, 42, 0.08);
+    --top-sheen: rgba(255, 255, 255, 0.7);
+    --soft-drop: 0 3px 10px rgba(15, 23, 42, 0.08);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--page-bg);
+    color: var(--fg);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    transition: background 0.2s var(--ease), color 0.2s var(--ease);
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-align: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+
+  /* ============ TOP BAR ============ */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 24px;
+    background: color-mix(in srgb, var(--page-bg) 86%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--divider);
+  }
+
+  .topbar-title {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .topbar-title h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .topbar-title p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--fg-muted);
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .segmented {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--ctrl-bg);
+    border: 1px solid var(--panel-ring);
+    gap: 2px;
+  }
+
+  .segmented button {
+    padding: 5px 11px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--fg-muted);
+    transition: background 0.15s var(--ease), color 0.15s var(--ease);
+  }
+
+  .segmented button[aria-pressed="true"] {
+    background: var(--ctrl-active);
+    color: var(--fg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  }
+
+  @media (hover: hover) {
+    .segmented button:hover:not([aria-pressed="true"]) {
+      color: var(--fg);
+    }
+  }
+
+  /* ============ GRID ============ */
+  .container {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 28px 24px 64px;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 22px;
+    align-items: start;
+  }
+
+  .option-card {
+    background: var(--panel-bg);
+    border-radius: 18px;
+    padding: 18px;
+    border: 1px solid transparent;
+    box-shadow: var(--panel-shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .option-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .option-badge {
+    display: inline-flex;
+    align-self: flex-start;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, 0.15);
+    color: #60a5fa;
+  }
+  [data-theme="light"] .option-badge {
+    color: #2563eb;
+  }
+
+  .option-badge.recommended {
+    background: rgba(16, 185, 129, 0.16);
+    color: #34d399;
+  }
+  [data-theme="light"] .option-badge.recommended {
+    color: #047857;
+  }
+
+  .option-head h2 {
+    margin: 2px 0 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .option-head p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--fg-muted);
+    line-height: 1.4;
+  }
+
+  /* ============ AGENDA DAY SHELL ============ */
+  .day-shell {
+    display: grid;
+    grid-template-columns: 42px 1fr;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--divider);
+  }
+
+  .day-gutter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 4px;
+    user-select: none;
+  }
+
+  .day-dow {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--fg-muted);
+  }
+
+  .day-num {
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+  }
+
+  .items-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* ============ UNIFIED ITEM BASE (Tinted Satin 48% / 34%) ============ */
+  .agenda-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 13px;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--cat) var(--satin-mix), var(--panel-bg));
+    transition: transform 0.12s var(--ease), opacity 0.18s var(--ease), filter 0.15s var(--ease);
+  }
+
+  .c-coral { --cat: #e11d48; --accent: #fda4af; }
+  .c-blue  { --cat: #4f46e5; --accent: #a5b4fc; }
+  .c-green { --cat: #059669; --accent: #6ee7b7; }
+  .c-slate { --cat: #7c3aed; --accent: #c4b5fd; }
+
+  [data-theme="light"] .c-coral { --accent: #9f1239; }
+  [data-theme="light"] .c-blue  { --accent: #3730a3; }
+  [data-theme="light"] .c-green { --accent: #065f46; }
+  [data-theme="light"] .c-slate { --accent: #5b21b6; }
+
+  .item-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 20px;
+  }
+
+  [data-check-pos="right"] .item-row {
+    justify-content: space-between;
+  }
+  [data-check-pos="right"] .check-btn {
+    order: 2;
+  }
+
+  .item-title {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: var(--fg);
+    transition: opacity 0.18s var(--ease);
+  }
+
+  .item-time {
+    font-size: 12.5px;
+    font-weight: 400;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg-muted);
+  }
+
+  .check-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin: -1px -2px -1px -3px;
+    border-radius: 999px;
+    color: var(--accent);
+    flex-shrink: 0;
+    transition: transform 0.12s var(--ease), background 0.15s var(--ease);
+  }
+
+  [data-check-pos="right"] .check-btn {
+    margin: -1px -3px -1px 4px;
+  }
+
+  .check-btn svg {
+    width: 17px;
+    height: 17px;
+    display: block;
+  }
+
+  .check-btn .icon-done { display: none; }
+  .check-btn[aria-pressed="true"] .icon-todo { display: none; }
+  .check-btn[aria-pressed="true"] .icon-done { display: block; }
+
+  @media (hover: hover) {
+    .check-btn:hover {
+      background: rgba(128, 128, 128, 0.2);
+    }
+    .agenda-item:hover {
+      filter: brightness(1.07);
+    }
+  }
+
+  .check-btn:active {
+    transform: scale(0.92);
+  }
+
+  .agenda-item[data-done="true"] {
+    opacity: 0.48;
+  }
+  .agenda-item[data-done="true"] .item-title {
+    text-decoration: line-through;
+  }
+
+  /* =========================================================================
+     OPÇÃO A — SEM BORDA (Flat Satin Puro)
+     ========================================================================= */
+  .opt-borderless .agenda-item {
+    border: 0;
+    box-shadow: none;
+  }
+
+  /* =========================================================================
+     OPÇÃO B — BORDA NEUTRA MICROSCÓPICA (Glass Hairline + Sheen Superior)
+     ========================================================================= */
+  .opt-hairline .agenda-item {
+    border: 1px solid var(--neutral-hairline);
+    box-shadow: inset 0 1px 0 var(--top-sheen);
+  }
+
+  /* =========================================================================
+     OPÇÃO C — ELEVAÇÃO SUAVE SEM BORDA (Soft Drop + Top Sheen)
+     ========================================================================= */
+  .opt-elevation .agenda-item {
+    border: 0;
+    box-shadow: inset 0 1px 0 var(--top-sheen), var(--soft-drop);
+  }
+
+  /* =========================================================================
+     OPÇÃO D — FILETE ESQUERDO SUTIL SEM CONTORNO (Accent Bar Only)
+     ========================================================================= */
+  .opt-leftbar .agenda-item {
+    border: 0;
+    padding-left: 16px;
+    overflow: hidden;
+    box-shadow: none;
+  }
+  .opt-leftbar .agenda-item::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3.5px;
+    background: var(--cat);
+  }
+
+  /* ============ LEGEND ============ */
+  .legend {
+    margin-top: 22px;
+    padding: 14px 18px;
+    border-radius: 14px;
+    background: var(--panel-bg);
+    box-shadow: var(--panel-shadow);
+    border: 1px solid transparent;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: var(--fg-muted);
+  }
+  .legend strong { color: var(--fg); font-weight: 600; }
+</style>
+</head>
+<body data-check-pos="left">
+
+<header class="topbar">
+  <div class="topbar-title">
+    <h1>LP Agenda — Tinted Satin (Variações de Borda)</h1>
+    <p>Mesma cor Satin Encorpado (48% Dark / 34% Light), testando 4 formas de remover ou suavizar a borda.</p>
+  </div>
+  <div class="controls">
+    <div class="segmented" role="group" aria-label="Posição do check">
+      <button type="button" data-pos="left" aria-pressed="true">Check à esquerda</button>
+      <button type="button" data-pos="right" aria-pressed="false">Check à direita</button>
+    </div>
+    <div class="segmented" role="group" aria-label="Tema">
+      <button type="button" data-set-theme="dark" aria-pressed="true">Dark</button>
+      <button type="button" data-set-theme="light" aria-pressed="false">Light</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <div class="grid" id="options-grid"></div>
+
+  <div class="legend">
+    <div><strong>Base mantida:</strong> Tinted Satin Encorpado (<code>48%</code> Dark / <code>34%</code> Light) com a mesma paleta Jewel.</div>
+    <div><strong>O que muda em cada card:</strong> apenas o tratamento da borda/contorno (sem borda, hairline neutro, elevação suave ou filete esquerdo).</div>
+  </div>
+</main>
+
+<script>
+  const ITEMS = [
+    { type: 'task',  title: 'rodízio pneus fit',       time: '',            cat: 'c-coral', done: false },
+    { type: 'task',  title: 'ver da ceia de natal luh', time: '08:00',       cat: 'c-coral', done: false },
+    { type: 'task',  title: 'pegar remédio',           time: '19:15',       cat: 'c-blue',  done: false },
+    { type: 'event', title: 'treino - academia',       time: '18:00–19:00', cat: 'c-green', done: false },
+    { type: 'event', title: 'projetos / estudar',      time: '19:45–22:45', cat: 'c-slate', done: false }
+  ];
+
+  const OPTIONS = [
+    {
+      id: 'opt-borderless',
+      badge: 'Mais limpo · Sem borda',
+      recommended: true,
+      title: 'Opção A — Sem Borda (Flat Satin Puro)',
+      desc: 'Remove 100% do contorno. Só o bloco colorido encorpado com cantos limpos (estilo Apple / Notion Calendar).'
+    },
+    {
+      id: 'opt-hairline',
+      badge: 'UI/UX Pro Max · Neutral Hairline',
+      recommended: false,
+      title: 'Opção B — Contorno Neutro Microscópico',
+      desc: 'Troca a borda colorida saturada por um fio neutro quase invisível (8–9% branco/preto) + brilho no topo.'
+    },
+    {
+      id: 'opt-elevation',
+      badge: 'Soft UI · Sem borda',
+      recommended: false,
+      title: 'Opção C — Sombra Suave (Sem Borda)',
+      desc: 'Zero borda externa; usa sombra ambiente leve e highlight superior de 1px para dar profundidade.'
+    },
+    {
+      id: 'opt-leftbar',
+      badge: 'Accent Edge · Sem contorno',
+      recommended: false,
+      title: 'Opção D — Filete Esquerdo + Sem Contorno',
+      desc: 'Sem borda em volta do cartão; apenas uma barra fina de 3.5px na esquerda para marcar a categoria.'
+    }
+  ];
+
+  const CHECK_SVG = `
+    <svg class="icon-todo" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="10" cy="10" r="7.5" vector-effect="non-scaling-stroke"/>
+      <path d="M7 10.2l2 2 4-4.2" opacity="0.45" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <svg class="icon-done" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path fill-rule="evenodd" clip-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.7-9.3a.9.9 0 0 0-1.4-1.2L9.2 11 7.7 9.5a.9.9 0 1 0-1.4 1.2l2.2 2.2c.4.4 1 .4 1.4 0l3.8-4.2Z"/>
+    </svg>
+  `;
+
+  function render() {
+    const grid = document.getElementById('options-grid');
+    grid.innerHTML = OPTIONS.map(opt => `
+      <section class="option-card ${opt.id}">
+        <div class="option-head">
+          <span class="option-badge ${opt.recommended ? 'recommended' : ''}">${opt.badge}</span>
+          <h2>${opt.title}</h2>
+          <p>${opt.desc}</p>
+        </div>
+        <div class="day-shell">
+          <div class="day-gutter">
+            <span class="day-dow">SEG</span>
+            <span class="day-num">14</span>
+          </div>
+          <div class="items-list">
+            ${ITEMS.map((item, idx) => `
+              <div class="agenda-item ${item.cat}" data-type="${item.type}" data-done="${item.done}" data-idx="${idx}">
+                <div class="item-row">
+                  ${item.type === 'task' ? `
+                    <button type="button" class="check-btn" aria-pressed="${item.done}" aria-label="Concluir ${item.title}">
+                      ${CHECK_SVG}
+                    </button>
+                  ` : ''}
+                  <span class="item-title">${item.title}</span>
+                </div>
+                ${item.time ? `<div class="item-time">${item.time}</div>` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </section>
+    `).join('');
+  }
+
+  document.addEventListener('click', (e) => {
+    const checkBtn = e.target.closest('.check-btn');
+    if (checkBtn) {
+      const card = checkBtn.closest('.agenda-item');
+      const idx = Number(card.dataset.idx);
+      ITEMS[idx].done = !ITEMS[idx].done;
+      render();
+      return;
+    }
+
+    const posBtn = e.target.closest('[data-pos]');
+    if (posBtn) {
+      const pos = posBtn.dataset.pos;
+      document.body.setAttribute('data-check-pos', pos);
+      document.querySelectorAll('[data-pos]').forEach(b => b.setAttribute('aria-pressed', String(b === posBtn)));
+      return;
+    }
+
+    const themeBtn = e.target.closest('[data-set-theme]');
+    if (themeBtn) {
+      const theme = themeBtn.dataset.setTheme;
+      document.documentElement.setAttribute('data-theme', theme);
+      document.querySelectorAll('[data-set-theme]').forEach(b => b.setAttribute('aria-pressed', String(b === themeBtn)));
+    }
+  });
+
+  render();
+</script>
+</body>
+</html>

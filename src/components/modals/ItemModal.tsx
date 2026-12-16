@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlignLeft,
   Check,
-  CheckSquare,
   ChevronDown,
-  ChevronsUpDown,
   Clock,
   Kanban,
   List,
@@ -26,6 +24,7 @@ import { ModalDialog } from './ModalDialog';
 import { usePresence } from '../../utils/usePresence';
 import { MarkdownEditor } from '../MarkdownEditor';
 import { DateTimePicker } from '../ui/DateTimePicker';
+import { ProjectChecklistsSection } from '../ui/ProjectChecklistsSection';
 import { QuickTimeChips } from '../ui/QuickTimeChips';
 import { formatRelativeTime, offsetDateTimeISO, toDateStr, uid } from '../../utils/dates';
 import { renderMarkdownToHtml } from '../../utils/markdown';
@@ -59,15 +58,18 @@ export function ItemModal() {
   const [commentsOpen, setCommentsOpen] = useState<boolean>(() => {
     return localStorage.getItem('lp_agenda_item_comments_open') !== 'false';
   });
-  const [addingNamedChecklist, setAddingNamedChecklist] = useState(false);
-  const [newChecklistTitle, setNewChecklistTitle] = useState('');
   const [quickStepInput, setQuickStepInput] = useState('');
   const [checklistInputs, setChecklistInputs] = useState<Record<string, string>>({});
   const [newComment, setNewComment] = useState('');
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editingCommentText, setEditingCommentText] = useState('');
-  const [hideCompletedByChecklist, setHideCompletedByChecklist] = useState<Record<string, boolean>>({});
   const [projectTab, setProjectTab] = useState<'checklists' | 'details' | 'comments'>('details');
+  const [projectMainRatio, setProjectMainRatio] = useState<number>(() => {
+    const raw = Number(localStorage.getItem('lp_agenda_project_col_ratio'));
+    return Number.isFinite(raw) && raw >= 32 && raw <= 75 ? raw : 59;
+  });
+  const [isResizingCols, setIsResizingCols] = useState(false);
+  const projectGridRef = useRef<HTMLDivElement>(null);
   const [isDesktopWide, setIsDesktopWide] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 960px)').matches : true
   );
@@ -140,14 +142,11 @@ export function ItemModal() {
     }
 
     setTitleError(null);
-    setAddingNamedChecklist(false);
-    setNewChecklistTitle('');
     setQuickStepInput('');
     setChecklistInputs({});
     setNewComment('');
     setEditingCommentId(null);
     setEditingCommentText('');
-    setHideCompletedByChecklist({});
     setSaving(false);
   }, [isOpen, mounted, editingItemId, newItemDefaults, lists, defaultTodoColumnId]);
 
@@ -201,49 +200,6 @@ export function ItemModal() {
         ...(enabled ? {} : { recurrence: 'none' as RecurrenceFreq, recurrenceEnd: '' })
       };
     });
-  };
-
-  const handleAddChecklist = () => {
-    if (!newChecklistTitle.trim()) return;
-    setDraft({
-      ...draft,
-      checklists: [...draft.checklists, { id: uid('cl'), title: newChecklistTitle.trim(), items: [] }]
-    });
-    setNewChecklistTitle('');
-    setAddingNamedChecklist(false);
-  };
-
-  const handleAddQuickStep = () => {
-    const text = quickStepInput.trim();
-    if (!text) return;
-    setDraft((prev) => {
-      if (!prev) return prev;
-      if (prev.checklists.length === 0) {
-        return {
-          ...prev,
-          checklists: [{ id: uid('cl'), title: 'Checklist', items: [{ id: uid('cli'), text, done: false }] }]
-        };
-      }
-      return {
-        ...prev,
-        checklists: prev.checklists.map((cl, idx) =>
-          idx === 0 ? { ...cl, items: [...cl.items, { id: uid('cli'), text, done: false }] } : cl
-        )
-      };
-    });
-    setQuickStepInput('');
-  };
-
-  const handleAddChecklistItem = (clId: string) => {
-    const text = (checklistInputs[clId] || '').trim();
-    if (!text) return;
-    setDraft({
-      ...draft,
-      checklists: draft.checklists.map((cl) =>
-        cl.id === clId ? { ...cl, items: [...cl.items, { id: uid('cli'), text, done: false }] } : cl
-      )
-    });
-    setChecklistInputs((prev) => ({ ...prev, [clId]: '' }));
   };
 
   const persistComments = (nextComments: TaskItem['comments']) => {
@@ -367,11 +323,6 @@ export function ItemModal() {
     closeItemModal();
   };
 
-  const recurrenceLabel =
-    RECURRENCE_OPTIONS.find((opt) => opt.value === (draft.recurrence || 'none'))?.label || 'Não se repete';
-  const kanbanLabel =
-    kanbanColumns.find((c) => c.id === draft.kanbanColumnId)?.name || 'Não exibir no Quadro';
-
   const projectChecklistTotals = draft.checklists.reduce(
     (acc, cl) => {
       acc.total += cl.items.length;
@@ -426,32 +377,36 @@ export function ItemModal() {
             />
           </div>
 
-          <div className="gc-hero-sub-indent">
-            {titleError && (
-              <p id="item-title-error" className="gc-inline-error" role="alert">
-                {titleError}
-              </p>
-            )}
+          {(titleError || isNew) && (
+            <div className="gc-hero-sub-indent">
+              {titleError && (
+                <p id="item-title-error" className="gc-inline-error" role="alert">
+                  {titleError}
+                </p>
+              )}
 
-            <div className="gc-type-pills" role="group" aria-label="Tipo do item">
-              <button
-                type="button"
-                className={`gc-pill ${!draft.isProject ? 'active' : ''}`}
-                aria-pressed={!draft.isProject}
-                onClick={() => handleToggleProject(false)}
-              >
-                Tarefa
-              </button>
-              <button
-                type="button"
-                className={`gc-pill ${draft.isProject ? 'active' : ''}`}
-                aria-pressed={draft.isProject}
-                onClick={() => handleToggleProject(true)}
-              >
-                Projeto
-              </button>
+              {isNew && (
+                <div className="gc-type-pills" role="group" aria-label="Tipo do item">
+                  <button
+                    type="button"
+                    className={`gc-pill ${!draft.isProject ? 'active' : ''}`}
+                    aria-pressed={!draft.isProject}
+                    onClick={() => handleToggleProject(false)}
+                  >
+                    Tarefa
+                  </button>
+                  <button
+                    type="button"
+                    className={`gc-pill ${draft.isProject ? 'active' : ''}`}
+                    aria-pressed={draft.isProject}
+                    onClick={() => handleToggleProject(true)}
+                  >
+                    Projeto
+                  </button>
+                </div>
+              )}
             </div>
-          </div>
+          )}
         </div>
   );
 
@@ -564,30 +519,21 @@ export function ItemModal() {
               <Repeat size={19} strokeWidth={1.75} />
             </span>
             <div className="gc-row-content gc-schedule-stack">
-              <div className="gc-native-select-wrap">
-                <span className="gc-native-select-label">{recurrenceLabel}</span>
-                <ChevronsUpDown size={16} className="gc-native-select-chev" aria-hidden="true" />
-                <select
-                  id="item-recurrence-select"
-                  className="gc-native-select"
-                  aria-label="Repetição"
-                  value={draft.recurrence || 'none'}
-                  onChange={(e) => {
-                    const freq = e.target.value as RecurrenceFreq;
-                    setDraft({
-                      ...draft,
-                      recurrence: freq,
-                      recurrenceEnd: freq === 'none' ? '' : draft.recurrenceEnd || ''
-                    });
-                  }}
-                >
-                  {RECURRENCE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <CustomSelect
+                id="item-recurrence-select"
+                className="gc-select"
+                ariaLabel="Repetição"
+                value={draft.recurrence || 'none'}
+                onChange={(val) => {
+                  const freq = val as RecurrenceFreq;
+                  setDraft({
+                    ...draft,
+                    recurrence: freq,
+                    recurrenceEnd: freq === 'none' ? '' : draft.recurrenceEnd || ''
+                  });
+                }}
+                options={RECURRENCE_OPTIONS}
+              />
 
               {draft.recurrence && draft.recurrence !== 'none' && (
                 <DateTimePicker
@@ -637,29 +583,20 @@ export function ItemModal() {
               <Kanban size={19} strokeWidth={1.75} />
             </span>
             <div className="gc-row-content">
-              <div className="gc-native-select-wrap">
-                <span className={`gc-native-select-label ${!draft.kanbanColumnId ? 'muted' : ''}`}>
-                  {kanbanLabel}
-                </span>
-                <ChevronsUpDown size={16} className="gc-native-select-chev" aria-hidden="true" />
-                <select
-                  id="item-kanban-select"
-                  className="gc-native-select"
-                  aria-label="Coluna no Quadro"
-                  value={draft.kanbanColumnId}
-                  onChange={(e) => {
-                    setKanbanTouched(true);
-                    setDraft({ ...draft, kanbanColumnId: e.target.value });
-                  }}
-                >
-                  <option value="">Não exibir no Quadro</option>
-                  {kanbanColumns.map((col) => (
-                    <option key={col.id} value={col.id}>
-                      {col.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <CustomSelect
+                id="item-kanban-select"
+                className="gc-select"
+                ariaLabel="Coluna no Quadro"
+                value={draft.kanbanColumnId}
+                onChange={(val) => {
+                  setKanbanTouched(true);
+                  setDraft({ ...draft, kanbanColumnId: val });
+                }}
+                options={[
+                  { value: '', label: 'Não exibir no Quadro' },
+                  ...kanbanColumns.map((col) => ({ value: col.id, label: col.name }))
+                ]}
+              />
             </div>
           </div>
         )}
@@ -712,261 +649,35 @@ export function ItemModal() {
   );
 
   const checklistsSection = draft.isProject ? (
-          <div className="gc-row">
-            <span className="gc-row-ico" aria-hidden="true">
-              <CheckSquare size={19} strokeWidth={1.75} />
-            </span>
-            <div className="gc-row-content gc-project-block">
-              <div className="gc-project-head">
-                <button
-                  type="button"
-                  className="gc-section-toggle"
-                  aria-expanded={showChecklistsBody}
-                  onClick={toggleChecklistsOpen}
-                >
-                  <ChevronDown size={15} className="chev" aria-hidden="true" />
-                  <span>Checklists</span>
-                  {draft.checklists.length > 0 && (
-                    <span className="gc-cl-card-cnt tabular">{draft.checklists.length}</span>
-                  )}
-                </button>
-                {showChecklistsBody && (
-                  <button
-                    type="button"
-                    className="gc-project-add-btn"
-                    onClick={() => setAddingNamedChecklist((v) => !v)}
-                  >
-                    <Plus size={14} aria-hidden="true" />
-                    <span>Nova lista</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {showChecklistsBody && (
-              <div className="gc-row-full">
-                  {addingNamedChecklist && (
-                    <div className="gc-inline-composer">
-                      <input
-                        type="text"
-                        className="gc-composer-input"
-                        aria-label="Nome da nova checklist"
-                        placeholder="Ex.: Etapas, Revisão, Entrega…"
-                        value={newChecklistTitle}
-                        onChange={(e) => setNewChecklistTitle(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddChecklist();
-                          }
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="gc-composer-btn"
-                        aria-label="Criar checklist"
-                        disabled={!newChecklistTitle.trim()}
-                        onClick={handleAddChecklist}
-                      >
-                        <Plus size={16} aria-hidden="true" />
-                      </button>
-                    </div>
-                  )}
-
-                  {draft.checklists.length === 0 ? (
-                    <div className="gc-inline-composer">
-                      <input
-                        type="text"
-                        className="gc-composer-input"
-                        aria-label="Adicionar etapa à checklist"
-                        placeholder="Adicionar etapa da checklist…"
-                        value={quickStepInput}
-                        onChange={(e) => setQuickStepInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddQuickStep();
-                          }
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="gc-composer-btn"
-                        aria-label="Adicionar etapa"
-                        disabled={!quickStepInput.trim()}
-                        onClick={handleAddQuickStep}
-                      >
-                        <Plus size={16} aria-hidden="true" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="gc-cl-list">
-                      {draft.checklists.map((cl) => {
-                        const total = cl.items.length;
-                        const done = cl.items.filter((x) => x.done).length;
-                        const pct = total ? Math.round((done / total) * 100) : 0;
-                        const hideDone = hideCompletedByChecklist[cl.id] ?? true;
-                        const visibleItems = hideDone ? cl.items.filter((x) => !x.done) : cl.items;
-
-                        return (
-                          <div key={cl.id} className="gc-cl-card">
-                            <div className="gc-cl-card-head">
-                              <span className="gc-cl-card-title">{cl.title}</span>
-                              {done > 0 && (
-                                <button
-                                  type="button"
-                                  className="gc-cl-hide-btn"
-                                  aria-pressed={hideDone}
-                                  onClick={() =>
-                                    setHideCompletedByChecklist((prev) => ({
-                                      ...prev,
-                                      [cl.id]: !(prev[cl.id] ?? true)
-                                    }))
-                                  }
-                                >
-                                  {hideDone ? `Mostrar (${done})` : 'Ocultar concluídos'}
-                                </button>
-                              )}
-                              <span className="gc-cl-card-cnt tabular">
-                                {done}/{total} ({pct}%)
-                              </span>
-                              <button
-                                type="button"
-                                className="clean-icon-btn"
-                                style={{ width: 28, height: 28 }}
-                                aria-label={`Excluir checklist ${cl.title}`}
-                                onClick={() => {
-                                  const removed = cl;
-                                  setDraft((prev) =>
-                                    prev
-                                      ? { ...prev, checklists: prev.checklists.filter((x) => x.id !== cl.id) }
-                                      : prev
-                                  );
-                                  notify('Checklist removida', removed.title, 'default', {
-                                    label: 'Desfazer',
-                                    onClick: () => {
-                                      setDraft((prev) =>
-                                        prev ? { ...prev, checklists: [...prev.checklists, removed] } : prev
-                                      );
-                                    }
-                                  });
-                                }}
-                              >
-                                <X size={14} aria-hidden="true" />
-                              </button>
-                            </div>
-
-                            {total > 0 && (
-                              <div className="gc-cl-prog">
-                                <div
-                                  className={`gc-cl-prog-fill ${pct === 100 ? 'complete' : ''}`}
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </div>
-                            )}
-
-                            {visibleItems.length === 0 && hideDone && total > 0 ? (
-                              <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
-                                Todos os {total} itens concluídos estão ocultos.
-                              </div>
-                            ) : (
-                              visibleItems.length > 0 && (
-                                <div className="gc-cl-items">
-                                  {visibleItems.map((ci) => (
-                                    <div key={ci.id} className="gc-cl-item">
-                                      <button
-                                        type="button"
-                                        className={`clean-chk ${ci.done ? 'done' : ''}`}
-                                        aria-label={ci.done ? `Reabrir ${ci.text}` : `Concluir ${ci.text}`}
-                                        aria-pressed={ci.done}
-                                        onClick={() => {
-                                          const nextChecklists = draft.checklists.map((x) =>
-                                            x.id === cl.id
-                                              ? {
-                                                  ...x,
-                                                  items: x.items.map((it) =>
-                                                    it.id === ci.id ? { ...it, done: !it.done } : it
-                                                  )
-                                                }
-                                              : x
-                                          );
-                                          setDraft({ ...draft, checklists: nextChecklists });
-                                          if (!isNew && editingItemId) {
-                                            const existing = itemsRef.current.find((i) => i.id === editingItemId);
-                                            if (existing) {
-                                              void saveItem(
-                                                { ...existing, checklists: nextChecklists },
-                                                false,
-                                                { silent: true }
-                                              );
-                                            }
-                                          }
-                                        }}
-                                      >
-                                        {ci.done && <Check size={10} strokeWidth={3} aria-hidden="true" />}
-                                      </button>
-                                      <span className={`gc-cl-item-text ${ci.done ? 'done' : ''}`}>
-                                        {ci.text}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        className="clean-icon-btn"
-                                        style={{ width: 26, height: 26 }}
-                                        aria-label={`Remover etapa ${ci.text}`}
-                                        onClick={() =>
-                                          setDraft({
-                                            ...draft,
-                                            checklists: draft.checklists.map((x) =>
-                                              x.id === cl.id
-                                                ? { ...x, items: x.items.filter((it) => it.id !== ci.id) }
-                                                : x
-                                            )
-                                          })
-                                        }
-                                      >
-                                        <X size={13} aria-hidden="true" />
-                                      </button>
-                                    </div>
-                                  ))}
-                                </div>
-                              )
-                            )}
-
-                            <div className="gc-inline-composer compact">
-                              <input
-                                type="text"
-                                className="gc-composer-input"
-                                aria-label={`Nova etapa para ${cl.title}`}
-                                placeholder="Adicionar etapa…"
-                                value={checklistInputs[cl.id] || ''}
-                                onChange={(e) =>
-                                  setChecklistInputs((prev) => ({ ...prev, [cl.id]: e.target.value }))
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    handleAddChecklistItem(cl.id);
-                                  }
-                                }}
-                              />
-                              <button
-                                type="button"
-                                className="gc-composer-btn"
-                                aria-label={`Adicionar etapa em ${cl.title}`}
-                                disabled={!(checklistInputs[cl.id] || '').trim()}
-                                onClick={() => handleAddChecklistItem(cl.id)}
-                              >
-                                <Plus size={15} aria-hidden="true" />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-              </div>
-            )}
-          </div>
+    <ProjectChecklistsSection
+      checklists={draft.checklists}
+      isOpen={showChecklistsBody}
+      onToggleOpen={toggleChecklistsOpen}
+      quickStepInput={quickStepInput}
+      onQuickStepInputChange={setQuickStepInput}
+      checklistInputs={checklistInputs}
+      onChecklistInputsChange={setChecklistInputs}
+      weekStartsOn={weekStartsOn}
+      onChange={(nextChecklists, opts) => {
+        setDraft((prev) => (prev ? { ...prev, checklists: nextChecklists } : prev));
+        if (opts?.persistImmediately && !isNew && editingItemId) {
+          const existing = itemsRef.current.find((i) => i.id === editingItemId);
+          if (existing) {
+            void saveItem({ ...existing, checklists: nextChecklists }, false, { silent: true });
+          }
+        }
+      }}
+      onRemoveChecklist={(removed) => {
+        notify('Checklist removida', removed.title, 'default', {
+          label: 'Desfazer',
+          onClick: () => {
+            setDraft((prev) =>
+              prev ? { ...prev, checklists: [...prev.checklists, removed] } : prev
+            );
+          }
+        });
+      }}
+    />
   ) : null;
 
   const commentsSection = draft.isProject ? (
@@ -1189,12 +900,75 @@ export function ItemModal() {
           {deleteFooterSection}
         </div>
       ) : isDesktopWide ? (
-        <div className="gc-sheet-body gc-project-grid">
+        <div
+          ref={projectGridRef}
+          className={`gc-sheet-body gc-project-grid ${isResizingCols ? 'resizing' : ''}`}
+          style={{
+            gridTemplateColumns: `minmax(280px, ${projectMainRatio}%) 8px minmax(260px, 1fr)`
+          }}
+        >
           <div className="gc-project-col-main">
             {heroSection}
             {descriptionSection}
             {checklistsSection}
           </div>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Redimensionar colunas do projeto"
+            aria-valuemin={32}
+            aria-valuemax={72}
+            aria-valuenow={Math.round(projectMainRatio)}
+            tabIndex={0}
+            title="Arraste para redimensionar (duplo clique para restaurar)"
+            className={`gc-project-resizer ${isResizingCols ? 'dragging' : ''}`}
+            onDoubleClick={() => {
+              setProjectMainRatio(59);
+              localStorage.setItem('lp_agenda_project_col_ratio', '59');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                const delta = e.key === 'ArrowLeft' ? -2 : 2;
+                setProjectMainRatio((prev) => {
+                  const next = Math.min(72, Math.max(32, prev + delta));
+                  localStorage.setItem('lp_agenda_project_col_ratio', String(next));
+                  return next;
+                });
+              }
+            }}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              const gridEl = projectGridRef.current;
+              if (!gridEl) return;
+              e.preventDefault();
+              setIsResizingCols(true);
+
+              const updateFromClientX = (clientX: number) => {
+                const rect = gridEl.getBoundingClientRect();
+                if (rect.width <= 0) return;
+                const minPct = Math.max(32, (280 / rect.width) * 100);
+                const maxPct = Math.min(72, 100 - (260 / rect.width) * 100);
+                const rawPct = ((clientX - rect.left) / rect.width) * 100;
+                const clamped = Math.min(Math.max(minPct, maxPct), Math.max(minPct, rawPct));
+                const rounded = Math.round(clamped * 10) / 10;
+                setProjectMainRatio(rounded);
+                localStorage.setItem('lp_agenda_project_col_ratio', String(rounded));
+              };
+
+              const onMove = (ev: PointerEvent) => updateFromClientX(ev.clientX);
+              const onUp = () => {
+                setIsResizingCols(false);
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+                window.removeEventListener('pointercancel', onUp);
+              };
+
+              window.addEventListener('pointermove', onMove);
+              window.addEventListener('pointerup', onUp);
+              window.addEventListener('pointercancel', onUp);
+            }}
+          />
           <div className="gc-project-col-side">
             {propertiesSection}
             {commentsSection}

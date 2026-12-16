@@ -191,6 +191,7 @@ interface WorkspaceContextValue {
   saveItem: (item: TaskItem, isNew: boolean, options?: { silent?: boolean }) => Promise<void>;
   deleteItem: (id: string) => Promise<void>;
   toggleItemCompleted: (id: string) => Promise<void>;
+  toggleChecklistItemCompleted: (itemId: string, checklistId: string, checklistItemId: string) => Promise<void>;
   toggleItemStarred: (id: string) => Promise<void>;
   moveItemToColumn: (itemId: string, colId: string) => Promise<void>;
   reorderKanbanColumnItems: (colId: string, orderedIds: string[]) => Promise<void>;
@@ -1006,6 +1007,54 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [snapshot.items, snapshot.kanbanColumns, notify, pushHistory, undo]
+  );
+
+  const toggleChecklistItemCompleted = useCallback(
+    async (itemId: string, checklistId: string, checklistItemId: string) => {
+      const current = snapshot.items.find((x) => x.id === itemId);
+      if (!current) return;
+      let toggledLabel = '';
+      let nextDone = false;
+      const updated: TaskItem = {
+        ...current,
+        checklists: (current.checklists || []).map((cl) =>
+          cl.id === checklistId
+            ? {
+                ...cl,
+                items: cl.items.map((ci) => {
+                  if (ci.id !== checklistItemId) return ci;
+                  toggledLabel = ci.text;
+                  nextDone = !ci.done;
+                  return { ...ci, done: nextDone };
+                })
+              }
+            : cl
+        )
+      };
+      if (!toggledLabel) return;
+      setSnapshot((prev) => ({
+        ...prev,
+        items: prev.items.map((x) => (x.id === itemId ? updated : x))
+      }));
+      try {
+        await api.updateItem(updated);
+      } catch {
+        // ignore
+      }
+      pushHistory({
+        label: nextDone ? `Concluir "${toggledLabel}"` : `Reabrir "${toggledLabel}"`,
+        undo: async () => {
+          setSnapshot((prev) => ({ ...prev, items: prev.items.map((x) => (x.id === itemId ? current : x)) }));
+          await api.updateItem(current).catch(() => {});
+        },
+        redo: async () => {
+          setSnapshot((prev) => ({ ...prev, items: prev.items.map((x) => (x.id === itemId ? updated : x)) }));
+          await api.updateItem(updated).catch(() => {});
+        }
+      });
+      notify(nextDone ? 'Etapa concluída' : 'Etapa reaberta', toggledLabel, nextDone ? 'success' : 'default');
+    },
+    [snapshot.items, notify, pushHistory]
   );
 
   const toggleItemStarred = useCallback(
@@ -1879,6 +1928,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       saveItem,
       deleteItem,
       toggleItemCompleted,
+      toggleChecklistItemCompleted,
       toggleItemStarred,
       moveItemToColumn,
       reorderKanbanColumnItems,
@@ -1913,7 +1963,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       loading, refreshing, refreshWorkspace, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, showCalendarProjects, setShowCalendarProjects, calendarLayers, updateCalendarLayer, typeColors, setTypeColor, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen, syncModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, editingEventOccurrenceDate, newEventDate, openEventModal, openNewEventModal, closeEventModal,
-      saveItem, deleteItem, toggleItemCompleted, toggleItemStarred, moveItemToColumn, reorderKanbanColumnItems, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,
+      saveItem, deleteItem, toggleItemCompleted, toggleChecklistItemCompleted, toggleItemStarred, moveItemToColumn, reorderKanbanColumnItems, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,
       clearAllItemsAndEvents,
       createList, updateList, reorderLists, deleteList, createColumn, updateColumn, deleteColumn, undo, redo, toasts, notify, dismissToast,
       notifications, unreadNotificationCount, refreshNotifications, recordNotification, markNotificationRead, markAllNotificationsRead, deleteNotificationEntry, clearNotificationHistory

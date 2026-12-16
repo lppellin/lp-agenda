@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type {
   CalendarEvent,
   Checklist,
+  ChecklistItem,
   ItemComment,
   KanbanColumn,
   NotificationHistoryEntry,
@@ -110,7 +111,7 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
 
   const [listsRes, colsRes, itemsRes, checklistsRes, clItemsRes, commentsRes, eventsRes] = await Promise.all([
     db.prepare('SELECT id, name, color, position FROM task_lists ORDER BY position ASC, created_at ASC').all<TaskList>(),
-    db.prepare('SELECT id, name, color, position, show_in_tracking FROM kanban_columns ORDER BY position ASC, created_at ASC').all<Record<string, unknown>>(),
+    db.prepare('SELECT id, name, color, bg_color, position, show_in_tracking FROM kanban_columns ORDER BY position ASC, created_at ASC').all<Record<string, unknown>>(),
     db.prepare('SELECT * FROM items ORDER BY created_at DESC').all<Record<string, unknown>>(),
     db.prepare('SELECT * FROM checklists ORDER BY position ASC').all<Record<string, unknown>>(),
     db.prepare('SELECT * FROM checklist_items ORDER BY position ASC').all<Record<string, unknown>>(),
@@ -118,11 +119,24 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
     db.prepare('SELECT * FROM calendar_events ORDER BY date ASC, start_time ASC').all<Record<string, unknown>>()
   ]);
 
-  const clItemsByChecklist = new Map<string, { id: string; text: string; done: boolean }[]>();
+  const clItemsByChecklist = new Map<string, ChecklistItem[]>();
   for (const row of clItemsRes.results || []) {
     const cid = String(row.checklist_id);
     const arr = clItemsByChecklist.get(cid) || [];
-    arr.push({ id: String(row.id), text: String(row.text), done: Boolean(row.done) });
+    const reminderEnabled = Boolean(row.reminder_enabled);
+    const reminderAt = row.reminder_at ? String(row.reminder_at) : '';
+    arr.push({
+      id: String(row.id),
+      text: String(row.text),
+      done: Boolean(row.done),
+      ...(reminderEnabled && reminderAt
+        ? {
+            reminderEnabled: true,
+            reminderAt,
+            reminderAllDay: Boolean(row.reminder_all_day)
+          }
+        : {})
+    });
     clItemsByChecklist.set(cid, arr);
   }
 
@@ -209,6 +223,7 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
     id: String(row.id),
     name: String(row.name),
     color: String(row.color || '#475569'),
+    bgColor: row.bg_color ? String(row.bg_color) : '',
     position: Number(row.position || 0),
     showInTracking: Boolean(row.show_in_tracking)
   }));
@@ -440,33 +455,90 @@ app.delete('/api/items/:id', async (c) => {
 });
 
 async function replaceItemChildren(db: D1Database, item: TaskItem) {
+  const existingSentMap = new Map<string, { reminderAt: string; reminderAllDay: boolean; reminderSent: number }>();
+  try {
+    const existingRows = await db
+      .prepare(
+        `SELECT ci.id, ci.reminder_at, ci.reminder_all_day, ci.reminder_sent
+         FROM checklist_items ci
+         JOIN checklists c ON c.id = ci.checklist_id
+         WHERE c.item_id = ?`
+      )
+      .bind(item.id)
+      .all<{ id: string; reminder_at: string | null; reminder_all_day: number; reminder_sent: number }>();
+    for (const r of existingRows.results || []) {
+      existingSentMap.set(String(r.id), {
+        reminderAt: r.reminder_at ? String(r.reminder_at) : '',
+        reminderAllDay: Boolean(r.reminder_all_day),
+        reminderSent: Number(r.reminder_sent || 0)
+      });
+    }
+  } catch {
+    // Migration 0010 may not be applied yet
+  }
+
   await db.prepare('DELETE FROM checklists WHERE item_id = ?').bind(item.id).run();
   await db.prepare('DELETE FROM comments WHERE item_id = ?').bind(item.id).run();
 
-  const stmts: D1PreparedStatement[] = [];
-  (item.checklists || []).forEach((cl, clIdx) => {
-    stmts.push(
-      db.prepare('INSERT INTO checklists (id, item_id, title, position) VALUES (?, ?, ?, ?)').bind(cl.id, item.id, cl.title, clIdx)
-    );
-    (cl.items || []).forEach((ci, ciIdx) => {
+  const buildStmts = (withReminders: boolean): D1PreparedStatement[] => {
+    const stmts: D1PreparedStatement[] = [];
+    (item.checklists || []).forEach((cl, clIdx) => {
+      stmts.push(
+        db.prepare('INSERT INTO checklists (id, item_id, title, position) VALUES (?, ?, ?, ?)').bind(cl.id, item.id, cl.title, clIdx)
+      );
+      (cl.items || []).forEach((ci, ciIdx) => {
+        if (withReminders) {
+          const remEnabled = Boolean(ci.reminderEnabled && ci.reminderAt);
+          const remAt = remEnabled ? ci.reminderAt || null : null;
+          const remAllDay = remEnabled && ci.reminderAllDay ? 1 : 0;
+          const prev = existingSentMap.get(ci.id);
+          const keepSent =
+            remEnabled &&
+            prev &&
+            prev.reminderSent === 1 &&
+            prev.reminderAt === (remAt || '') &&
+            prev.reminderAllDay === Boolean(remAllDay)
+              ? 1
+              : 0;
+          stmts.push(
+            db
+              .prepare(
+                `INSERT INTO checklist_items
+                  (id, checklist_id, text, done, position, reminder_enabled, reminder_at, reminder_all_day, reminder_sent)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              )
+              .bind(ci.id, cl.id, ci.text, ci.done ? 1 : 0, ciIdx, remEnabled ? 1 : 0, remAt, remAllDay, keepSent)
+          );
+        } else {
+          stmts.push(
+            db
+              .prepare('INSERT INTO checklist_items (id, checklist_id, text, done, position) VALUES (?, ?, ?, ?, ?)')
+              .bind(ci.id, cl.id, ci.text, ci.done ? 1 : 0, ciIdx)
+          );
+        }
+      });
+    });
+
+    (item.comments || []).forEach((cm) => {
       stmts.push(
         db
-          .prepare('INSERT INTO checklist_items (id, checklist_id, text, done, position) VALUES (?, ?, ?, ?, ?)')
-          .bind(ci.id, cl.id, ci.text, ci.done ? 1 : 0, ciIdx)
+          .prepare('INSERT INTO comments (id, item_id, author, body_md, created_at) VALUES (?, ?, ?, ?, ?)')
+          .bind(cm.id, item.id, cm.author || 'Você', cm.text, cm.createdAt || new Date().toISOString())
       );
     });
-  });
+    return stmts;
+  };
 
-  (item.comments || []).forEach((cm) => {
-    stmts.push(
-      db
-        .prepare('INSERT INTO comments (id, item_id, author, body_md, created_at) VALUES (?, ?, ?, ?, ?)')
-        .bind(cm.id, item.id, cm.author || 'Você', cm.text, cm.createdAt || new Date().toISOString())
-    );
-  });
-
+  const stmts = buildStmts(true);
   if (stmts.length > 0) {
-    await db.batch(stmts);
+    try {
+      await db.batch(stmts);
+    } catch {
+      const fallbackStmts = buildStmts(false);
+      if (fallbackStmts.length > 0) {
+        await db.batch(fallbackStmts);
+      }
+    }
   }
 }
 
@@ -711,21 +783,23 @@ app.delete('/api/lists/:id', async (c) => {
 app.post('/api/columns', async (c) => {
   const col = await c.req.json<KanbanColumn>();
   const showInTracking = Boolean(col.showInTracking);
-  await c.env.DB.prepare('INSERT INTO kanban_columns (id, name, color, position, show_in_tracking) VALUES (?, ?, ?, ?, ?)')
-    .bind(col.id, col.name, col.color || '#475569', col.position || 0, showInTracking ? 1 : 0)
+  const bgColor = col.bgColor || '';
+  await c.env.DB.prepare('INSERT INTO kanban_columns (id, name, color, bg_color, position, show_in_tracking) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(col.id, col.name, col.color || '#475569', bgColor, col.position || 0, showInTracking ? 1 : 0)
     .run();
   await upsertSearchIndex(c.env.DB, 'column', col.id, col.name, 'coluna kanban');
-  return c.json({ ...col, showInTracking }, 201);
+  return c.json({ ...col, bgColor, showInTracking }, 201);
 });
 
 app.put('/api/columns/:id', async (c) => {
   const id = c.req.param('id');
   const col = await c.req.json<Partial<KanbanColumn>>();
   const showInTrackingParam = col.showInTracking === undefined ? null : col.showInTracking ? 1 : 0;
+  const bgColorParam = col.bgColor === undefined ? null : col.bgColor;
   await c.env.DB.prepare(
-    'UPDATE kanban_columns SET name = ?, color = ?, show_in_tracking = COALESCE(?, show_in_tracking) WHERE id = ?'
+    'UPDATE kanban_columns SET name = ?, color = ?, bg_color = COALESCE(?, bg_color), show_in_tracking = COALESCE(?, show_in_tracking) WHERE id = ?'
   )
-    .bind(col.name || 'Sem nome', col.color || '#475569', showInTrackingParam, id)
+    .bind(col.name || 'Sem nome', col.color || '#475569', bgColorParam, showInTrackingParam, id)
     .run();
   await upsertSearchIndex(c.env.DB, 'column', id, col.name || '', 'coluna kanban');
   return c.json({ id, ...col });
@@ -1268,6 +1342,51 @@ export default {
       await env.DB.batch(
         due.results.map((row) => env.DB.prepare('UPDATE items SET reminder_sent = 1 WHERE id = ?').bind(row.id))
       );
+    }
+
+    // Also dispatch due standalone reminders on checklist items
+    try {
+      const dueChecklistItems = await env.DB.prepare(
+        `SELECT ci.id, ci.text, ci.reminder_at, i.id as item_id, i.title as item_title
+         FROM checklist_items ci
+         JOIN checklists c ON c.id = ci.checklist_id
+         JOIN items i ON i.id = c.item_id
+         WHERE i.completed = 0 AND ci.done = 0 AND ci.reminder_enabled = 1 AND ci.reminder_sent = 0
+           AND ci.reminder_at IS NOT NULL AND ci.reminder_at != ''
+           AND (
+             (COALESCE(ci.reminder_all_day, 0) = 0 AND ci.reminder_at <= ?)
+             OR (COALESCE(ci.reminder_all_day, 0) = 1 AND (substr(ci.reminder_at, 1, 10) || 'T09:00') <= ?)
+           )`
+      )
+        .bind(nowLocalIso, nowLocalIso)
+        .all<{ id: string; text: string; reminder_at: string; item_id: string; item_title: string }>();
+
+      if (dueChecklistItems.results && dueChecklistItems.results.length > 0) {
+        for (const row of dueChecklistItems.results) {
+          const url = `/?item=${encodeURIComponent(row.item_id)}`;
+          await broadcastPush(env.DB, env, {
+            title: row.text,
+            body: row.item_title,
+            url,
+            tag: `reminder-ci-${row.id}`
+          });
+          await recordNotificationHistory(env.DB, {
+            title: row.text,
+            body: `Etapa de ${row.item_title}`,
+            source: 'reminder',
+            itemId: row.item_id,
+            url
+          });
+        }
+
+        await env.DB.batch(
+          dueChecklistItems.results.map((row) =>
+            env.DB.prepare('UPDATE checklist_items SET reminder_sent = 1 WHERE id = ?').bind(row.id)
+          )
+        );
+      }
+    } catch {
+      // ignore if migration 0010 not applied yet
     }
   }
 };

@@ -5,7 +5,12 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from '../modals/ModalDialog';
 import { TodayAgendaSections } from '../../features/home/TodayAgendaSections';
 import { isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
-import { expandEventsForDate, expandTasksForDate } from '../../utils/recurrence';
+import {
+  expandChecklistRemindersForDate,
+  expandEventsForDate,
+  expandTasksForDate,
+  getOverdueChecklistReminders
+} from '../../utils/recurrence';
 
 const EDGE_SWIPE_ZONE_PX = 32;
 const SWIPE_OPEN_THRESHOLD_PX = 42;
@@ -106,8 +111,12 @@ export function RightTodayPanel() {
   const todayBadgeCount = useMemo(() => {
     const todayEvents = expandEventsForDate(events, todayStr).length;
     const todayTasks = expandTasksForDate(items, todayStr).filter((t) => !t.item.completed).length;
+    const todayChecklistItems = expandChecklistRemindersForDate(items, todayStr).filter(
+      (c) => !c.checklistItem.done
+    ).length;
     const overdueCount = items.filter((i) => isOverdue(i)).length;
-    return todayEvents + todayTasks + overdueCount;
+    const overdueChecklistCount = getOverdueChecklistReminders(items, today).length;
+    return todayEvents + todayTasks + todayChecklistItems + overdueCount + overdueChecklistCount;
   }, [events, items, todayStr]);
 
   if (isHomeRoute) return null;

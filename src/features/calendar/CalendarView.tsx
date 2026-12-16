@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   Calendar,
@@ -17,9 +18,22 @@ import { MobileCreateSheet } from '../../components/modals/MobileCreateSheet';
 import { AgendaItemCard } from '../../components/ui/AgendaItemCard';
 import { MiniCalendar } from '../../components/ui/MiniCalendar';
 import { NewItemMenuButton } from '../../components/ui/NewItemMenuButton';
-import { getReminderStatus, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
+import {
+  getChecklistItemReminderStatus,
+  getReminderStatus,
+  MONTHS_PT,
+  toDateStr,
+  WEEKDAYS_SHORT
+} from '../../utils/dates';
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
-import { expandEventsForDate, expandTasksForDate, type ExpandedCalendarEvent } from '../../utils/recurrence';
+import {
+  checklistReminderToCardTask,
+  expandChecklistRemindersForDate,
+  expandEventsForDate,
+  expandTasksForDate,
+  type ExpandedCalendarEvent,
+  type ExpandedChecklistReminder
+} from '../../utils/recurrence';
 import { shouldIgnoreSingleKeyShortcut } from '../../utils/shortcuts';
 import { usePresence } from '../../utils/usePresence';
 
@@ -34,6 +48,12 @@ type CalEntry =
       isProjectedOccurrence: boolean;
       isRecurring: boolean;
       occurrenceDate: string;
+    }
+  | {
+      kind: 'checklist';
+      time: string;
+      allDay: boolean;
+      raw: ExpandedChecklistReminder;
     };
 
 export function CalendarView() {
@@ -55,6 +75,7 @@ export function CalendarView() {
     openEventModal,
     openItemModal,
     toggleItemCompleted,
+    toggleChecklistItemCompleted,
     toggleItemStarred
   } = useWorkspace();
 
@@ -151,6 +172,16 @@ export function CalendarView() {
           });
         });
       }
+      if (showCalendarProjects) {
+        expandChecklistRemindersForDate(items, dateStr).forEach((clRem) => {
+          out.push({
+            kind: 'checklist',
+            time: clRem.time,
+            allDay: clRem.allDay,
+            raw: clRem
+          });
+        });
+      }
       return out.sort((a, b) => {
         if (a.kind === 'holiday' && b.kind !== 'holiday') return -1;
         if (b.kind === 'holiday' && a.kind !== 'holiday') return 1;
@@ -164,7 +195,7 @@ export function CalendarView() {
     if (getEntriesForDate(dateStr).length > 0) {
       setDayDetailDate(dateStr);
     } else {
-      setQuickDate(dateStr);
+      flushSync(() => setQuickDate(dateStr));
     }
   };
 
@@ -196,13 +227,24 @@ export function CalendarView() {
         stopMomentumAndScroll(container, { left: 0 });
         return;
       }
-      const desired = target.offsetLeft - (container.clientWidth - target.clientWidth) / 2;
+      const containerRect = container.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const targetLeftInScroll = targetRect.left - containerRect.left + container.scrollLeft;
+      const desired = targetLeftInScroll - (container.clientWidth - targetRect.width) / 2;
       stopMomentumAndScroll(container, { left: Math.max(0, Math.min(maxScroll, desired)) });
     } else if (view === 'agenda') {
       const container = agendaScrollRef.current;
       const target = todayAgendaRef.current;
       if (!container) return;
-      stopMomentumAndScroll(container, { top: target ? target.offsetTop : 0 });
+      if (!target) {
+        stopMomentumAndScroll(container, { top: 0 });
+        return;
+      }
+      const containerRect = container.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const targetTopInScroll = targetRect.top - containerRect.top + container.scrollTop;
+      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+      stopMomentumAndScroll(container, { top: Math.max(0, Math.min(maxScroll, targetTopInScroll)) });
     } else if (view === 'day') {
       stopMomentumAndScroll(dayScrollRef.current, { top: 0 });
     } else if (view === 'month') {
@@ -311,6 +353,14 @@ export function CalendarView() {
     },
     [view, setCursor]
   );
+
+  useEffect(() => {
+    const handleGoToday = () => {
+      navigatePeriod('today');
+    };
+    window.addEventListener('lp-calendar-go-today', handleGoToday);
+    return () => window.removeEventListener('lp-calendar-go-today', handleGoToday);
+  }, [navigatePeriod]);
 
   const handlePeriodTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length !== 1) return;
@@ -447,6 +497,34 @@ export function CalendarView() {
       );
     }
 
+    if (entry.kind === 'checklist') {
+      const { project, checklistId, checklistItem } = entry.raw;
+      const status = getChecklistItemReminderStatus(checklistItem);
+      return (
+        <AgendaItemCard
+          key={`${prefix}ci_${project.id}_${checklistItem.id}_${entry.raw.occurrenceDate}`}
+          variant="task"
+          task={checklistReminderToCardTask(entry.raw)}
+          subtitle={project.title}
+          color={getItemEffectiveColor(project, typeColors)}
+          to={`/calendario?item=${encodeURIComponent(project.id)}`}
+          timeLabel={entry.allDay ? 'Dia inteiro' : entry.time}
+          timeTone={status === 'overdue' ? 'danger' : status === 'past-time' ? 'warn' : 'default'}
+          isOverdueTone={status === 'overdue'}
+          isSelected={editingItemId === project.id}
+          showChecklist={false}
+          showComments={false}
+          showStar={false}
+          stopPropagation={stopPropagation}
+          onOpen={() => {
+            opts?.onBeforeOpen?.();
+            openItemModal(project.id);
+          }}
+          onToggleComplete={() => void toggleChecklistItemCompleted(project.id, checklistId, checklistItem.id)}
+        />
+      );
+    }
+
     const task = entry.raw;
     const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
     return (
@@ -534,7 +612,9 @@ export function CalendarView() {
               ? getEventEffectiveColor(e.raw, typeColors)
               : e.kind === 'holiday'
                 ? holidayColor
-                : getItemEffectiveColor(e.raw, typeColors)
+                : e.kind === 'checklist'
+                  ? getItemEffectiveColor(e.raw.project, typeColors)
+                  : getItemEffectiveColor(e.raw, typeColors)
           );
 
           return (
@@ -631,6 +711,41 @@ export function CalendarView() {
                   );
                 }
 
+                if (entry.kind === 'checklist') {
+                  const { project, checklistItem } = entry.raw;
+                  const status = getChecklistItemReminderStatus(checklistItem);
+                  const itemColor = getItemEffectiveColor(project, typeColors);
+                  return (
+                    <Link
+                      key={`ci_${project.id}_${checklistItem.id}_${entry.raw.occurrenceDate}`}
+                      to={`/calendario?item=${encodeURIComponent(project.id)}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!e.ctrlKey && !e.metaKey && e.button === 0) {
+                          e.preventDefault();
+                          openItemModal(project.id);
+                        }
+                      }}
+                      className={`cal-ev-line ${status === 'overdue' ? 'is-late' : ''} ${checklistItem.done ? 'is-done' : ''}`}
+                      title={`${checklistItem.text} (${project.title})`}
+                    >
+                      <span
+                        style={{
+                          width: 10,
+                          height: 10,
+                          borderRadius: 3,
+                          border: `1.5px solid ${status === 'overdue' ? 'var(--error)' : itemColor}`,
+                          flexShrink: 0,
+                          background: checklistItem.done ? itemColor : 'transparent'
+                        }}
+                        aria-hidden="true"
+                      />
+                      {!entry.allDay && <span className="ev-t">{entry.time}</span>}
+                      <span className="ev-n">{checklistItem.text}</span>
+                    </Link>
+                  );
+                }
+
                 const task = entry.raw;
                 const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
                 return (
@@ -677,7 +792,7 @@ export function CalendarView() {
           <button
             type="button"
             className="clean-group-act"
-            onClick={() => setQuickDate(selectedMonthDate)}
+            onClick={() => flushSync(() => setQuickDate(selectedMonthDate))}
           >
             + Novo
           </button>
@@ -767,7 +882,7 @@ export function CalendarView() {
                       type="button"
                       className="clean-icon-btn"
                       style={{ width: 26, height: 26 }}
-                      onClick={() => setQuickDate(day.str)}
+                      onClick={() => flushSync(() => setQuickDate(day.str))}
                       aria-label={`Adicionar em ${day.date.getDate()}/${day.date.getMonth() + 1}`}
                     >
                       <Plus size={14} aria-hidden="true" />
@@ -901,11 +1016,30 @@ export function CalendarView() {
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      {/* Desktop Calendar Header */}
+      {/* Desktop Calendar Header (Tappable month title opens mini-month outside monthly view) */}
       <header className="cal-clean-head desktop-only">
-        <button type="button" className="clean-btn outline" onClick={() => navigatePeriod('today')}>
-          Hoje
-        </button>
+        {view === 'month' ? (
+          <h1>{periodTitle}</h1>
+        ) : (
+          <button
+            type="button"
+            className="cal-title-toggle"
+            aria-expanded={mobileMiniOpen}
+            onClick={() => setMobileMiniOpen((o) => !o)}
+          >
+            <h1>{periodTitle}</h1>
+            <ChevronDown
+              size={18}
+              color="var(--muted)"
+              style={{
+                flexShrink: 0,
+                transform: mobileMiniOpen ? 'rotate(180deg)' : 'none',
+                transition: 'transform 180ms ease-out'
+              }}
+              aria-hidden="true"
+            />
+          </button>
+        )}
         <button
           type="button"
           className="clean-icon-btn"
@@ -922,9 +1056,11 @@ export function CalendarView() {
         >
           <ChevronRight size={17} aria-hidden="true" />
         </button>
-        <h1>{periodTitle}</h1>
 
         <div className="clean-view-actions">
+          <button type="button" className="clean-btn outline" onClick={() => navigatePeriod('today')}>
+            Hoje
+          </button>
           <div className="clean-seg" role="group" aria-label="Visualização do calendário">
             {viewOptions.map((opt) => (
               <button
@@ -1057,22 +1193,24 @@ export function CalendarView() {
         </div>
       </header>
 
-      {/* Mobile collapsible Mini-Month (not needed in monthly view) */}
+      {/* Collapsible Mini-Month (not needed in monthly view) */}
       {view !== 'month' && (
         <div className={`mobile-mini-cal-drawer ${mobileMiniOpen ? 'open' : ''}`} inert={!mobileMiniOpen}>
-          <div style={{ padding: '0 12px 8px', width: '100%' }}>
-            <MiniCalendar
-              cursor={cursor}
-              weekStartsOn={weekStartsOn}
-              activeDates={activeMonthDates}
-              onSelectDate={(d) => {
-                setCursor(d);
-                setMobileMiniOpen(false);
-              }}
-              onChangeMonth={(delta) =>
-                setCursor((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1))
-              }
-            />
+          <div className="mini-cal-drawer-inner">
+            <div className="mini-cal-drawer-pad">
+              <MiniCalendar
+                cursor={cursor}
+                weekStartsOn={weekStartsOn}
+                activeDates={activeMonthDates}
+                onSelectDate={(d) => {
+                  setCursor(d);
+                  setMobileMiniOpen(false);
+                }}
+                onChangeMonth={(delta) =>
+                  setCursor((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1))
+                }
+              />
+            </div>
           </div>
         </div>
       )}
@@ -1102,7 +1240,7 @@ export function CalendarView() {
               onClick={() => {
                 const d = dayDetailDate;
                 setDayDetailDate(null);
-                if (d) setQuickDate(d);
+                if (d) flushSync(() => setQuickDate(d));
               }}
             >
               <Plus size={14} aria-hidden="true" /> Novo

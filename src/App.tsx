@@ -169,11 +169,11 @@ function RouteTitleSync() {
   const { lists } = useWorkspace();
 
   useEffect(() => {
-    let title = 'Home — LP Agenda';
+    let title = 'Home - LP Agenda';
     if (pathname.startsWith('/calendario')) {
-      title = 'Calendário — LP Agenda';
+      title = 'Calendário - LP Agenda';
     } else if (pathname.startsWith('/kanban')) {
-      title = 'Quadro — LP Agenda';
+      title = 'Quadro - LP Agenda';
     } else if (pathname.startsWith('/tarefas')) {
       const segment = pathname.split('/')[2];
       const smartLabels: Record<string, string> = {
@@ -185,7 +185,7 @@ function RouteTitleSync() {
       };
       const customName = segment ? lists.find((l) => l.id === decodeURIComponent(segment))?.name : undefined;
       const label = customName || (segment ? smartLabels[segment] : undefined) || 'Tarefas';
-      title = `${label} — LP Agenda`;
+      title = `${label} - LP Agenda`;
     }
     document.title = title;
   }, [pathname, lists]);

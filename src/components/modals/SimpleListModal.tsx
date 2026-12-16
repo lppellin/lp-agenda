@@ -13,6 +13,8 @@ interface SimpleListModalProps {
   initialName?: string;
   initialColor?: string;
   defaultColor?: string;
+  colorLabel?: string;
+  allowEmptyDefault?: boolean;
   showColor?: boolean;
   checkboxLabel?: string;
   checkboxHelp?: string;
@@ -31,6 +33,8 @@ export function SimpleListModal({
   initialName = '',
   initialColor = '#2563eb',
   defaultColor,
+  colorLabel = 'Cor',
+  allowEmptyDefault = false,
   showColor = true,
   checkboxLabel,
   checkboxHelp,
@@ -40,7 +44,8 @@ export function SimpleListModal({
   onDelete,
   deleteLabel = 'Excluir'
 }: SimpleListModalProps) {
-  const resolvedDefaultColor = defaultColor || initialColor || COLOR_PALETTE[0]?.hex || '#2563eb';
+  const resolvedDefaultColor =
+    defaultColor || (allowEmptyDefault ? 'var(--surface-quiet)' : initialColor || COLOR_PALETTE[0]?.hex || '#2563eb');
   const [name, setName] = useState(initialName);
   const [color, setColor] = useState(initialColor);
   const [checked, setChecked] = useState(initialChecked);
@@ -106,14 +111,18 @@ export function SimpleListModal({
             <div>
               <div style={{ marginBottom: 6 }}>
                 <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>
-                  Cor
+                  {colorLabel}
                 </span>
               </div>
               <ColorSwatchPicker
                 value={color}
                 onChange={setColor}
-                ariaLabel="Cor"
-                defaultOption={{ label: 'Padrão', color: resolvedDefaultColor, hex: resolvedDefaultColor }}
+                ariaLabel={colorLabel}
+                defaultOption={{
+                  label: 'Padrão',
+                  color: resolvedDefaultColor,
+                  hex: allowEmptyDefault ? '' : resolvedDefaultColor
+                }}
               />
             </div>
           )}

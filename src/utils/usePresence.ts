@@ -11,17 +11,17 @@ export function usePresence(open: boolean, exitDurationMs = 150): {
   mounted: boolean;
   state: PresenceState;
 } {
-  const [mounted, setMounted] = useState(open);
-  const [state, setState] = useState<PresenceState>(open ? 'entering' : 'exiting');
+  const [exiting, setExiting] = useState(open);
+  const [entered, setEntered] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setMounted(true);
-      setState('entering');
+      setExiting(true);
+      setEntered(false);
       let raf2 = 0;
       const raf1 = requestAnimationFrame(() => {
         raf2 = requestAnimationFrame(() => {
-          setState('entered');
+          setEntered(true);
         });
       });
       return () => {
@@ -30,17 +30,19 @@ export function usePresence(open: boolean, exitDurationMs = 150): {
       };
     }
 
-    if (!mounted) return;
-    setState('exiting');
+    setEntered(false);
+    if (!exiting) return;
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const delay = reduced ? 0 : exitDurationMs;
     const timer = window.setTimeout(() => {
-      setMounted(false);
+      setExiting(false);
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [open, exitDurationMs, mounted]);
+  }, [open, exitDurationMs, exiting]);
 
+  const mounted = open || exiting;
+  const state: PresenceState = !open ? 'exiting' : entered ? 'entered' : 'entering';
   return { mounted, state };
 }

@@ -13,8 +13,6 @@ import {
   Inbox,
   Kanban,
   List,
-  PanelLeftClose,
-  PanelLeftOpen,
   Pencil,
   Plus,
   Search,
@@ -44,6 +42,15 @@ const MOBILE_NAV_ITEMS = [
   { to: '/tarefas', mobileLabel: 'Tarefas', icon: Inbox, match: (p: string) => p.startsWith('/tarefas') },
   { to: '/kanban', mobileLabel: 'Quadro', icon: Kanban, match: (p: string) => p.startsWith('/kanban') }
 ];
+
+function handleActiveNavClick(active: boolean, to: string) {
+  if (!active) return;
+  if (to === '/') {
+    window.dispatchEvent(new CustomEvent('lp-home-go-today'));
+  } else if (to === '/calendario') {
+    window.dispatchEvent(new CustomEvent('lp-calendar-go-today'));
+  }
+}
 
 export function LeftNavRail() {
   const { pathname } = useLocation();
@@ -214,41 +221,17 @@ export function LeftNavRail() {
                     aria-label={item.label}
                     aria-current={active ? 'page' : undefined}
                     title={item.shortcut ? `${item.label} (${item.shortcut})` : item.label}
+                    onClick={() => handleActiveNavClick(active, item.to)}
                   >
                     <Icon size={17} strokeWidth={active ? 2 : 1.75} aria-hidden="true" />
                   </Link>
                 );
               })}
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: '100%' }}>
-              <button
-                type="button"
-                className="nav-item nav-item-icon-only"
-                style={{ border: 0, background: 'transparent', cursor: 'pointer' }}
-                aria-label="Expandir barra lateral"
-                title="Expandir barra lateral (Ctrl+B)"
-                onClick={() => setLeftSidebarOpen(true)}
-              >
-                <PanelLeftOpen size={16} aria-hidden="true" />
-              </button>
-            </div>
           </div>
         ) : (
           <>
-            <AccountMenuControls
-              placement="sidebar"
-              trailingAction={
-                <button
-                  type="button"
-                  className="clean-icon-btn"
-                  aria-label="Recolher barra lateral"
-                  title="Recolher barra lateral (Ctrl+B)"
-                  onClick={() => setLeftSidebarOpen(false)}
-                >
-                  <PanelLeftClose size={15} aria-hidden="true" />
-                </button>
-              }
-            />
+            <AccountMenuControls placement="sidebar" />
 
             <button
               type="button"
@@ -275,6 +258,7 @@ export function LeftNavRail() {
                       className={`nav-item ${active ? 'active' : ''}`}
                       aria-current={active ? 'page' : undefined}
                       title={item.shortcut ? `${item.label} (${item.shortcut})` : item.label}
+                      onClick={() => handleActiveNavClick(active, item.to)}
                     >
                       <span className="nav-item-left">
                         <Icon size={16} strokeWidth={active ? 2 : 1.75} aria-hidden="true" />
@@ -711,6 +695,7 @@ export function MobileBottomNav() {
                 to={item.to}
                 aria-current={active ? 'page' : undefined}
                 className={`mobile-nav-item ${active ? 'active' : ''}`}
+                onClick={() => handleActiveNavClick(active, item.to)}
               >
                 <span className="mobile-nav-pill">
                   <Icon size={20} strokeWidth={active ? 2.1 : 1.75} aria-hidden="true" />

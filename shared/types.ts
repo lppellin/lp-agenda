@@ -9,6 +9,7 @@ export interface KanbanColumn {
   id: string;
   name: string;
   color: string;
+  bgColor?: string;
   position: number;
   showInTracking: boolean;
 }
@@ -17,6 +18,9 @@ export interface ChecklistItem {
   id: string;
   text: string;
   done: boolean;
+  reminderEnabled?: boolean;
+  reminderAt?: string;
+  reminderAllDay?: boolean;
 }
 
 export interface Checklist {

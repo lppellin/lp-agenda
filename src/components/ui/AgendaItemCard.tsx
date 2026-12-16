@@ -1,6 +1,6 @@
 import type React from 'react';
 import { Link } from 'react-router-dom';
-import { Check, CheckSquare, MessageSquare, Repeat, Star } from 'lucide-react';
+import { AlertCircle, Calendar, Check, CheckSquare, FolderKanban, MessageSquare, Repeat, Star } from 'lucide-react';
 import {
   getEventEffectiveColor,
   getItemEffectiveColor,
@@ -34,6 +34,7 @@ export interface EventCardProps {
 export interface TaskCardProps {
   variant: 'task';
   task: TaskItem;
+  subtitle?: string;
   color?: string;
   to?: string;
   timeLabel?: string | null;
@@ -94,8 +95,15 @@ export function AgendaItemCard(props: AgendaItemCardProps) {
         style={{ '--ev-c': effectiveColor } as React.CSSProperties}
         title={`${holiday.name} — ${holiday.description}`}
       >
-        <span className="sched-block-title">{holiday.name}</span>
-        {label && <span className="sched-block-time">{label}</span>}
+        <div className="sched-block-row">
+          <span className="sched-block-leading-icon" aria-hidden="true">
+            <Calendar size={15} strokeWidth={1.75} />
+          </span>
+          <span className="sched-block-link">
+            <span className="sched-block-title">{holiday.name}</span>
+            {label && <span className="sched-block-time">{label}</span>}
+          </span>
+        </div>
       </div>
     );
   }
@@ -128,24 +136,32 @@ export function AgendaItemCard(props: AgendaItemCardProps) {
         className={`sched-block${event.allDay ? ' is-allday' : ''}${isPast ? ' is-past' : ''}${className ? ` ${className}` : ''}`}
         style={{ '--ev-c': effectiveColor } as React.CSSProperties}
       >
-        <span className="sched-block-title">{event.title}</span>
-        {(resolvedTime || event.isRecurringInstance) && (
-          <span className="sched-block-time">
-            {resolvedTime}
-            {event.isRecurringInstance && (
-              <span className="sched-block-rec">
-                {resolvedTime ? ' · ' : ''}
-                <Repeat size={11} aria-hidden="true" />
+        <div className="sched-block-row">
+          <span className="sched-block-leading-icon" aria-hidden="true">
+            <Calendar size={15} strokeWidth={1.75} />
+          </span>
+          <span className="sched-block-link">
+            <span className="sched-block-title">{event.title}</span>
+            {(resolvedTime || event.isRecurringInstance) && (
+              <span className="sched-block-time">
+                {resolvedTime}
+                {event.isRecurringInstance && (
+                  <span className="sched-block-rec">
+                    {resolvedTime ? ' · ' : ''}
+                    <Repeat size={11} aria-hidden="true" />
+                  </span>
+                )}
               </span>
             )}
           </span>
-        )}
+        </div>
       </Link>
     );
   }
 
   const {
     task,
+    subtitle,
     color,
     to,
     timeLabel,
@@ -179,7 +195,7 @@ export function AgendaItemCard(props: AgendaItemCardProps) {
   const stats = showChecklist ? getChecklistStats(task) : { done: 0, total: 0, pct: 0 };
   const recurring = isRecurring !== undefined ? isRecurring : isRecurringTask(task);
   const commentCount = showComments ? task.comments.length : 0;
-  const hasMeta = Boolean(timeLabel || stats.total > 0 || commentCount > 0 || recurring);
+  const hasMeta = Boolean(timeLabel || subtitle || stats.total > 0 || commentCount > 0 || recurring);
   const href = to || `/?item=${encodeURIComponent(task.id)}`;
 
   const dropClass =
@@ -240,6 +256,12 @@ export function AgendaItemCard(props: AgendaItemCardProps) {
                 {timeLabel}
               </span>
             )}
+            {subtitle && (
+              <span className="clean-row-meta-item">
+                <FolderKanban size={11} aria-hidden="true" />
+                {subtitle}
+              </span>
+            )}
             {stats.total > 0 && (
               <span className="clean-row-meta-item tabular">
                 <CheckSquare size={11} aria-hidden="true" />
@@ -257,8 +279,13 @@ export function AgendaItemCard(props: AgendaItemCardProps) {
         )}
       </Link>
 
-      {(extraActions || (showStar && onToggleStar)) && (
+      {((isOverdueTone || timeTone === 'danger') && !task.completed) || extraActions || (showStar && onToggleStar) ? (
         <div className="sched-block-actions">
+          {(isOverdueTone || timeTone === 'danger') && !task.completed && (
+            <span className="sched-block-overdue-icon" title="Atrasado" aria-label="Atrasado">
+              <AlertCircle size={13} strokeWidth={2.3} aria-hidden="true" />
+            </span>
+          )}
           {extraActions}
           {showStar && onToggleStar && (
             <button
@@ -276,7 +303,7 @@ export function AgendaItemCard(props: AgendaItemCardProps) {
             </button>
           )}
         </div>
-      )}
+      ) : null}
     </div>
   );
 

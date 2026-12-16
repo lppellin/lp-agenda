@@ -11,7 +11,7 @@ export interface SelectOption {
 interface CustomSelectProps {
   id?: string;
   value: string;
-  options: SelectOption[];
+  options: readonly SelectOption[];
   onChange: (value: string) => void;
   ariaLabel?: string;
   disabled?: boolean;
@@ -36,11 +36,26 @@ export function CustomSelect({
   const [open, setOpen] = useState(false);
   const [openUp, setOpenUp] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 959px)').matches : false
+  );
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
-  const { mounted, state } = usePresence(open, 150);
+  const { mounted, state } = usePresence(open && !isMobile, 150);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 959px)');
+    const sync = () => {
+      setIsMobile(mq.matches);
+      if (mq.matches) setOpen(false);
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   const selectedIdx = Math.max(0, options.findIndex((o) => o.value === value));
   const selected = options.find((o) => o.value === value);
@@ -119,6 +134,61 @@ export function CustomSelect({
     }
   };
 
+  const triggerContent = (
+    <>
+      <span className="ui-select-value">
+        {selected?.dotColor && (
+          <span className="dot" aria-hidden="true" style={{ background: selected.dotColor }} />
+        )}
+        <span className="ui-select-label">{selected ? selected.label : placeholder}</span>
+      </span>
+      <ChevronDown
+        size={14}
+        strokeWidth={1.75}
+        absoluteStrokeWidth
+        aria-hidden="true"
+        className={`ui-select-chevron ${open && !isMobile ? 'open' : ''}`}
+      />
+    </>
+  );
+
+  if (isMobile) {
+    const hasSelectedOption = options.some((o) => o.value === value);
+    return (
+      <div
+        ref={wrapRef}
+        className={`ui-select-wrap ${size === 'sm' ? 'sm' : ''} ${className}`}
+        style={style}
+      >
+        <div
+          aria-hidden="true"
+          className={`ui-select-trigger ${size === 'sm' ? 'sm' : ''} ${disabled ? 'disabled' : ''}`}
+        >
+          {triggerContent}
+        </div>
+        <select
+          id={id}
+          className="ui-select-native"
+          aria-label={ariaLabel}
+          disabled={disabled}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          {!hasSelectedOption && (
+            <option value={value} disabled>
+              {placeholder}
+            </option>
+          )}
+          {options.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={wrapRef}
@@ -140,19 +210,7 @@ export function CustomSelect({
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
       >
-        <span className="ui-select-value">
-          {selected?.dotColor && (
-            <span className="dot" aria-hidden="true" style={{ background: selected.dotColor }} />
-          )}
-          <span className="ui-select-label">{selected ? selected.label : placeholder}</span>
-        </span>
-        <ChevronDown
-          size={14}
-          strokeWidth={1.75}
-          absoluteStrokeWidth
-          aria-hidden="true"
-          className={`ui-select-chevron ${open ? 'open' : ''}`}
-        />
+        {triggerContent}
       </button>
 
       {mounted && (

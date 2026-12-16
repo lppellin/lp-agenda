@@ -9,6 +9,7 @@ interface ModalDialogProps {
   dialogClassName?: string;
   boxClassName?: string;
   boxStyle?: React.CSSProperties;
+  initialFocusRef?: React.RefObject<HTMLElement | null>;
   children: React.ReactNode;
 }
 
@@ -20,15 +21,19 @@ export function ModalDialog({
   dialogClassName = 'modal-dialog',
   boxClassName = 'modal-box',
   boxStyle,
+  initialFocusRef,
   children
 }: ModalDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  const prevOpenRef = useRef(false);
   const isDrawer = dialogClassName.includes('drawer-right');
   const { mounted, state } = usePresence(open, isDrawer ? 200 : 160);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
 
     if (mounted) {
       if (open && !triggerRef.current && document.activeElement instanceof HTMLElement) {
@@ -37,10 +42,14 @@ export function ModalDialog({
       if (dialog && !dialog.open) {
         dialog.showModal();
       }
+      // Focus after showModal() synchronously inside the tap/flushSync commit so iOS/Android open the keyboard
+      if (justOpened && initialFocusRef?.current) {
+        initialFocusRef.current.focus();
+      }
     } else if (dialog?.open) {
       dialog.close();
     }
-  }, [mounted, open]);
+  }, [mounted, open, initialFocusRef]);
 
   useEffect(() => {
     if (open) return;

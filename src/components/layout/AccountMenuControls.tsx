@@ -82,6 +82,7 @@ export function AccountMenuControls({
     toggleTheme,
     weekStartsOn,
     setWeekStartsOn,
+    setLeftSidebarOpen,
     showBrazilHolidays,
     setShowBrazilHolidays,
     setSearchOpen,
@@ -250,17 +251,26 @@ export function AccountMenuControls({
           }
         >
           {!isCollapsedSidebar && (
-            <Link to="/" className="sidebar-account-brand">
-              <span className="sidebar-avatar" aria-hidden="true">LP</span>
-              <div className="sidebar-account-info">
+            <div className="sidebar-account-brand">
+              <button
+                type="button"
+                className="sidebar-avatar"
+                aria-label="Recolher barra lateral"
+                title="Recolher barra lateral (Ctrl+B)"
+                style={{ border: 0, cursor: 'pointer', padding: 0 }}
+                onClick={() => setLeftSidebarOpen(false)}
+              >
+                LP
+              </button>
+              <Link to="/" className="sidebar-account-info" style={{ textDecoration: 'none', color: 'inherit' }}>
                 <span className="sidebar-account-name">LP Agenda</span>
                 {(isDemoMode || backendMode !== 'd1') && (
                   <span className="sidebar-account-sub">
                     {isDemoMode ? 'Modo demo' : 'Modo local'}
                   </span>
                 )}
-              </div>
-            </Link>
+              </Link>
+            </div>
           )}
 
           <div ref={notificationsRef} style={{ position: 'relative' }}>
@@ -358,18 +368,18 @@ export function AccountMenuControls({
             <button
               type="button"
               className="clean-icon-btn"
-              style={{ width: 36, height: 36 }}
+              style={{ width: 40, height: 40 }}
               aria-label="Pesquisar"
               onClick={() => setSearchOpen(true)}
             >
-              <Search size={18} aria-hidden="true" />
+              <Search size={20} aria-hidden="true" />
             </button>
 
             <div ref={notificationsRef} style={{ position: 'relative' }}>
               <button
                 type="button"
                 className="clean-icon-btn"
-                style={{ width: 36, height: 36 }}
+                style={{ width: 40, height: 40 }}
                 aria-label={unreadNotificationCount > 0 ? `Notificações (${unreadNotificationCount} não lidas)` : 'Notificações'}
                 aria-haspopup="dialog"
                 aria-expanded={notificationsOpen}
@@ -378,7 +388,7 @@ export function AccountMenuControls({
                   setNotificationsOpen((o) => !o);
                 }}
               >
-                <Bell size={18} aria-hidden="true" />
+                <Bell size={20} aria-hidden="true" />
                 {unreadNotificationCount > 0 && (
                   <span className="notif-dot-badge">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>
                 )}
@@ -389,7 +399,7 @@ export function AccountMenuControls({
               <button
                 type="button"
                 className="clean-icon-btn"
-                style={{ width: 36, height: 36 }}
+                style={{ width: 40, height: 40 }}
                 aria-label="Configurações e conta"
                 aria-haspopup="menu"
                 aria-expanded={settingsOpen}
@@ -398,7 +408,7 @@ export function AccountMenuControls({
                   setSettingsOpen((o) => !o);
                 }}
               >
-                <SlidersHorizontal size={17} aria-hidden="true" />
+                <SlidersHorizontal size={20} aria-hidden="true" />
               </button>
             </div>
           </div>

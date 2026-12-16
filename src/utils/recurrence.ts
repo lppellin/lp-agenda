@@ -1,5 +1,5 @@
-import type { CalendarEvent, KanbanColumn, RecurrenceFreq, TaskItem } from '../../shared/types.ts';
-import { pad } from './dates.ts';
+import type { CalendarEvent, ChecklistItem, KanbanColumn, RecurrenceFreq, TaskItem } from '../../shared/types.ts';
+import { getChecklistItemReminderStatus, getReminderSortTimestamp, pad } from './dates.ts';
 
 export interface ExpandedCalendarEvent extends CalendarEvent {
   sourceId: string;
@@ -272,6 +272,92 @@ export function expandTasksForDate(items: TaskItem[], dateStr: string): Expanded
     }
   }
   return out;
+}
+
+export interface ExpandedChecklistReminder {
+  project: TaskItem;
+  checklistId: string;
+  checklistTitle: string;
+  checklistItem: ChecklistItem;
+  occurrenceDate: string;
+  allDay: boolean;
+  time: string;
+}
+
+export function expandChecklistRemindersForDate(
+  items: TaskItem[],
+  dateStr: string
+): ExpandedChecklistReminder[] {
+  const out: ExpandedChecklistReminder[] = [];
+  for (const project of items) {
+    if (project.completed) continue;
+    for (const cl of project.checklists || []) {
+      for (const ci of cl.items || []) {
+        if (!ci.reminderEnabled || !ci.reminderAt) continue;
+        const baseDate = ci.reminderAt.slice(0, 10);
+        if (!parseDateParts(baseDate) || baseDate !== dateStr) continue;
+        const allDay = Boolean(ci.reminderAllDay);
+        const time = allDay ? '00:00' : ci.reminderAt.slice(11, 16) || '09:00';
+        out.push({
+          project,
+          checklistId: cl.id,
+          checklistTitle: cl.title,
+          checklistItem: ci,
+          occurrenceDate: dateStr,
+          allDay,
+          time
+        });
+      }
+    }
+  }
+  return out;
+}
+
+export function getOverdueChecklistReminders(
+  items: TaskItem[],
+  now = new Date()
+): ExpandedChecklistReminder[] {
+  const out: ExpandedChecklistReminder[] = [];
+  for (const project of items) {
+    if (project.completed) continue;
+    for (const cl of project.checklists || []) {
+      for (const ci of cl.items || []) {
+        if (getChecklistItemReminderStatus(ci, now) !== 'overdue') continue;
+        const reminderAt = ci.reminderAt || '';
+        const allDay = Boolean(ci.reminderAllDay);
+        out.push({
+          project,
+          checklistId: cl.id,
+          checklistTitle: cl.title,
+          checklistItem: ci,
+          occurrenceDate: reminderAt.slice(0, 10),
+          allDay,
+          time: allDay ? '00:00' : reminderAt.slice(11, 16) || '09:00'
+        });
+      }
+    }
+  }
+  return out.sort(
+    (a, b) => getReminderSortTimestamp(a.checklistItem) - getReminderSortTimestamp(b.checklistItem)
+  );
+}
+
+export function checklistReminderToCardTask(entry: ExpandedChecklistReminder): TaskItem {
+  const { project, checklistItem } = entry;
+  return {
+    ...project,
+    id: `${project.id}__ci__${checklistItem.id}`,
+    title: checklistItem.text,
+    completed: checklistItem.done,
+    starred: false,
+    reminderEnabled: Boolean(checklistItem.reminderEnabled),
+    reminderAt: checklistItem.reminderAt || '',
+    reminderAllDay: Boolean(checklistItem.reminderAllDay),
+    recurrence: 'none',
+    recurrenceEnd: '',
+    checklists: [],
+    comments: []
+  };
 }
 
 export function resolveTaskCompletion(

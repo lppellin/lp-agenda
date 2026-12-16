@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getEventEffectiveColor, getItemEffectiveColor } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
@@ -36,6 +36,14 @@ export function HomeView() {
   const todayStr = toDateStr(now);
 
   const [selectedDateStr, setSelectedDateStr] = useState<string>(todayStr);
+
+  useEffect(() => {
+    const handleGoToday = () => {
+      setSelectedDateStr(toDateStr(new Date()));
+    };
+    window.addEventListener('lp-home-go-today', handleGoToday);
+    return () => window.removeEventListener('lp-home-go-today', handleGoToday);
+  }, []);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const mouseSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -60,6 +68,7 @@ export function HomeView() {
         if (dotColors.length >= 3) break;
         if (e.kind === 'event') dotColors.push(getEventEffectiveColor(e.raw, typeColors));
         else if (e.kind === 'holiday') dotColors.push(calendarLayers.holidays.color);
+        else if (e.kind === 'checklist') dotColors.push(getItemEffectiveColor(e.raw.project, typeColors));
         else dotColors.push(getItemEffectiveColor(e.raw, typeColors));
       }
       return {
@@ -136,7 +145,7 @@ export function HomeView() {
           }
         }}
       >
-        <div className="clean-narrow">
+        <div className="clean-narrow home-clean-narrow">
           {/* 7-day Week Strip */}
           <div className="week-strip" role="group" aria-label="Dias da semana">
             {weekDays.map((d) => {

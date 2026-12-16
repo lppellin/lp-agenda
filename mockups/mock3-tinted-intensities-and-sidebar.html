@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock 3 (/design) — Intensidades Tinted Sem Borda + Barra Lateral</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    /* Semantic Surface Tokens (Dark) */
+    --surface-canvas: #0b0c0f;
+    --surface-panel: #13151a;
+    --surface-card-neutral: #1b1e26;
+    --surface-ring: rgba(255, 255, 255, 0.08);
+    --surface-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--surface-ring);
+    --text-primary: #f8fafc;
+    --text-secondary: rgba(248, 250, 252, 0.72);
+    --border-divider: rgba(255, 255, 255, 0.07);
+    --control-bg: #1c1f26;
+    --control-active: #2a2f3a;
+
+    /* Scale relative to 32% (Dark) */
+    --mix-16: 16%;
+    --mix-22: 22%;
+    --mix-26: 26%;
+    --mix-40: 40%;
+    --mix-48: 48%;
+  }
+
+  [data-theme="light"] {
+    --surface-canvas: #f3f4f6;
+    --surface-panel: #ffffff;
+    --surface-card-neutral: #f4f6f9;
+    --surface-ring: rgba(15, 23, 42, 0.07);
+    --surface-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), 0 0 0 1px var(--surface-ring);
+    --text-primary: #0f172a;
+    --text-secondary: rgba(15, 23, 42, 0.70);
+    --border-divider: rgba(15, 23, 42, 0.07);
+    --control-bg: #e5e7eb;
+    --control-active: #ffffff;
+
+    /* Scale relative to 22% Light */
+    --mix-16: 10%;
+    --mix-22: 14%;
+    --mix-26: 18%;
+    --mix-40: 28%;
+    --mix-48: 35%;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--surface-canvas);
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    transition: background 0.2s var(--ease-standard), color 0.2s var(--ease-standard);
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-align: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+
+  /* ============ TOP BAR ============ */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 24px;
+    background: color-mix(in srgb, var(--surface-canvas) 86%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border-divider);
+  }
+
+  .topbar-title { display: flex; flex-direction: column; gap: 2px; }
+  .topbar-title h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .topbar-title p { margin: 0; font-size: 12.5px; color: var(--text-secondary); }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+  .segmented {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--control-bg);
+    border: 1px solid var(--surface-ring);
+    gap: 2px;
+  }
+
+  .segmented button {
+    padding: 5px 11px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    transition: background 0.15s var(--ease-standard), color 0.15s var(--ease-standard);
+  }
+
+  .segmented button[aria-pressed="true"] {
+    background: var(--control-active);
+    color: var(--text-primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  }
+
+  /* ============ GRID ============ */
+  .container {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 28px 24px 64px;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 20px;
+    align-items: start;
+  }
+
+  @media (min-width: 1160px) {
+    .grid {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+
+  .option-card {
+    background: var(--surface-panel);
+    border-radius: 18px;
+    padding: 18px;
+    border: 1px solid transparent;
+    box-shadow: var(--surface-shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .option-head { display: flex; flex-direction: column; gap: 4px; }
+
+  .option-badge {
+    display: inline-flex;
+    align-self: flex-start;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.15);
+    color: #38bdf8;
+  }
+  [data-theme="light"] .option-badge { color: #0284c7; }
+
+  .option-badge.dark-tone {
+    background: rgba(168, 85, 247, 0.16);
+    color: #c084fc;
+  }
+  [data-theme="light"] .option-badge.dark-tone { color: #7e22ce; }
+
+  .option-badge.jira {
+    background: rgba(16, 185, 129, 0.16);
+    color: #34d399;
+  }
+  [data-theme="light"] .option-badge.jira { color: #047857; }
+
+  .option-head h2 { margin: 2px 0 0; font-size: 14.5px; font-weight: 600; letter-spacing: -0.01em; }
+  .option-head p { margin: 0; font-size: 12.5px; color: var(--text-secondary); line-height: 1.4; }
+
+  /* ============ AGENDA DAY SHELL ============ */
+  .day-shell {
+    display: grid;
+    grid-template-columns: 42px 1fr;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-divider);
+  }
+
+  .day-gutter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 4px;
+    user-select: none;
+  }
+
+  .day-dow { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--text-secondary); }
+  .day-num { font-size: 22px; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+
+  .items-list { display: flex; flex-direction: column; gap: 8px; }
+
+  /* ============ UNIFIED ITEM BASE (Sem Borda) ============ */
+  .agenda-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 13px;
+    border-radius: 11px;
+    border: 0;
+    box-shadow: none;
+    transition: transform 0.12s var(--ease-standard), opacity 0.18s var(--ease-standard), filter 0.15s var(--ease-standard);
+  }
+
+  .c-coral { --token-cat: #f26841; --token-accent: #ff8563; }
+  .c-blue  { --token-cat: #3b82f6; --token-accent: #60a5fa; }
+  .c-green { --token-cat: #10b981; --token-accent: #34d399; }
+  .c-slate { --token-cat: #64748b; --token-accent: #94a3b8; }
+
+  [data-theme="light"] .c-coral { --token-accent: #c2410c; }
+  [data-theme="light"] .c-blue  { --token-accent: #1d4ed8; }
+  [data-theme="light"] .c-green { --token-accent: #047857; }
+  [data-theme="light"] .c-slate { --token-accent: #334155; }
+
+  .item-row { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+  [data-check-pos="right"] .item-row { justify-content: space-between; }
+  [data-check-pos="right"] .check-btn { order: 2; }
+
+  .item-title { font-size: 14px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; color: var(--text-primary); }
+  .item-time { font-size: 12.5px; font-weight: 400; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+
+  .check-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin: -1px -2px -1px -3px;
+    border-radius: 999px;
+    color: var(--token-accent);
+    flex-shrink: 0;
+    transition: transform 0.12s var(--ease-standard), background 0.15s var(--ease-standard);
+  }
+  [data-check-pos="right"] .check-btn { margin: -1px -3px -1px 4px; }
+  .check-btn svg { width: 17px; height: 17px; display: block; }
+  .check-btn .icon-done { display: none; }
+  .check-btn[aria-pressed="true"] .icon-todo { display: none; }
+  .check-btn[aria-pressed="true"] .icon-done { display: block; }
+
+  @media (hover: hover) {
+    .check-btn:hover { background: rgba(128, 128, 128, 0.2); }
+    .agenda-item:hover { filter: brightness(1.07); }
+  }
+  .check-btn:active { transform: scale(0.92); }
+
+  .agenda-item[data-done="true"] { opacity: 0.48; }
+  .agenda-item[data-done="true"] .item-title { text-decoration: line-through; }
+
+  /* ============ 6 INTENSIDADES TINTED SEM BORDA ============ */
+  .t-16 .agenda-item { background: color-mix(in srgb, var(--token-cat) var(--mix-16), var(--surface-panel)); }
+  .t-22 .agenda-item { background: color-mix(in srgb, var(--token-cat) var(--mix-22), var(--surface-panel)); }
+  .t-26 .agenda-item { background: color-mix(in srgb, var(--token-cat) var(--mix-26), var(--surface-panel)); }
+  .t-32 .agenda-item { background: color-mix(in srgb, var(--token-cat) 32%, var(--surface-panel)); }
+  [data-theme="light"] .t-32 .agenda-item { background: color-mix(in srgb, var(--token-cat) 22%, var(--surface-panel)); }
+  .t-40 .agenda-item { background: color-mix(in srgb, var(--token-cat) var(--mix-40), var(--surface-panel)); }
+  .t-48 .agenda-item { background: color-mix(in srgb, var(--token-cat) var(--mix-48), var(--surface-panel)); }
+
+  /* ============ JIRA / BARRA LATERAL + SUPERFÍCIE ÚNICA ============ */
+  .t-jira .agenda-item {
+    background: var(--surface-card-neutral);
+    padding-left: 16px;
+    overflow: hidden;
+  }
+  .t-jira .agenda-item::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--token-cat);
+  }
+</style>
+</head>
+<body data-check-pos="left">
+
+<header class="topbar">
+  <div class="topbar-title">
+    <h1>Mock 3 (/design) — Tinted Sem Borda (16% a 48%) + Barra Lateral</h1>
+    <p>Comparação direta com a versão atual (32% Dark / 22% Light, sem bordas) e a opção Barra Lateral estilo Jira.</p>
+  </div>
+  <div class="controls">
+    <div class="segmented" role="group" aria-label="Tema">
+      <button type="button" data-set-theme="dark" aria-pressed="true">Dark</button>
+      <button type="button" data-set-theme="light" aria-pressed="false">Light</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <div class="grid" id="options-grid"></div>
+</main>
+
+<script>
+  const ITEMS = [
+    { type: 'task',  title: 'rodízio pneus fit',       time: '',            cat: 'c-coral', done: false },
+    { type: 'task',  title: 'ver da ceia de natal luh', time: '08:00',       cat: 'c-coral', done: false },
+    { type: 'task',  title: 'pegar remédio',           time: '19:15',       cat: 'c-blue',  done: false },
+    { type: 'event', title: 'treino - academia',       time: '18:00–19:00', cat: 'c-green', done: false },
+    { type: 'event', title: 'projetos / estudar',      time: '19:45–22:45', cat: 'c-slate', done: false }
+  ];
+
+  const OPTIONS = [
+    { cls: 't-16',   badge: 'Mais clara · 16%', tone: 'light', title: 'Tinted 16% (Bem Suave)', desc: 'Metade da força do 32% atual (10% no Light). Sem bordas.' },
+    { cls: 't-22',   badge: 'Mais clara · 22%', tone: 'light', title: 'Tinted 22% (Leve)', desc: 'Tom sutil e respirado (14% no Light). Sem bordas.' },
+    { cls: 't-26',   badge: 'Mais clara · 26%', tone: 'light', title: 'Tinted 26% (Médio-Claro)', desc: 'Um degrau abaixo dos 32% atuais (18% no Light). Sem bordas.' },
+    { cls: 't-32',   badge: 'Versão Atual · 32%', tone: 'jira', title: 'Tinted 32% (Atual no App)', desc: 'Intensidade aplicada agora no app (22% no Light). Sem bordas.' },
+    { cls: 't-40',   badge: 'Mais escura · 40%', tone: 'dark',  title: 'Tinted 40% (Encorpado)', desc: 'Um degrau acima dos 32% (28% no Light), cor mais presente. Sem bordas.' },
+    { cls: 't-48',   badge: 'Mais escura · 48%', tone: 'dark',  title: 'Tinted 48% (Satin Forte)', desc: 'Bem pigmentado sem perder o texto claro (35% no Light). Sem bordas.' },
+    { cls: 't-jira', badge: 'Jira · Barra Lateral', tone: 'jira', title: 'Barra Lateral + Superfície Única', desc: 'Fundo neutro único sem borda externa, com barra colorida de 4px na esquerda.' }
+  ];
+
+  const CHECK_SVG = `
+    <svg class="icon-todo" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="10" cy="10" r="7.5" vector-effect="non-scaling-stroke"/>
+      <path d="M7 10.2l2 2 4-4.2" opacity="0.45" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <svg class="icon-done" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path fill-rule="evenodd" clip-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.7-9.3a.9.9 0 0 0-1.4-1.2L9.2 11 7.7 9.5a.9.9 0 1 0-1.4 1.2l2.2 2.2c.4.4 1 .4 1.4 0l3.8-4.2Z"/>
+    </svg>
+  `;
+
+  function render() {
+    const grid = document.getElementById('options-grid');
+    grid.innerHTML = OPTIONS.map(opt => `
+      <section class="option-card ${opt.cls}">
+        <div class="option-head">
+          <span class="option-badge ${opt.tone === 'dark' ? 'dark-tone' : opt.tone === 'jira' ? 'jira' : ''}">${opt.badge}</span>
+          <h2>${opt.title}</h2>
+          <p>${opt.desc}</p>
+        </div>
+        <div class="day-shell">
+          <div class="day-gutter">
+            <span class="day-dow">SEG</span>
+            <span class="day-num">14</span>
+          </div>
+          <div class="items-list">
+            ${ITEMS.map((item, idx) => `
+              <div class="agenda-item ${item.cat}" data-type="${item.type}" data-done="${item.done}" data-idx="${idx}">
+                <div class="item-row">
+                  ${item.type === 'task' ? `
+                    <button type="button" class="check-btn" aria-pressed="${item.done}" aria-label="Concluir ${item.title}">
+                      ${CHECK_SVG}
+                    </button>
+                  ` : ''}
+                  <span class="item-title">${item.title}</span>
+                </div>
+                ${item.time ? `<div class="item-time">${item.time}</div>` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </section>
+    `).join('');
+  }
+
+  document.addEventListener('click', (e) => {
+    const checkBtn = e.target.closest('.check-btn');
+    if (checkBtn) {
+      const card = checkBtn.closest('.agenda-item');
+      const idx = Number(card.dataset.idx);
+      ITEMS[idx].done = !ITEMS[idx].done;
+      render();
+      return;
+    }
+    const themeBtn = e.target.closest('[data-set-theme]');
+    if (themeBtn) {
+      document.documentElement.setAttribute('data-theme', themeBtn.dataset.setTheme);
+      document.querySelectorAll('[data-set-theme]').forEach(b => b.setAttribute('aria-pressed', String(b === themeBtn)));
+    }
+  });
+
+  render();
+</script>
+</body>
+</html>

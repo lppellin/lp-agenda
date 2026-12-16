@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock 6 — Botões .btn-primary Restantes (Atual vs. Pill Tinted)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --bg: #111113;
+    --panel: #17171a;
+    --border: #25252a;
+    --fg: #ededf0;
+    --fg-muted: #a9a9b2;
+    --primary: #2f62e9;
+    --ctrl-bg: #1c1f26;
+    --ctrl-active: #2a2f3a;
+    --tinted-bg: color-mix(in srgb, var(--primary) 55%, var(--bg));
+    --tinted-border: color-mix(in srgb, var(--primary) 55%, transparent);
+  }
+  [data-theme="light"] {
+    --bg: #f3f4f6;
+    --panel: #ffffff;
+    --border: #e5e7eb;
+    --fg: #18181b;
+    --fg-muted: #52525b;
+    --primary: #2563eb;
+    --ctrl-bg: #e5e7eb;
+    --ctrl-active: #ffffff;
+    --tinted-bg: color-mix(in srgb, var(--primary) 78%, var(--bg));
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--fg); font-size: 14px; }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 24px; border-bottom: 1px solid var(--border);
+  }
+  .topbar h1 { margin: 0; font-size: 15px; font-weight: 600; }
+  .topbar p { margin: 2px 0 0; font-size: 12.5px; color: var(--fg-muted); }
+  .segmented {
+    display: inline-flex; padding: 3px; border-radius: 10px; background: var(--ctrl-bg); border: 1px solid var(--border); gap: 2px;
+  }
+  .segmented button {
+    padding: 5px 11px; border-radius: 7px; border: 0; background: none; color: var(--fg-muted); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
+  }
+  .segmented button[aria-pressed="true"] { background: var(--ctrl-active); color: var(--fg); }
+
+  .container { max-width: 980px; margin: 0 auto; padding: 28px 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 22px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 20px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .card h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .card p { margin: 4px 0 0; font-size: 12.5px; color: var(--fg-muted); }
+  .row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding-top: 12px; border-top: 1px solid var(--border);
+  }
+  .label { font-size: 12.5px; color: var(--fg-muted); }
+
+  /* Atual (.btn-primary) */
+  .btn-curr {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 8px; border: 1px solid transparent;
+    background: var(--primary); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+
+  /* Proposta (Pill + Tinted) */
+  .btn-tinted {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 15px; border-radius: 999px;
+    border: 1px solid var(--tinted-border);
+    background: var(--tinted-bg); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Mock 6 — Botões .btn-primary dos Modais</h1>
+      <p>Comparação visual dos botões restantes que ainda usam .btn-primary retangular sólido.</p>
+    </div>
+    <div class="segmented">
+      <button type="button" data-theme-btn="dark" aria-pressed="true">Dark</button>
+      <button type="button" data-theme-btn="light" aria-pressed="false">Light</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div>
+        <h2>Como estão hoje (.btn-primary)</h2>
+        <p>Retangular (8px) e azul sólido.</p>
+      </div>
+      <div class="row"><span class="label">EventModal / SimpleListModal</span><button class="btn-curr">Confirmar</button></div>
+      <div class="row"><span class="label">Modais (Fechar)</span><button class="btn-curr">Fechar</button></div>
+      <div class="row"><span class="label">CalendarImportModal</span><button class="btn-curr">Importar</button></div>
+      <div class="row"><span class="label">PushNotificationsModal</span><button class="btn-curr">Ativar notificações</button></div>
+      <div class="row"><span class="label">PwaInstallModal</span><button class="btn-curr">Instalar LP Agenda agora</button></div>
+    </section>
+
+    <section class="card">
+      <div>
+        <h2>Padronizados (Pill + Tinted)</h2>
+        <p>Igual ao + Novo (.clean-btn.primary) e ao FAB.</p>
+      </div>
+      <div class="row"><span class="label">EventModal / SimpleListModal</span><button class="btn-tinted">Confirmar</button></div>
+      <div class="row"><span class="label">Modais (Fechar)</span><button class="btn-tinted">Fechar</button></div>
+      <div class="row"><span class="label">CalendarImportModal</span><button class="btn-tinted">Importar</button></div>
+      <div class="row"><span class="label">PushNotificationsModal</span><button class="btn-tinted">Ativar notificações</button></div>
+      <div class="row"><span class="label">PwaInstallModal</span><button class="btn-tinted">Instalar LP Agenda agora</button></div>
+    </section>
+  </main>
+
+  <script>
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-theme-btn]');
+      if (!btn) return;
+      document.documentElement.setAttribute('data-theme', btn.dataset.themeBtn);
+      document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    });
+  </script>
+</body>
+</html>

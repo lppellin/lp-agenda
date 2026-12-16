@@ -992,11 +992,16 @@ button, a {
 }
 
 .btn-primary {
-  background: var(--primary);
-  border-color: transparent;
-  color: var(--primary-fg);
+  background: color-mix(in srgb, var(--primary) 55%, var(--bg));
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+  border-radius: 999px;
+  color: #ffffff;
   font-weight: 600;
   box-shadow: var(--shadow-sm);
+}
+
+[data-theme='light'] .btn-primary {
+  background: color-mix(in srgb, var(--primary) 78%, var(--bg));
 }
 
 .btn-danger {
@@ -2963,9 +2968,29 @@ button, a {
   border-color: var(--error);
 }
 .ui-select-trigger:disabled,
+.ui-select-trigger.disabled,
 .ui-picker-trigger:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+.ui-select-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 1rem;
+  margin: 0;
+  border: 0;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.ui-select-native:disabled {
+  cursor: not-allowed;
+}
+.ui-select-wrap:has(.ui-select-native:focus-visible) .ui-select-trigger {
+  border-color: var(--primary-text);
 }
 
 .ui-select-value,
@@ -3458,7 +3483,8 @@ button, a {
   .tracking-more-btn:hover { background: var(--hover); color: var(--fg); border-color: var(--border-control); }
   .tracking-collapsed-summary:hover { background: var(--hover); border-color: var(--border-control); }
   .btn:hover { background: var(--hover); color: var(--fg); }
-  .btn-primary:hover { opacity: 0.9; background: var(--primary); color: var(--primary-fg); }
+  .btn-primary:hover { filter: brightness(1.08); background: color-mix(in srgb, var(--primary) 55%, var(--bg)); color: #ffffff; }
+  [data-theme='light'] .btn-primary:hover { background: color-mix(in srgb, var(--primary) 78%, var(--bg)); }
   .btn-danger:hover { background: color-mix(in srgb, var(--error) 14%, transparent); color: var(--error-text); }
   .check-circle:hover { border-color: var(--fg); }
   .tracking-row:hover { background: var(--hover); }
@@ -3766,8 +3792,7 @@ button, a {
 
 /* Fluid Mobile Helpers (desktop defaults hidden) */
 .mobile-sheet-handle,
-.cal-mobile-dots,
-.kanban-card-mobile-actions {
+.cal-mobile-dots {
   display: none;
 }
 
@@ -4002,34 +4027,12 @@ button, a {
   .kanban-scroll {
     scroll-snap-type: x mandatory;
     gap: 12px;
-    padding-right: 42px;
   }
   .kanban-col {
     flex: 0 0 86%;
     min-width: 86%;
-    scroll-snap-align: start;
+    scroll-snap-align: center;
   }
-  .kanban-card-mobile-actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 4px;
-  }
-  .kanban-move-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    min-height: 36px;
-    padding: 0 12px;
-    border-radius: 999px;
-    border: 1px solid var(--glass-border-outer);
-    background: var(--glass-pill);
-    color: var(--primary-text);
-    font-size: 0.78rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: transform 140ms ease-out;
-  }
-  .kanban-move-pill:not(:disabled):active { transform: scale(0.96); }
   .item-modal-main { padding: 16px; }
   .item-modal-aside { padding: 16px; }
   .event-modal-body { padding: 16px; }
@@ -4106,7 +4109,6 @@ button, a {
 .ptr-pill.ready,
 .ptr-pill.refreshing {
   color: var(--fg);
-  border-color: var(--primary);
 }
 
 .ptr-spin {

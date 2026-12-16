@@ -671,9 +671,17 @@ export function ItemModal() {
         notify('Checklist removida', removed.title, 'default', {
           label: 'Desfazer',
           onClick: () => {
-            setDraft((prev) =>
-              prev ? { ...prev, checklists: [...prev.checklists, removed] } : prev
-            );
+            setDraft((prev) => {
+              if (!prev) return prev;
+              const restored = [...prev.checklists, removed];
+              if (!isNew && editingItemId) {
+                const existing = itemsRef.current.find((i) => i.id === editingItemId);
+                if (existing) {
+                  void saveItem({ ...existing, checklists: restored }, false, { silent: true });
+                }
+              }
+              return { ...prev, checklists: restored };
+            });
           }
         });
       }}

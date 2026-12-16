@@ -24,6 +24,7 @@ export function HomeView() {
   const {
     events,
     items,
+    kanbanColumns,
     lists,
     weekStartsOn,
     showBrazilHolidays,
@@ -62,7 +63,7 @@ export function HomeView() {
       const d = new Date(start);
       d.setDate(start.getDate() + i);
       const str = toDateStr(d);
-      const dayEntries = getEntriesForDate(str, events, items, showBrazilHolidays);
+      const dayEntries = getEntriesForDate(str, events, items, showBrazilHolidays, kanbanColumns, todayStr);
       const dotColors: string[] = [];
       for (const e of dayEntries) {
         if (dotColors.length >= 3) break;
@@ -80,7 +81,7 @@ export function HomeView() {
         dots: dotColors
       };
     });
-  }, [selectedDate, todayStr, weekStartsOn, events, items, showBrazilHolidays, holidaysVersion, lists, calendarLayers, typeColors]);
+  }, [selectedDate, todayStr, weekStartsOn, events, items, kanbanColumns, showBrazilHolidays, holidaysVersion, lists, calendarLayers, typeColors]);
 
   const pageTitle = isViewingToday
     ? 'Hoje'

@@ -13,7 +13,7 @@ export interface TrackingData {
 }
 
 export function normalizeKanbanColumnTracking(
-  col: Omit<KanbanColumn, 'showInTracking'> & { showInTracking?: boolean }
+  col: Omit<KanbanColumn, 'showInTracking'> & { showInTracking?: boolean; showInAgenda?: boolean }
 ): KanbanColumn {
   return {
     ...col,
@@ -22,7 +22,11 @@ export function normalizeKanbanColumnTracking(
         ? col.showInTracking
         : col.id === 'col_todo' ||
           col.id === 'col_doing' ||
-          /a fazer|em andamento/i.test(col.name || '')
+          /a fazer|em andamento/i.test(col.name || ''),
+    showInAgenda:
+      typeof col.showInAgenda === 'boolean'
+        ? col.showInAgenda
+        : col.id === 'col_doing' || /em andamento/i.test(col.name || '')
   };
 }
 

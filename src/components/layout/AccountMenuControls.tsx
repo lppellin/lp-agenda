@@ -20,6 +20,7 @@ import {
   X
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import type { KanbanColumn } from '../../../shared/types';
 import { ModalDialog } from '../modals/ModalDialog';
 import { ShortcutsModal } from '../modals/ShortcutsModal';
 import { usePresence } from '../../utils/usePresence';
@@ -75,6 +76,8 @@ export function AccountMenuControls({
   const {
     items,
     events,
+    kanbanColumns,
+    updateColumn,
     isDemoMode,
     resetDemoData,
     backendMode,
@@ -83,6 +86,8 @@ export function AccountMenuControls({
     weekStartsOn,
     setWeekStartsOn,
     setLeftSidebarOpen,
+    mobileDrawerOpen,
+    setMobileDrawerOpen,
     showBrazilHolidays,
     setShowBrazilHolidays,
     setSearchOpen,
@@ -201,6 +206,10 @@ export function AccountMenuControls({
     theme,
     weekStartsOn,
     showBrazilHolidays,
+    kanbanColumns,
+    onToggleColumnAgenda: (col: KanbanColumn) => {
+      void updateColumn({ ...col, showInAgenda: !col.showInAgenda });
+    },
     totalDataCount,
     onClose: () => setSettingsOpen(false),
     onToggleTheme: toggleTheme,
@@ -258,7 +267,11 @@ export function AccountMenuControls({
                 aria-label="Recolher barra lateral"
                 title="Recolher barra lateral (Ctrl+B)"
                 style={{ border: 0, cursor: 'pointer', padding: 0 }}
-                onClick={() => setLeftSidebarOpen(false)}
+                onClick={() =>
+                  mobileDrawerOpen && window.innerWidth < 960
+                    ? setMobileDrawerOpen(false)
+                    : setLeftSidebarOpen(false)
+                }
               >
                 LP
               </button>
@@ -352,17 +365,28 @@ export function AccountMenuControls({
         </div>
       ) : (
         <div className="mobile-top-bar-inner">
-          <Link to="/" className="sidebar-account-brand">
-            <span className="sidebar-avatar" aria-hidden="true">LP</span>
-            <div className="sidebar-account-info">
+          <div className="sidebar-account-brand">
+            <button
+              type="button"
+              className="sidebar-avatar"
+              style={{ border: 0, cursor: 'pointer', padding: 0 }}
+              aria-label={mobileDrawerOpen ? 'Fechar menu lateral' : 'Abrir menu lateral'}
+              aria-expanded={mobileDrawerOpen}
+              aria-controls="mobile-left-nav-drawer"
+              title="Menu lateral"
+              onClick={() => setMobileDrawerOpen(!mobileDrawerOpen)}
+            >
+              LP
+            </button>
+            <Link to="/" className="sidebar-account-info" style={{ textDecoration: 'none', color: 'inherit' }}>
               <span className="sidebar-account-name">LP Agenda</span>
               {(isDemoMode || backendMode !== 'd1') && (
                 <span className="sidebar-account-sub">
                   {isDemoMode ? 'Modo demo' : 'Modo local'}
                 </span>
               )}
-            </div>
-          </Link>
+            </Link>
+          </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
             <button
@@ -700,6 +724,8 @@ function SettingsMenuItems({
   theme,
   weekStartsOn,
   showBrazilHolidays,
+  kanbanColumns,
+  onToggleColumnAgenda,
   totalDataCount,
   onClose,
   onToggleTheme,
@@ -719,6 +745,8 @@ function SettingsMenuItems({
   theme: 'dark' | 'light';
   weekStartsOn: 0 | 1;
   showBrazilHolidays: boolean;
+  kanbanColumns: KanbanColumn[];
+  onToggleColumnAgenda: (col: KanbanColumn) => void;
   totalDataCount: number;
   onClose: () => void;
   onToggleTheme: () => void;
@@ -844,6 +872,50 @@ function SettingsMenuItems({
           Feriados (Brasil): {showBrazilHolidays ? 'Ativo' : 'Oculto'}
         </span>
       </button>
+
+      {kanbanColumns.length > 0 && (
+        <>
+          <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
+          <div style={{ padding: '4px 10px 2px', fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
+            Projetos no Hoje / Calendário
+          </div>
+          {kanbanColumns.map((col) => (
+            <label
+              key={col.id}
+              className="dropdown-item"
+              style={{ cursor: 'pointer', gap: 8, paddingTop: 5, paddingBottom: 5 }}
+            >
+              <input
+                type="checkbox"
+                className="checkbox"
+                checked={Boolean(col.showInAgenda)}
+                onChange={() => onToggleColumnAgenda(col)}
+              />
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: col.color,
+                  flexShrink: 0
+                }}
+              />
+              <span
+                style={{
+                  fontWeight: 500,
+                  fontSize: 12.5,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {col.name}
+              </span>
+            </label>
+          ))}
+        </>
+      )}
 
       {isDemoMode ? (
         <>

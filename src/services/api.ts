@@ -63,10 +63,10 @@ export function createSeedSnapshot(): WorkspaceSnapshot {
       { id: 'list_estudos', name: 'Estudos', color: '#d97706', position: 2 }
     ],
     kanbanColumns: [
-      { id: 'col_todo', name: 'A Fazer', color: '#475569', position: 0, showInTracking: true },
-      { id: 'col_doing', name: 'Em Andamento', color: '#2563eb', position: 1, showInTracking: true },
-      { id: 'col_review', name: 'Em Revisão', color: '#d97706', position: 2, showInTracking: false },
-      { id: 'col_done', name: 'Concluído', color: '#059669', position: 3, showInTracking: false }
+      { id: 'col_todo', name: 'A Fazer', color: '#475569', position: 0, showInTracking: true, showInAgenda: false },
+      { id: 'col_doing', name: 'Em Andamento', color: '#2563eb', position: 1, showInTracking: true, showInAgenda: true },
+      { id: 'col_review', name: 'Em Revisão', color: '#d97706', position: 2, showInTracking: false, showInAgenda: false },
+      { id: 'col_done', name: 'Concluído', color: '#059669', position: 3, showInTracking: false, showInAgenda: false }
     ],
     items: [
       {

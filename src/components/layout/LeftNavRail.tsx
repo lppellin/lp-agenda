@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -64,6 +64,8 @@ export function LeftNavRail() {
     setCalendarCursor,
     leftSidebarOpen,
     setLeftSidebarOpen,
+    mobileDrawerOpen,
+    setMobileDrawerOpen,
     setSearchOpen,
     createList,
     updateList,
@@ -86,6 +88,21 @@ export function LeftNavRail() {
   const [editingCalLayer, setEditingCalLayer] = useState<CalendarLayerConfig | null>(null);
   const [draggingListId, setDraggingListId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; pos: 'before' | 'after' } | null>(null);
+
+  useEffect(() => {
+    setMobileDrawerOpen(false);
+  }, [pathname, setMobileDrawerOpen]);
+
+  useEffect(() => {
+    if (!mobileDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileDrawerOpen, setMobileDrawerOpen]);
 
   const [miniCalOpen, setMiniCalOpen] = useState<boolean>(() => {
     return localStorage.getItem('lp_agenda_sidebar_minical_open') !== 'false';
@@ -179,13 +196,21 @@ export function LeftNavRail() {
     }
   ];
 
+  const isExpanded = leftSidebarOpen || mobileDrawerOpen;
+
   return (
     <>
+      <div
+        className={`mobile-left-drawer-backdrop ${mobileDrawerOpen ? 'open' : ''}`}
+        onClick={() => setMobileDrawerOpen(false)}
+        aria-hidden="true"
+      />
       <nav
-        className={`left-rail ${leftSidebarOpen ? '' : 'collapsed'}`}
-        aria-label={leftSidebarOpen ? 'Navegação principal' : 'Navegação principal recolhida'}
+        id="mobile-left-nav-drawer"
+        className={`left-rail ${isExpanded ? '' : 'collapsed'} ${mobileDrawerOpen ? 'mobile-open' : ''}`}
+        aria-label={isExpanded ? 'Navegação principal' : 'Navegação principal recolhida'}
       >
-        {!leftSidebarOpen ? (
+        {!isExpanded ? (
           <div className="left-rail-collapsed-inner">
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: '100%' }}>
               <button
@@ -231,12 +256,30 @@ export function LeftNavRail() {
           </div>
         ) : (
           <>
-            <AccountMenuControls placement="sidebar" />
+            <AccountMenuControls
+              placement="sidebar"
+              trailingAction={
+                mobileDrawerOpen ? (
+                  <button
+                    type="button"
+                    className="clean-icon-btn mobile-only"
+                    style={{ width: 34, height: 34, flexShrink: 0 }}
+                    aria-label="Fechar menu lateral"
+                    onClick={() => setMobileDrawerOpen(false)}
+                  >
+                    <X size={18} aria-hidden="true" />
+                  </button>
+                ) : undefined
+              }
+            />
 
             <button
               type="button"
               className="sidebar-search-btn"
-              onClick={() => setSearchOpen(true)}
+              onClick={() => {
+                setMobileDrawerOpen(false);
+                setSearchOpen(true);
+              }}
               aria-label="Pesquisar eventos, tarefas e listas"
             >
               <Search size={14} aria-hidden="true" />

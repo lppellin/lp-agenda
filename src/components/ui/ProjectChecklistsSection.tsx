@@ -77,7 +77,7 @@ export function ProjectChecklistsSection({
   const handleAddChecklist = () => {
     const title = newChecklistTitle.trim();
     if (!title) return;
-    onChange([...checklists, { id: uid('cl'), title, items: [] }]);
+    onChange([...checklists, { id: uid('cl'), title, items: [] }], { persistImmediately: true });
     setNewChecklistTitle('');
     setAddingNamedChecklist(false);
   };
@@ -91,7 +91,7 @@ export function ProjectChecklistsSection({
         : checklists.map((cl, idx) =>
             idx === 0 ? { ...cl, items: [...cl.items, { id: uid('cli'), text, done: false }] } : cl
           );
-    onChange(next);
+    onChange(next, { persistImmediately: true });
     onQuickStepInputChange('');
   };
 
@@ -101,7 +101,8 @@ export function ProjectChecklistsSection({
     onChange(
       checklists.map((cl) =>
         cl.id === clId ? { ...cl, items: [...cl.items, { id: uid('cli'), text, done: false }] } : cl
-      )
+      ),
+      { persistImmediately: true }
     );
     onChecklistInputsChange((prev) => ({ ...prev, [clId]: '' }));
   };
@@ -378,7 +379,10 @@ export function ProjectChecklistsSection({
                         style={{ width: 28, height: 28 }}
                         aria-label={`${removeChecklistAriaPrefix} ${cl.title}`}
                         onClick={() => {
-                          onChange(checklists.filter((x) => x.id !== cl.id));
+                          onChange(
+                            checklists.filter((x) => x.id !== cl.id),
+                            { persistImmediately: true }
+                          );
                           onRemoveChecklist?.(cl);
                         }}
                       >
@@ -506,7 +510,8 @@ export function ProjectChecklistsSection({
                                                 x.id === cl.id
                                                   ? { ...x, items: x.items.filter((it) => it.id !== ci.id) }
                                                   : x
-                                              )
+                                              ),
+                                              { persistImmediately: true }
                                             );
                                           }}
                                         >

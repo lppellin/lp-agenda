@@ -133,3 +133,20 @@ test('buildTrackingData returns empty columnGroups when no columns are tracked',
   assert.deepEqual(data.columnGroups, []);
   assert.equal(data.totalTrackedItems, 0);
 });
+
+test('normalizeKanbanColumnTracking defaults showInAgenda to true for Em Andamento and preserves explicit values', () => {
+  const doing = normalizeKanbanColumnTracking({ id: 'col_doing', name: 'Em Andamento', color: '#2563eb', position: 1 });
+  const todo = normalizeKanbanColumnTracking({ id: 'col_todo', name: 'A Fazer', color: '#475569', position: 0 });
+  const custom = normalizeKanbanColumnTracking({
+    id: 'c_custom',
+    name: 'Revisão',
+    color: '#d97706',
+    position: 2,
+    showInTracking: false,
+    showInAgenda: true
+  });
+
+  assert.equal(doing.showInAgenda, true);
+  assert.equal(todo.showInAgenda, false);
+  assert.equal(custom.showInAgenda, true);
+});

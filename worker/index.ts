@@ -57,16 +57,16 @@ async function ensureDefaults(db: D1Database): Promise<void> {
   const existingCols = await db.prepare('SELECT COUNT(*) as cnt FROM kanban_columns').first<{ cnt: number }>();
   if (!existingCols || existingCols.cnt === 0) {
     const defaultCols = [
-      { id: 'col_todo', name: 'A Fazer', color: '#475569', pos: 0, showInTracking: 1 },
-      { id: 'col_doing', name: 'Em Andamento', color: '#2563eb', pos: 1, showInTracking: 1 },
-      { id: 'col_review', name: 'Em Revisão', color: '#d97706', pos: 2, showInTracking: 0 },
-      { id: 'col_done', name: 'Concluído', color: '#059669', pos: 3, showInTracking: 0 }
+      { id: 'col_todo', name: 'A Fazer', color: '#475569', pos: 0, showInTracking: 1, showInAgenda: 0 },
+      { id: 'col_doing', name: 'Em Andamento', color: '#2563eb', pos: 1, showInTracking: 1, showInAgenda: 1 },
+      { id: 'col_review', name: 'Em Revisão', color: '#d97706', pos: 2, showInTracking: 0, showInAgenda: 0 },
+      { id: 'col_done', name: 'Concluído', color: '#059669', pos: 3, showInTracking: 0, showInAgenda: 0 }
     ];
     await db.batch(
       defaultCols.map((c) =>
         db
-          .prepare('INSERT OR IGNORE INTO kanban_columns (id, name, color, position, show_in_tracking) VALUES (?, ?, ?, ?, ?)')
-          .bind(c.id, c.name, c.color, c.pos, c.showInTracking)
+          .prepare('INSERT OR IGNORE INTO kanban_columns (id, name, color, position, show_in_tracking, show_in_agenda) VALUES (?, ?, ?, ?, ?, ?)')
+          .bind(c.id, c.name, c.color, c.pos, c.showInTracking, c.showInAgenda)
       )
     );
   }
@@ -111,7 +111,7 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
 
   const [listsRes, colsRes, itemsRes, checklistsRes, clItemsRes, commentsRes, eventsRes] = await Promise.all([
     db.prepare('SELECT id, name, color, position FROM task_lists ORDER BY position ASC, created_at ASC').all<TaskList>(),
-    db.prepare('SELECT id, name, color, bg_color, position, show_in_tracking FROM kanban_columns ORDER BY position ASC, created_at ASC').all<Record<string, unknown>>(),
+    db.prepare('SELECT id, name, color, bg_color, position, show_in_tracking, show_in_agenda FROM kanban_columns ORDER BY position ASC, created_at ASC').all<Record<string, unknown>>(),
     db.prepare('SELECT * FROM items ORDER BY created_at DESC').all<Record<string, unknown>>(),
     db.prepare('SELECT * FROM checklists ORDER BY position ASC').all<Record<string, unknown>>(),
     db.prepare('SELECT * FROM checklist_items ORDER BY position ASC').all<Record<string, unknown>>(),
@@ -225,7 +225,8 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
     color: String(row.color || '#475569'),
     bgColor: row.bg_color ? String(row.bg_color) : '',
     position: Number(row.position || 0),
-    showInTracking: Boolean(row.show_in_tracking)
+    showInTracking: Boolean(row.show_in_tracking),
+    showInAgenda: Boolean(row.show_in_agenda)
   }));
 
   return {
@@ -783,23 +784,25 @@ app.delete('/api/lists/:id', async (c) => {
 app.post('/api/columns', async (c) => {
   const col = await c.req.json<KanbanColumn>();
   const showInTracking = Boolean(col.showInTracking);
+  const showInAgenda = Boolean(col.showInAgenda);
   const bgColor = col.bgColor || '';
-  await c.env.DB.prepare('INSERT INTO kanban_columns (id, name, color, bg_color, position, show_in_tracking) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(col.id, col.name, col.color || '#475569', bgColor, col.position || 0, showInTracking ? 1 : 0)
+  await c.env.DB.prepare('INSERT INTO kanban_columns (id, name, color, bg_color, position, show_in_tracking, show_in_agenda) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(col.id, col.name, col.color || '#475569', bgColor, col.position || 0, showInTracking ? 1 : 0, showInAgenda ? 1 : 0)
     .run();
   await upsertSearchIndex(c.env.DB, 'column', col.id, col.name, 'coluna kanban');
-  return c.json({ ...col, bgColor, showInTracking }, 201);
+  return c.json({ ...col, bgColor, showInTracking, showInAgenda }, 201);
 });
 
 app.put('/api/columns/:id', async (c) => {
   const id = c.req.param('id');
   const col = await c.req.json<Partial<KanbanColumn>>();
   const showInTrackingParam = col.showInTracking === undefined ? null : col.showInTracking ? 1 : 0;
+  const showInAgendaParam = col.showInAgenda === undefined ? null : col.showInAgenda ? 1 : 0;
   const bgColorParam = col.bgColor === undefined ? null : col.bgColor;
   await c.env.DB.prepare(
-    'UPDATE kanban_columns SET name = ?, color = ?, bg_color = COALESCE(?, bg_color), show_in_tracking = COALESCE(?, show_in_tracking) WHERE id = ?'
+    'UPDATE kanban_columns SET name = ?, color = ?, bg_color = COALESCE(?, bg_color), show_in_tracking = COALESCE(?, show_in_tracking), show_in_agenda = COALESCE(?, show_in_agenda) WHERE id = ?'
   )
-    .bind(col.name || 'Sem nome', col.color || '#475569', bgColorParam, showInTrackingParam, id)
+    .bind(col.name || 'Sem nome', col.color || '#475569', bgColorParam, showInTrackingParam, showInAgendaParam, id)
     .run();
   await upsertSearchIndex(c.env.DB, 'column', id, col.name || '', 'coluna kanban');
   return c.json({ id, ...col });

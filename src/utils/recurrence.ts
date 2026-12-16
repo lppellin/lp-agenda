@@ -274,6 +274,25 @@ export function expandTasksForDate(items: TaskItem[], dateStr: string): Expanded
   return out;
 }
 
+export function expandAgendaColumnProjectsForDate(
+  items: TaskItem[],
+  kanbanColumns: KanbanColumn[],
+  dateStr: string,
+  todayStr: string,
+  alreadyIncludedIds?: Set<string>
+): TaskItem[] {
+  if (dateStr !== todayStr) return [];
+  const activeColIds = new Set(kanbanColumns.filter((c) => c.showInAgenda).map((c) => c.id));
+  if (activeColIds.size === 0) return [];
+  return items.filter(
+    (item) =>
+      item.isProject &&
+      !item.completed &&
+      activeColIds.has(item.kanbanColumnId) &&
+      !alreadyIncludedIds?.has(item.id)
+  );
+}
+
 export interface ExpandedChecklistReminder {
   project: TaskItem;
   checklistId: string;

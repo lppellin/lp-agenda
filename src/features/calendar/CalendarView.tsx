@@ -28,6 +28,7 @@ import {
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
 import {
   checklistReminderToCardTask,
+  expandAgendaColumnProjectsForDate,
   expandChecklistRemindersForDate,
   expandEventsForDate,
   expandTasksForDate,
@@ -60,6 +61,7 @@ export function CalendarView() {
   const {
     events,
     items,
+    kanbanColumns,
     weekStartsOn,
     calendarView: view,
     setCalendarView: setView,
@@ -158,9 +160,11 @@ export function CalendarView() {
         );
       }
       if (showCalendarReminders || showCalendarProjects) {
+        const includedTaskIds = new Set<string>();
         expandTasksForDate(items, dateStr).forEach((t) => {
           if (t.item.isProject && !showCalendarProjects) return;
           if (!t.item.isProject && !showCalendarReminders) return;
+          includedTaskIds.add(t.item.id);
           out.push({
             kind: 'task',
             time: t.time,
@@ -171,6 +175,22 @@ export function CalendarView() {
             occurrenceDate: t.occurrenceDate
           });
         });
+        if (showCalendarProjects) {
+          const todayStr = toDateStr(new Date());
+          expandAgendaColumnProjectsForDate(items, kanbanColumns, dateStr, todayStr, includedTaskIds).forEach(
+            (project) => {
+              out.push({
+                kind: 'task',
+                time: '00:00',
+                allDay: true,
+                raw: project,
+                isProjectedOccurrence: false,
+                isRecurring: false,
+                occurrenceDate: dateStr
+              });
+            }
+          );
+        }
       }
       if (showCalendarProjects) {
         expandChecklistRemindersForDate(items, dateStr).forEach((clRem) => {
@@ -188,7 +208,7 @@ export function CalendarView() {
         return a.allDay === b.allDay ? a.time.localeCompare(b.time) : a.allDay ? -1 : 1;
       });
     },
-    [showBrazilHolidays, showCalendarEvents, showCalendarReminders, showCalendarProjects, events, items]
+    [showBrazilHolidays, showCalendarEvents, showCalendarReminders, showCalendarProjects, events, items, kanbanColumns]
   );
 
   const handleDayClick = (dateStr: string) => {
@@ -527,13 +547,17 @@ export function CalendarView() {
 
     const task = entry.raw;
     const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
+    const activeCol =
+      task.isProject && (!task.reminderEnabled || !task.reminderAt)
+        ? kanbanColumns.find((c) => c.id === task.kanbanColumnId)
+        : undefined;
     return (
       <AgendaItemCard
         key={`${prefix}it_${task.id}_${entry.occurrenceDate}`}
         variant="task"
         task={task}
         to={`/calendario?item=${encodeURIComponent(task.id)}`}
-        timeLabel={entry.allDay ? 'Dia inteiro' : entry.time}
+        timeLabel={entry.allDay ? activeCol?.name || 'Dia inteiro' : entry.time}
         timeTone={status === 'overdue' ? 'danger' : status === 'past-time' ? 'warn' : 'default'}
         isOverdueTone={status === 'overdue'}
         isSelected={editingItemId === task.id}

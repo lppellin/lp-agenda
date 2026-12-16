@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { getItemEffectiveColor, type CalendarEvent, type TaskItem } from '../../../shared/types';
+import { getItemEffectiveColor, type CalendarEvent, type KanbanColumn, type TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { AgendaItemCard } from '../../components/ui/AgendaItemCard';
 import {
@@ -15,6 +15,7 @@ import {
 import { getBrazilHolidaysForDate, type BrazilHoliday } from '../../utils/brazilHolidays';
 import {
   checklistReminderToCardTask,
+  expandAgendaColumnProjectsForDate,
   expandChecklistRemindersForDate,
   expandEventsForDate,
   expandTasksForDate,
@@ -46,7 +47,9 @@ export function getEntriesForDate(
   dateStr: string,
   events: CalendarEvent[],
   items: TaskItem[],
-  showBrazilHolidays: boolean
+  showBrazilHolidays: boolean,
+  kanbanColumns: KanbanColumn[] = [],
+  todayStr: string = toDateStr(new Date())
 ): AgendaEntry[] {
   const entries: AgendaEntry[] = [];
   if (showBrazilHolidays) {
@@ -57,7 +60,9 @@ export function getEntriesForDate(
   expandEventsForDate(events, dateStr).forEach((e) =>
     entries.push({ kind: 'event', time: e.allDay ? '00:00' : e.startTime || '09:00', allDay: e.allDay, raw: e })
   );
-  expandTasksForDate(items, dateStr).forEach((t) =>
+  const includedTaskIds = new Set<string>();
+  expandTasksForDate(items, dateStr).forEach((t) => {
+    includedTaskIds.add(t.item.id);
     entries.push({
       kind: 'task',
       time: t.time,
@@ -66,8 +71,19 @@ export function getEntriesForDate(
       isProjectedOccurrence: t.isProjectedOccurrence,
       isRecurring: t.isRecurring,
       occurrenceDate: t.occurrenceDate
-    })
-  );
+    });
+  });
+  expandAgendaColumnProjectsForDate(items, kanbanColumns, dateStr, todayStr, includedTaskIds).forEach((project) => {
+    entries.push({
+      kind: 'task',
+      time: '00:00',
+      allDay: true,
+      raw: project,
+      isProjectedOccurrence: false,
+      isRecurring: false,
+      occurrenceDate: dateStr
+    });
+  });
   expandChecklistRemindersForDate(items, dateStr).forEach((clRem) =>
     entries.push({
       kind: 'checklist',
@@ -99,6 +115,7 @@ export function TodayAgendaSections({
   const {
     events,
     items,
+    kanbanColumns,
     showBrazilHolidays,
     holidaysVersion,
     typeColors,
@@ -124,8 +141,8 @@ export function TodayAgendaSections({
   }, [activeDateStr]);
 
   const entries = useMemo(
-    () => getEntriesForDate(activeDateStr, events, items, showBrazilHolidays),
-    [activeDateStr, events, items, showBrazilHolidays, holidaysVersion]
+    () => getEntriesForDate(activeDateStr, events, items, showBrazilHolidays, kanbanColumns, todayStr),
+    [activeDateStr, events, items, showBrazilHolidays, holidaysVersion, kanbanColumns, todayStr]
   );
 
   const overdueItems = useMemo(
@@ -139,10 +156,14 @@ export function TodayAgendaSections({
   const overdueChecklistReminders = useMemo(() => getOverdueChecklistReminders(items), [items]);
   const totalOverdueCount = overdueItems.length + overdueChecklistReminders.length;
 
-  const untimedItems = useMemo(
-    () => items.filter((i) => !i.completed && (!i.reminderEnabled || !i.reminderAt)).slice(0, 8),
-    [items]
-  );
+  const untimedItems = useMemo(() => {
+    const entryTaskIds = new Set(entries.filter((e) => e.kind === 'task').map((e) => e.raw.id));
+    return items
+      .filter(
+        (i) => !i.completed && !i.isProject && (!i.reminderEnabled || !i.reminderAt) && !entryTaskIds.has(i.id)
+      )
+      .slice(0, 8);
+  }, [items, entries]);
 
   const nowInsertIndex = useMemo(() => {
     if (!isViewingToday) return -1;
@@ -204,13 +225,17 @@ export function TodayAgendaSections({
     const status = entry.isProjectedOccurrence ? 'none' : getReminderStatus(task);
     const isPast = checkPast && !entry.allDay && entry.time < nowTimeStr && !task.completed;
     const isSelected = editingItemId === task.id;
+    const activeCol =
+      task.isProject && (!task.reminderEnabled || !task.reminderAt)
+        ? kanbanColumns.find((c) => c.id === task.kanbanColumnId)
+        : undefined;
 
     return (
       <AgendaItemCard
         key={`it_${task.id}_${entry.occurrenceDate}`}
         variant="task"
         task={task}
-        timeLabel={entry.allDay ? 'Dia inteiro' : entry.time}
+        timeLabel={entry.allDay ? activeCol?.name || 'Dia inteiro' : entry.time}
         timeTone={status === 'overdue' ? 'danger' : isPast ? 'warn' : 'default'}
         isSelected={isSelected}
         isProjectedOccurrence={entry.isProjectedOccurrence}

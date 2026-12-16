@@ -6,6 +6,7 @@ import { ModalDialog } from '../modals/ModalDialog';
 import { TodayAgendaSections } from '../../features/home/TodayAgendaSections';
 import { isOverdue, MONTHS_PT, toDateStr, WEEKDAYS_SHORT } from '../../utils/dates';
 import {
+  expandAgendaColumnProjectsForDate,
   expandChecklistRemindersForDate,
   expandEventsForDate,
   expandTasksForDate,
@@ -21,6 +22,7 @@ export function RightTodayPanel() {
   const {
     events,
     items,
+    kanbanColumns,
     rightPanelOpen,
     setRightPanelOpen,
     mobileDrawerOpen,
@@ -110,14 +112,23 @@ export function RightTodayPanel() {
 
   const todayBadgeCount = useMemo(() => {
     const todayEvents = expandEventsForDate(events, todayStr).length;
-    const todayTasks = expandTasksForDate(items, todayStr).filter((t) => !t.item.completed).length;
+    const todayTaskOccurrences = expandTasksForDate(items, todayStr).filter((t) => !t.item.completed);
+    const todayTasks = todayTaskOccurrences.length;
+    const includedTaskIds = new Set(todayTaskOccurrences.map((t) => t.item.id));
+    const todayAgendaProjects = expandAgendaColumnProjectsForDate(
+      items,
+      kanbanColumns,
+      todayStr,
+      todayStr,
+      includedTaskIds
+    ).length;
     const todayChecklistItems = expandChecklistRemindersForDate(items, todayStr).filter(
       (c) => !c.checklistItem.done
     ).length;
     const overdueCount = items.filter((i) => isOverdue(i)).length;
     const overdueChecklistCount = getOverdueChecklistReminders(items, today).length;
-    return todayEvents + todayTasks + todayChecklistItems + overdueCount + overdueChecklistCount;
-  }, [events, items, todayStr]);
+    return todayEvents + todayTasks + todayAgendaProjects + todayChecklistItems + overdueCount + overdueChecklistCount;
+  }, [events, items, kanbanColumns, todayStr]);
 
   if (isHomeRoute) return null;
 

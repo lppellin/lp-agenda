@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LP Agenda — Mockup: Drawer Lateral Mobile (Listas &amp; Calendários)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111113;
+      --stage: #09090b;
+      --sidebar: #17171a;
+      --card: #111113;
+      --card-elevated: #1b1b1f;
+      --border: #25252a;
+      --border-control: #3a3a44;
+      --fg: #ededf0;
+      --fg-2: #a9a9b2;
+      --muted: #8c8c95;
+      --primary: #2f62e9;
+      --primary-fg: #ffffff;
+      --primary-text: #93b0ff;
+      --accent: rgba(79, 127, 255, 0.15);
+      --hover: #1f1f23;
+      --active-bg: #27272c;
+      --success: #4ade80;
+      --warning: #fbbf24;
+      --error: #f87171;
+      --shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.6), 0 0 0 1px #2a2a30;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    [data-theme='light'] {
+      color-scheme: light;
+      --bg: #f8f9fb;
+      --stage: #e9ecf2;
+      --sidebar: #ffffff;
+      --card: #ffffff;
+      --card-elevated: #f3f4f6;
+      --border: #e5e7eb;
+      --border-control: #cbd5e1;
+      --fg: #111827;
+      --fg-2: #4b5563;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --primary-text: #1d4ed8;
+      --accent: rgba(37, 99, 235, 0.1);
+      --hover: #f3f4f6;
+      --active-bg: #e5e7eb;
+      --shadow-lg: 0 18px 44px rgba(15, 23, 42, 0.16), 0 0 0 1px #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--stage);
+      color: var(--fg);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px 28px;
+      gap: 16px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top control bar outside phone */
+    .demo-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      max-width: 780px;
+    }
+
+    .demo-badge {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--primary-text);
+      background: var(--accent);
+      border: 1px solid rgba(47, 98, 233, 0.35);
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+
+    .demo-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-control);
+      background: var(--sidebar);
+      color: var(--fg);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+
+    .demo-btn:hover {
+      background: var(--hover);
+    }
+
+    .demo-btn.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    /* Phone Frame */
+    .phone-frame {
+      position: relative;
+      width: 390px;
+      max-width: 100%;
+      height: 780px;
+      border-radius: 40px;
+      background: var(--bg);
+      border: 8px solid #232329;
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    [data-theme='light'] .phone-frame {
+      border-color: #cbd5e1;
+    }
+
+    /* Mobile Top Bar */
+    .mobile-top-bar {
+      width: 100%;
+      flex-shrink: 0;
+      background: var(--sidebar);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      z-index: 10;
+    }
+
+    .mobile-top-bar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .top-left-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--fg-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: background 140ms ease, color 140ms ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--hover);
+      color: var(--fg);
+    }
+
+    .hamburger-btn {
+      border-color: var(--border);
+      background: var(--card-elevated);
+      color: var(--fg);
+    }
+
+    .brand-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      letter-spacing: 0.02em;
+    }
+
+    .brand-name {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .top-right-group {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .notif-dot {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--primary);
+    }
+
+    /* Main Scroll Area */
+    .main-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 16px 104px;
+    }
+
+    .view-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .view-head h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .view-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .active-layers-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .layer-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--fg-2);
+      background: var(--sidebar);
+      border: 1px solid var(--border);
+      padding: 4px 9px;
+      border-radius: 999px;
+    }
+
+    .layer-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+    }
+
+    .section-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin: 14px 0 8px;
+    }
+
+    .agenda-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 12px;
+      background: var(--sidebar);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 8px;
+    }
+
+    .agenda-check {
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      border: 1.75px solid var(--border-control);
+      flex-shrink: 0;
+    }
+
+    .agenda-event-bar {
+      width: 4px;
+      height: 26px;
+      border-radius: 99px;
+      flex-shrink: 0;
+    }
+
+    .agenda-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .agenda-title {
+      font-size: 13.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .agenda-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Mobile Bottom Dock + FAB */
+    .mobile-nav-fab {
+      position: absolute;
+      right: 16px;
+      bottom: 78px;
+      width: 50px;
+      height: 50px;
+      border-radius: 16px;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 8px 22px rgba(47, 98, 233, 0.45);
+      cursor: pointer;
+      z-index: 12;
+    }
+
+    .mobile-nav-dock {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      height: 56px;
+      background: var(--sidebar);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      align-items: center;
+      padding: 0 6px;
+      z-index: 12;
+    }
+
+    .dock-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .dock-item.active {
+      color: var(--primary-text);
+    }
+
+    /* ======================================================================
+       NEW: LEFT DRAWER BACKDROP + PANEL (Mobile Sidebar)
+       ====================================================================== */
+    .drawer-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms ease;
+    }
+
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .mobile-left-drawer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 304px;
+      max-width: 84%;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(-100%);
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 12px 0 36px rgba(0, 0, 0, 0.45);
+    }
+
+    .mobile-left-drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 12px 10px 14px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .drawer-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 10px 24px;
+    }
+
+    .drawer-search-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 12px;
+      cursor: pointer;
+    }
+
+    .drawer-section {
+      margin-top: 14px;
+    }
+
+    .drawer-section:first-of-type {
+      margin-top: 0;
+    }
+
+    .drawer-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 6px;
+      margin-bottom: 2px;
+    }
+
+    .drawer-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .mini-icon-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    .mini-icon-btn:hover {
+      background: var(--hover);
+      color: var(--fg);
+    }
+
+    .nav-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--fg-2);
+      font-size: 13.5px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .nav-item:hover {
+      background: var(--hover);
+      color: var(--fg);
+    }
+
+    .nav-item.active {
+      background: var(--active-bg);
+      color: var(--fg);
+    }
+
+    .nav-item-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .nav-count {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* List row with always-visible touch actions on mobile */
+    .drawer-list-row {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      border-radius: 8px;
+    }
+
+    .drawer-list-row:hover {
+      background: var(--hover);
+    }
+
+    .drawer-list-row .nav-item {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .drawer-list-row .nav-item:hover {
+      background: transparent;
+    }
+
+    .row-actions {
+      display: flex;
+      align-items: center;
+      padding-right: 4px;
+      gap: 1px;
+    }
+
+    /* Calendar checkbox */
+    .cal-check-box {
+      width: 16px;
+      height: 16px;
+      border-radius: 5px;
+      border: 1.5px solid;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      transition: background 140ms ease;
+    }
+
+    /* Mini Dialog inside phone */
+    .inner-modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .inner-modal-backdrop.open {
+      display: flex;
+    }
+
+    .inner-modal {
+      width: 100%;
+      background: var(--sidebar);
+      border: 1px solid var(--border-control);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .inner-modal h3 {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .inner-modal input {
+      width: 100%;
+      height: 38px;
+      border-radius: 8px;
+      border: 1px solid var(--border-control);
+      background: var(--bg);
+      color: var(--fg);
+      padding: 0 10px;
+      font-size: 13.5px;
+      margin-bottom: 12px;
+    }
+
+    .swatch-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+
+    .swatch.selected {
+      border-color: var(--fg);
+      transform: scale(1.1);
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    /* Toast */
+    .toast {
+      position: absolute;
+      left: 50%;
+      bottom: 80px;
+      transform: translateX(-50%) translateY(10px);
+      background: var(--card-elevated);
+      border: 1px solid var(--border-control);
+      color: var(--fg);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+      z-index: 70;
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="demo-toolbar">
+    <span class="demo-badge">Mockup Interativo • Mobile Drawer</span>
+    <button type="button" class="demo-btn primary" id="toggleDrawerExternal">
+      Abrir / Fechar Menu Lateral
+    </button>
+    <button type="button" class="demo-btn" id="toggleThemeBtn">
+      Alternar Tema (Claro / Escuro)
+    </button>
+  </div>
+
+  <div class="phone-frame" id="phone">
+    <!-- Mobile Top Bar -->
+    <header class="mobile-top-bar">
+      <div class="mobile-top-bar-inner">
+        <div class="top-left-group">
+          <button
+            type="button"
+            class="icon-btn hamburger-btn"
+            id="openDrawerBtn"
+            aria-label="Abrir menu lateral"
+            title="Menu lateral (Listas e Calendários)"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+          <div class="brand-chip">
+            <div class="avatar">LP</div>
+            <span class="brand-name">LP Agenda</span>
+          </div>
+        </div>
+
+        <div class="top-right-group">
+          <button type="button" class="icon-btn" aria-label="Buscar" onclick="showToast('Busca rápida (Ctrl+K)')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" aria-label="Notificações" onclick="showToast('2 notificações não lidas')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+            <span class="notif-dot"></span>
+          </button>
+          <button type="button" class="icon-btn" aria-label="Configurações" onclick="showToast('Menu da conta e tema')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="4" y1="21" x2="4" y2="14" />
+              <line x1="4" y1="10" x2="4" y2="3" />
+              <line x1="12" y1="21" x2="12" y2="12" />
+              <line x1="12" y1="8" x2="12" y2="3" />
+              <line x1="20" y1="21" x2="20" y2="16" />
+              <line x1="20" y1="12" x2="20" y2="3" />
+              <line x1="1" y1="14" x2="7" y2="14" />
+              <line x1="9" y1="8" x2="15" y2="8" />
+              <line x1="17" y1="16" x2="23" y2="16" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main View Content -->
+    <main class="main-content">
+      <div class="view-head">
+        <h1 id="currentViewTitle">Hoje</h1>
+        <span class="view-sub">Qua, 16 dez</span>
+      </div>
+
+      <div class="active-layers-bar" id="activeLayersBar"></div>
+
+      <div class="section-title">Eventos</div>
+      <div id="eventsContainer"></div>
+
+      <div class="section-title">Tarefas</div>
+      <div class="agenda-row">
+        <div class="agenda-check"></div>
+        <div class="agenda-info">
+          <div class="agenda-title">Revisar pauta da sprint</div>
+          <div class="agenda-meta">Trabalho • 14:00</div>
+        </div>
+      </div>
+      <div class="agenda-row">
+        <div class="agenda-check"></div>
+        <div class="agenda-info">
+          <div class="agenda-title">Comprar café e frutas</div>
+          <div class="agenda-meta">Compras • Hoje</div>
+        </div>
+      </div>
+      <div class="agenda-row">
+        <div class="agenda-check"></div>
+        <div class="agenda-info">
+          <div class="agenda-title">Confirmar consulta médica</div>
+          <div class="agenda-meta">Pessoal • Amanhã</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- FAB + Bottom Nav -->
+    <button type="button" class="mobile-nav-fab" aria-label="Criar" onclick="showToast('Sheet de criação rápida')">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+        <line x1="12" y1="5" x2="12" y2="19" />
+        <line x1="5" y1="12" x2="19" y2="12" />
+      </svg>
+    </button>
+
+    <nav class="mobile-nav-dock" aria-label="Navegação mobile">
+      <div class="dock-item active">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+        <span>Hoje</span>
+      </div>
+      <div class="dock-item">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+        <span>Calendário</span>
+      </div>
+      <div class="dock-item">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+          <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+        </svg>
+        <span>Tarefas</span>
+      </div>
+      <div class="dock-item">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="3" y="3" width="5" height="18" rx="1" />
+          <rect x="10" y="3" width="5" height="12" rx="1" />
+          <rect x="17" y="3" width="4" height="15" rx="1" />
+        </svg>
+        <span>Quadro</span>
+      </div>
+    </nav>
+
+    <!-- ====================================================================
+         LEFT DRAWER (Listas + Calendários no Mobile)
+         ==================================================================== -->
+    <div class="drawer-backdrop open" id="drawerBackdrop"></div>
+
+    <aside class="mobile-left-drawer open" id="mobileDrawer" aria-label="Menu lateral">
+      <div class="drawer-header">
+        <div class="brand-chip">
+          <div class="avatar">LP</div>
+          <span class="brand-name">LP Agenda</span>
+        </div>
+        <button type="button" class="icon-btn" id="closeDrawerBtn" aria-label="Fechar menu lateral">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="drawer-scroll">
+        <button type="button" class="drawer-search-btn" onclick="showToast('Busca rápida')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <span>Buscar tarefas e eventos…</span>
+        </button>
+
+        <!-- Filtros -->
+        <div class="drawer-section">
+          <div class="drawer-label-row">
+            <span class="drawer-label">Filtros</span>
+          </div>
+          <button type="button" class="nav-item active" onclick="selectView('Hoje', this)">
+            <span class="nav-item-left">
+              <span>Hoje</span>
+            </span>
+            <span class="nav-count">4</span>
+          </button>
+          <button type="button" class="nav-item" onclick="selectView('Atrasadas', this)">
+            <span class="nav-item-left">
+              <span style="color: var(--error)">Atrasadas</span>
+            </span>
+            <span class="nav-count">1</span>
+          </button>
+          <button type="button" class="nav-item" onclick="selectView('Em breve', this)">
+            <span class="nav-item-left">
+              <span>Em breve</span>
+            </span>
+            <span class="nav-count">7</span>
+          </button>
+        </div>
+
+        <!-- Listas -->
+        <div class="drawer-section">
+          <div class="drawer-label-row">
+            <span class="drawer-label">Listas</span>
+            <button type="button" class="mini-icon-btn" id="newListBtn" title="Nova lista" aria-label="Nova lista">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
+          </div>
+          <div id="listsContainer"></div>
+        </div>
+
+        <!-- Calendários -->
+        <div class="drawer-section">
+          <div class="drawer-label-row">
+            <span class="drawer-label">Calendários</span>
+          </div>
+          <div id="calendarsContainer"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Inner Modal (Nova Lista / Editar Calendário) -->
+    <div class="inner-modal-backdrop" id="modalBackdrop">
+      <div class="inner-modal">
+        <h3 id="modalTitle">Nova Lista</h3>
+        <input type="text" id="modalInput" placeholder="Nome…" />
+        <div class="swatch-row" id="swatchRow"></div>
+        <div class="modal-footer">
+          <button type="button" class="demo-btn" id="modalCancelBtn">Cancelar</button>
+          <button type="button" class="demo-btn primary" id="modalSaveBtn">Salvar</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <script>
+    const state = {
+      drawerOpen: true,
+      lists: [
+        { id: 'trabalho', name: 'Trabalho', count: 5 },
+        { id: 'compras', name: 'Compras', count: 3 },
+        { id: 'pessoal', name: 'Pessoal', count: 2 },
+        { id: 'faculdade', name: 'Faculdade', count: 1 }
+      ],
+      calendars: [
+        { id: 'pessoal', name: 'Pessoal', color: '#2f62e9', visible: true },
+        { id: 'trabalho', name: 'Trabalho', color: '#10b981', visible: true },
+        { id: 'saude', name: 'Saúde', color: '#f59e0b', visible: true },
+        { id: 'feriados', name: 'Feriados (BR)', color: '#a855f7', visible: false }
+      ],
+      events: [
+        { title: 'Daily com time', time: '09:30 – 10:00', calId: 'trabalho' },
+        { title: 'Academia', time: '18:30 – 19:30', calId: 'saude' },
+        { title: 'Jantar em família', time: '20:30 – 22:00', calId: 'pessoal' }
+      ],
+      modalMode: null,
+      editingId: null,
+      selectedColor: '#2f62e9'
+    };
+
+    const SWATCHES = ['#2f62e9', '#10b981', '#f59e0b', '#ef4444', '#a855f7', '#06b6d4'];
+
+    const drawer = document.getElementById('mobileDrawer');
+    const backdrop = document.getElementById('drawerBackdrop');
+
+    function setDrawer(open) {
+      state.drawerOpen = open;
+      drawer.classList.toggle('open', open);
+      backdrop.classList.toggle('open', open);
+    }
+
+    document.getElementById('openDrawerBtn').addEventListener('click', () => setDrawer(true));
+    document.getElementById('closeDrawerBtn').addEventListener('click', () => setDrawer(false));
+    backdrop.addEventListener('click', () => setDrawer(false));
+    document.getElementById('toggleDrawerExternal').addEventListener('click', () => setDrawer(!state.drawerOpen));
+
+    document.getElementById('toggleThemeBtn').addEventListener('click', () => {
+      const root = document.documentElement;
+      root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    });
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+    }
+
+    window.selectView = function(label, el) {
+      document.querySelectorAll('.drawer-scroll .nav-item').forEach(n => n.classList.remove('active'));
+      if (el) el.classList.add('active');
+      document.getElementById('currentViewTitle').textContent = label;
+      setDrawer(false);
+      showToast(`Visualizando: ${label}`);
+    };
+
+    function renderLists() {
+      const container = document.getElementById('listsContainer');
+      container.innerHTML = '';
+      state.lists.forEach((list, idx) => {
+        const row = document.createElement('div');
+        row.className = 'drawer-list-row';
+        row.innerHTML = `
+          <button type="button" class="nav-item" onclick="selectView('${list.name}', this)">
+            <span class="nav-item-left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.8">
+                <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" />
+                <line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" />
+              </svg>
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${list.name}</span>
+            </span>
+            <span class="nav-count">${list.count}</span>
+          </button>
+          <div class="row-actions">
+            <button type="button" class="mini-icon-btn" title="Renomear lista" aria-label="Editar ${list.name}" data-edit-list="${list.id}">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+              </svg>
+            </button>
+          </div>
+        `;
+        row.querySelector('[data-edit-list]').addEventListener('click', (e) => {
+          e.stopPropagation();
+          openModal('edit-list', list.id, list.name);
+        });
+        container.appendChild(row);
+      });
+    }
+
+    function renderCalendars() {
+      const container = document.getElementById('calendarsContainer');
+      const layersBar = document.getElementById('activeLayersBar');
+      const eventsContainer = document.getElementById('eventsContainer');
+
+      container.innerHTML = '';
+      layersBar.innerHTML = '';
+      eventsContainer.innerHTML = '';
+
+      state.calendars.forEach((cal) => {
+        const row = document.createElement('div');
+        row.className = 'drawer-list-row';
+        row.innerHTML = `
+          <button type="button" class="nav-item" data-toggle-cal="${cal.id}">
+            <span class="nav-item-left">
+              <span class="cal-check-box" style="border-color:${cal.color};background:${cal.visible ? cal.color : 'transparent'}">
+                ${cal.visible ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+              </span>
+              <span style="opacity:${cal.visible ? 1 : 0.55}">${cal.name}</span>
+            </span>
+          </button>
+          <div class="row-actions">
+            <button type="button" class="mini-icon-btn" title="Editar calendário" aria-label="Editar ${cal.name}" data-edit-cal="${cal.id}">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+              </svg>
+            </button>
+          </div>
+        `;
+        row.querySelector('[data-toggle-cal]').addEventListener('click', () => {
+          cal.visible = !cal.visible;
+          renderCalendars();
+        });
+        row.querySelector('[data-edit-cal]').addEventListener('click', (e) => {
+          e.stopPropagation();
+          openModal('edit-cal', cal.id, cal.name, cal.color);
+        });
+        container.appendChild(row);
+
+        if (cal.visible) {
+          const pill = document.createElement('span');
+          pill.className = 'layer-pill';
+          pill.innerHTML = `<span class="layer-dot" style="background:${cal.color}"></span>${cal.name}`;
+          layersBar.appendChild(pill);
+        }
+      });
+
+      const visibleEvents = state.events.filter(ev => {
+        const cal = state.calendars.find(c => c.id === ev.calId);
+        return cal && cal.visible;
+      });
+
+      if (visibleEvents.length === 0) {
+        eventsContainer.innerHTML = '<div class="agenda-meta" style="padding:6px 2px">Nenhum calendário visível</div>';
+      } else {
+        visibleEvents.forEach(ev => {
+          const cal = state.calendars.find(c => c.id === ev.calId);
+          const div = document.createElement('div');
+          div.className = 'agenda-row';
+          div.innerHTML = `
+            <div class="agenda-event-bar" style="background:${cal.color}"></div>
+            <div class="agenda-info">
+              <div class="agenda-title">${ev.title}</div>
+              <div class="agenda-meta">${cal.name} • ${ev.time}</div>
+            </div>
+          `;
+          eventsContainer.appendChild(div);
+        });
+      }
+    }
+
+    function openModal(mode, id = null, initialName = '', initialColor = '#2f62e9') {
+      state.modalMode = mode;
+      state.editingId = id;
+      state.selectedColor = initialColor;
+
+      const titleMap = {
+        'new-list': 'Nova Lista Personalizada',
+        'edit-list': 'Editar Lista',
+        'edit-cal': 'Editar Calendário'
+      };
+      document.getElementById('modalTitle').textContent = titleMap[mode];
+      document.getElementById('modalInput').value = initialName;
+
+      const swatchRow = document.getElementById('swatchRow');
+      swatchRow.style.display = mode === 'edit-cal' ? 'flex' : 'none';
+      swatchRow.innerHTML = '';
+      SWATCHES.forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'swatch' + (c === state.selectedColor ? ' selected' : '');
+        b.style.background = c;
+        b.addEventListener('click', () => {
+          state.selectedColor = c;
+          swatchRow.querySelectorAll('.swatch').forEach(s => s.classList.remove('selected'));
+          b.classList.add('selected');
+        });
+        swatchRow.appendChild(b);
+      });
+
+      document.getElementById('modalBackdrop').classList.add('open');
+      document.getElementById('modalInput').focus();
+    }
+
+    document.getElementById('newListBtn').addEventListener('click', () => openModal('new-list'));
+    document.getElementById('modalCancelBtn').addEventListener('click', () => {
+      document.getElementById('modalBackdrop').classList.remove('open');
+    });
+
+    document.getElementById('modalSaveBtn').addEventListener('click', () => {
+      const val = document.getElementById('modalInput').value.trim();
+      if (!val) return;
+      if (state.modalMode === 'new-list') {
+        state.lists.push({ id: 'l-' + Date.now(), name: val, count: 0 });
+        renderLists();
+        showToast(`Lista "${val}" criada`);
+      } else if (state.modalMode === 'edit-list') {
+        const target = state.lists.find(l => l.id === state.editingId);
+        if (target) target.name = val;
+        renderLists();
+        showToast('Lista atualizada');
+      } else if (state.modalMode === 'edit-cal') {
+        const cal = state.calendars.find(c => c.id === state.editingId);
+        if (cal) {
+          cal.name = val;
+          cal.color = state.selectedColor;
+        }
+        renderCalendars();
+        showToast('Calendário atualizado');
+      }
+      document.getElementById('modalBackdrop').classList.remove('open');
+    });
+
+    renderLists();
+    renderCalendars();
+  </script>
+</body>
+</html>

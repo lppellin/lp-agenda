@@ -474,9 +474,12 @@ export function KanbanView() {
         title="Nova coluna no Quadro"
         placeholder="Ex: Backlog, Aguardando Cliente…"
         showColor={false}
+        checkboxLabel="Exibir projetos no Hoje e Calendário"
+        checkboxHelp="Projetos ativos nesta coluna aparecem na agenda de hoje e no calendário mesmo sem lembrete."
+        initialChecked={false}
         onClose={() => setNewColOpen(false)}
-        onSubmit={(name) => {
-          void createColumn(name, '#475569');
+        onSubmit={(name, _color, showInAgenda) => {
+          void createColumn(name, '#475569', false, showInAgenda);
         }}
       />
 
@@ -491,6 +494,9 @@ export function KanbanView() {
         colorLabel="Cor de fundo"
         allowEmptyDefault
         showColor
+        checkboxLabel="Exibir projetos no Hoje e Calendário"
+        checkboxHelp="Projetos ativos nesta coluna aparecem na agenda de hoje e no calendário mesmo sem lembrete."
+        initialChecked={Boolean(editingCol?.showInAgenda)}
         deleteLabel="Excluir coluna"
         onDelete={
           editingCol
@@ -500,9 +506,9 @@ export function KanbanView() {
             : undefined
         }
         onClose={() => setEditingCol(null)}
-        onSubmit={(name, bgColor) => {
+        onSubmit={(name, bgColor, showInAgenda) => {
           if (editingCol) {
-            void updateColumn({ ...editingCol, name, bgColor });
+            void updateColumn({ ...editingCol, name, bgColor, showInAgenda });
           }
         }}
       />

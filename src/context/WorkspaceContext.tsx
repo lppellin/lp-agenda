@@ -214,7 +214,7 @@ interface WorkspaceContextValue {
   updateList: (list: TaskList) => Promise<void>;
   reorderLists: (orderedIds: string[]) => Promise<void>;
   deleteList: (id: string) => Promise<void>;
-  createColumn: (name: string, color: string, showInTracking?: boolean) => Promise<KanbanColumn>;
+  createColumn: (name: string, color: string, showInTracking?: boolean, showInAgenda?: boolean) => Promise<KanbanColumn>;
   updateColumn: (col: KanbanColumn) => Promise<void>;
   deleteColumn: (id: string) => Promise<void>;
   // Undo / Redo
@@ -1744,13 +1744,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const createColumn = useCallback(
-    async (name: string, color: string, showInTracking = false): Promise<KanbanColumn> => {
+    async (name: string, color: string, showInTracking = false, showInAgenda = false): Promise<KanbanColumn> => {
       const col: KanbanColumn = {
         id: uid('col'),
         name,
         color,
         position: snapshot.kanbanColumns.length,
-        showInTracking
+        showInTracking,
+        showInAgenda
       };
       setSnapshot((prev) => ({ ...prev, kanbanColumns: [...prev.kanbanColumns, col] }));
       try {

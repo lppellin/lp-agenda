@@ -8,6 +8,7 @@ import {
   toDateStr
 } from '../src/utils/dates.ts';
 import {
+  expandAgendaColumnProjectsForDate,
   expandTasksForDate,
   getNextOccurrenceDateStr,
   isRecurringTask,
@@ -162,4 +163,66 @@ test('resolveTaskCompletion advances recurring task to next date keeping time an
   assert.equal(projDone.advancedToDate, null);
   assert.equal(projDone.updated.completed, true);
   assert.equal(projDone.updated.kanbanColumnId, 'col_done');
+});
+
+test('expandAgendaColumnProjectsForDate includes open projects in showInAgenda columns only on todayStr and deduplicates', () => {
+  const agendaCols: KanbanColumn[] = [
+    { id: 'col_todo', name: 'A Fazer', color: '#475569', position: 0, showInTracking: true, showInAgenda: false },
+    { id: 'col_doing', name: 'Em Andamento', color: '#2563eb', position: 1, showInTracking: true, showInAgenda: true }
+  ];
+
+  const activeProject = makeTask({
+    id: 'p_active',
+    isProject: true,
+    kanbanColumnId: 'col_doing',
+    reminderEnabled: false,
+    reminderAt: ''
+  });
+  const alreadyIncludedProject = makeTask({
+    id: 'p_rem_today',
+    isProject: true,
+    kanbanColumnId: 'col_doing',
+    reminderEnabled: true,
+    reminderAt: '2026-12-16T10:00'
+  });
+  const completedProject = makeTask({
+    id: 'p_done',
+    isProject: true,
+    completed: true,
+    kanbanColumnId: 'col_doing',
+    reminderEnabled: false,
+    reminderAt: ''
+  });
+  const taskInDoing = makeTask({
+    id: 't_doing',
+    isProject: false,
+    kanbanColumnId: 'col_doing',
+    reminderEnabled: false,
+    reminderAt: ''
+  });
+  const projectInTodo = makeTask({
+    id: 'p_todo',
+    isProject: true,
+    kanbanColumnId: 'col_todo',
+    reminderEnabled: false,
+    reminderAt: ''
+  });
+
+  const allItems = [activeProject, alreadyIncludedProject, completedProject, taskInDoing, projectInTodo];
+  const todayResult = expandAgendaColumnProjectsForDate(
+    allItems,
+    agendaCols,
+    '2026-12-16',
+    '2026-12-16',
+    new Set(['p_rem_today'])
+  );
+  assert.deepEqual(todayResult.map((i) => i.id), ['p_active']);
+
+  const otherDayResult = expandAgendaColumnProjectsForDate(
+    allItems,
+    agendaCols,
+    '2026-12-17',
+    '2026-12-16'
+  );
+  assert.deepEqual(otherDayResult, []);
 });

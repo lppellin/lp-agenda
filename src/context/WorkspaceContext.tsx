@@ -26,7 +26,7 @@ import { isOverdue, uid } from '../utils/dates';
 import { addDaysToDateStr, diffDaysBetween, resolveTaskCompletion } from '../utils/recurrence';
 import { syncBrazilHolidaysFromGoogle } from '../utils/brazilHolidays';
 import { installGlobalTextUndoRedo } from '../utils/textHistory';
-import { TOAST_AUTO_DISMISS_MS } from '../utils/toasts';
+import { TOAST_ACTION_AUTO_DISMISS_MS, TOAST_AUTO_DISMISS_MS } from '../utils/toasts';
 
 interface HistoryEntry {
   label: string;
@@ -114,6 +114,7 @@ export interface ToastItem {
   subtitle?: string;
   tone?: 'default' | 'success' | 'error';
   action?: ToastAction;
+  leaving?: boolean;
 }
 
 export interface ItemModalDefaults {
@@ -194,6 +195,7 @@ interface WorkspaceContextValue {
   toggleItemCompleted: (id: string) => Promise<void>;
   toggleChecklistItemCompleted: (itemId: string, checklistId: string, checklistItemId: string) => Promise<void>;
   toggleItemStarred: (id: string) => Promise<void>;
+  toggleEventStarred: (id: string) => Promise<void>;
   moveItemToColumn: (itemId: string, colId: string) => Promise<void>;
   reorderKanbanColumnItems: (colId: string, orderedIds: string[]) => Promise<void>;
   saveEvent: (ev: CalendarEvent, isNew: boolean, options?: { silent?: boolean }) => Promise<void>;
@@ -421,32 +423,111 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     await api.markAllNotificationsRead().catch(() => {});
   }, []);
 
-  const deleteNotificationEntry = useCallback(async (id: string) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-    await api.deleteNotificationEntry(id).catch(() => {});
-  }, []);
-
-  const clearNotificationHistory = useCallback(async () => {
-    setNotifications([]);
-    await api.clearNotificationHistory().catch(() => {});
-  }, []);
-
   const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+    console.log('[Workspace] dismissToast chamado', id);
+    setToasts((prev) => {
+      const next = prev.map((t) => (t.id === id ? { ...t, leaving: true } : t));
+      console.log('[Workspace] toasts após dismiss (leaving):', next.length);
+      return next;
+    });
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const delay = reduced ? 0 : 150;
+    const timer = window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, delay);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const notify = useCallback(
     (title: string, subtitle?: string, tone: ToastItem['tone'] = 'default', action?: ToastAction) => {
       const id = uid('toast');
       setToasts((prev) => [...prev, { id, title, subtitle, tone, action }]);
-      if (tone !== 'error' && !action) {
+      if (tone !== 'error') {
+        const reduced =
+          typeof window !== 'undefined' &&
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        const exitDelay = reduced ? 0 : 150;
+        const autoDismissMs = action ? TOAST_ACTION_AUTO_DISMISS_MS : TOAST_AUTO_DISMISS_MS;
+        setTimeout(() => {
+          setToasts((prev) =>
+            prev.map((t) => (t.id === id ? { ...t, leaving: true } : t))
+          );
+        }, autoDismissMs - exitDelay);
         setTimeout(() => {
           setToasts((prev) => prev.filter((t) => t.id !== id));
-        }, TOAST_AUTO_DISMISS_MS);
+        }, autoDismissMs);
       }
     },
     []
   );
+
+  const restoreNotificationEntries = useCallback(async (entries: NotificationHistoryEntry[]) => {
+    if (entries.length === 0) return;
+    await Promise.all(
+      entries.map((entry) =>
+        api
+          .createNotificationEntry({
+            id: entry.id,
+            title: entry.title,
+            body: entry.body,
+            source: entry.source,
+            itemId: entry.itemId,
+            url: entry.url,
+            read: entry.read,
+            createdAt: entry.createdAt
+          })
+          .catch(() => {})
+      )
+    );
+  }, []);
+
+  const deleteNotificationEntry = useCallback(
+    async (id: string) => {
+      const target = notifications.find((n) => n.id === id);
+      if (!target) return;
+      const index = notifications.findIndex((n) => n.id === id);
+      setNotifications((prev) => prev.filter((n) => n.id !== id));
+      await api.deleteNotificationEntry(id).catch(() => {});
+      notify('Notificação removida', target.title, 'default', {
+        label: 'Desfazer',
+        onClick: () => {
+          setNotifications((prev) => {
+            if (prev.some((n) => n.id === target.id)) return prev;
+            const next = [...prev];
+            next.splice(Math.min(Math.max(0, index), next.length), 0, target);
+            return next.slice(0, 60);
+          });
+          void restoreNotificationEntries([target]);
+        }
+      });
+    },
+    [notifications, notify, restoreNotificationEntries]
+  );
+
+  const clearNotificationHistory = useCallback(async () => {
+    if (notifications.length === 0) return;
+    const previous = notifications;
+    setNotifications([]);
+    await api.clearNotificationHistory().catch(() => {});
+    notify(
+      'Histórico de notificações limpo',
+      `${previous.length} ${previous.length === 1 ? 'notificação removida' : 'notificações removidas'}`,
+      'default',
+      {
+        label: 'Desfazer',
+        onClick: () => {
+          setNotifications((prev) => {
+            const existingIds = new Set(prev.map((n) => n.id));
+            const merged = [...prev, ...previous.filter((n) => !existingIds.has(n.id))];
+            return merged.slice(0, 60);
+          });
+          void restoreNotificationEntries(previous);
+        }
+      }
+    );
+  }, [notifications, notify, restoreNotificationEntries]);
 
   const resetDemoData = useCallback(() => {
     const fresh = resetDemoLocal();
@@ -1082,6 +1163,35 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [snapshot.items, pushHistory]
   );
 
+  const toggleEventStarred = useCallback(
+    async (id: string) => {
+      const current = snapshot.events.find((x) => x.id === id);
+      if (!current) return;
+      const updated: CalendarEvent = { ...current, starred: !current.starred };
+      setSnapshot((prev) => ({
+        ...prev,
+        events: prev.events.map((x) => (x.id === id ? updated : x))
+      }));
+      try {
+        await api.updateEvent(updated);
+      } catch {
+        // ignore
+      }
+      pushHistory({
+        label: updated.starred ? `Favoritar "${updated.title}"` : `Desfavoritar "${updated.title}"`,
+        undo: async () => {
+          setSnapshot((prev) => ({ ...prev, events: prev.events.map((x) => (x.id === id ? current : x)) }));
+          await api.updateEvent(current).catch(() => {});
+        },
+        redo: async () => {
+          setSnapshot((prev) => ({ ...prev, events: prev.events.map((x) => (x.id === id ? updated : x)) }));
+          await api.updateEvent(updated).catch(() => {});
+        }
+      });
+    },
+    [snapshot.events, pushHistory]
+  );
+
   const moveItemToColumn = useCallback(
     async (itemId: string, colId: string) => {
       const current = snapshot.items.find((x) => x.id === itemId);
@@ -1443,18 +1553,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           // ignore
         }
 
+        const undoMutation = async () => {
+          commitState(family);
+          await Promise.all([
+            ...toUpdate.map((x) => {
+              const orig = family.find((f) => f.id === x.id);
+              return orig ? api.updateEvent(orig).catch(() => {}) : Promise.resolve();
+            }),
+            ...toDelete.map((x) => api.createEvent(x).catch(() => {}))
+          ]);
+        };
+
         pushHistory({
           label: historyLabel,
-          undo: async () => {
-            commitState(family);
-            await Promise.all([
-              ...toUpdate.map((x) => {
-                const orig = family.find((f) => f.id === x.id);
-                return orig ? api.updateEvent(orig).catch(() => {}) : Promise.resolve();
-              }),
-              ...toDelete.map((x) => api.createEvent(x).catch(() => {}))
-            ]);
-          },
+          undo: undoMutation,
           redo: async () => {
             commitState(nextFamily);
             await Promise.all([
@@ -1464,7 +1576,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           }
         });
 
-        notify(toastTitle, source.title);
+        notify(toastTitle, source.title, 'default', {
+          label: 'Desfazer',
+          onClick: () => {
+            void undoMutation();
+          }
+        });
       };
 
       if (scope === 'all') {
@@ -1570,6 +1687,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     const itemsCount = snapshot.items.length;
     const eventsCount = snapshot.events.length;
     if (itemsCount === 0 && eventsCount === 0) return;
+    const previousItems = snapshot.items;
+    const previousEvents = snapshot.events;
 
     setSnapshot((prev) => ({ ...prev, items: [], events: [] }));
     setEditingItemId(null);
@@ -1584,11 +1703,41 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       notify('Limpo localmente', 'Sem conexão com a API Cloudflare no momento');
     }
 
+    const restore = async () => {
+      setSnapshot((prev) => {
+        const itemIds = new Set(prev.items.map((x) => x.id));
+        const eventIds = new Set(prev.events.map((x) => x.id));
+        return {
+          ...prev,
+          items: [...prev.items, ...previousItems.filter((x) => !itemIds.has(x.id))],
+          events: [...prev.events, ...previousEvents.filter((x) => !eventIds.has(x.id))]
+        };
+      });
+      await Promise.all([
+        ...previousItems.map((item) => api.createItem(item).catch(() => {})),
+        api.importEvents(previousEvents).catch(() => {})
+      ]);
+    };
+
+    pushHistory({
+      label: 'Limpar agenda',
+      undo: restore,
+      redo: async () => {
+        setSnapshot((prev) => ({ ...prev, items: [], events: [] }));
+        await api.clearAllItemsAndEvents().catch(() => {});
+      }
+    });
+
     const parts: string[] = [];
     if (itemsCount > 0) parts.push(`${itemsCount} ${itemsCount === 1 ? 'tarefa' : 'tarefas'}`);
     if (eventsCount > 0) parts.push(`${eventsCount} ${eventsCount === 1 ? 'evento' : 'eventos'}`);
-    notify('Agenda limpa', `${parts.join(' e ')} removidos.`, 'success');
-  }, [snapshot.items.length, snapshot.events.length, notify]);
+    notify('Agenda limpa', `${parts.join(' e ')} removidos.`, 'default', {
+      label: 'Desfazer',
+      onClick: () => {
+        void restore();
+      }
+    });
+  }, [snapshot.items, snapshot.events, notify, pushHistory]);
 
   const createList = useCallback(
     async (name: string, color: string): Promise<TaskList> => {
@@ -1927,6 +2076,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       toggleItemCompleted,
       toggleChecklistItemCompleted,
       toggleItemStarred,
+      toggleEventStarred,
       moveItemToColumn,
       reorderKanbanColumnItems,
       saveEvent,
@@ -1960,7 +2110,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       loading, refreshing, refreshWorkspace, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, showCalendarProjects, setShowCalendarProjects, calendarLayers, updateCalendarLayer, typeColors, setTypeColor, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen, syncModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, editingEventOccurrenceDate, newEventDate, openEventModal, openNewEventModal, closeEventModal,
-      saveItem, deleteItem, toggleItemCompleted, toggleChecklistItemCompleted, toggleItemStarred, moveItemToColumn, reorderKanbanColumnItems, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,
+      saveItem, deleteItem, toggleItemCompleted, toggleChecklistItemCompleted, toggleItemStarred, toggleEventStarred, moveItemToColumn, reorderKanbanColumnItems, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,
       clearAllItemsAndEvents,
       createList, updateList, reorderLists, deleteList, createColumn, updateColumn, deleteColumn, undo, redo, toasts, notify, dismissToast,
       notifications, unreadNotificationCount, refreshNotifications, recordNotification, markNotificationRead, markAllNotificationsRead, deleteNotificationEntry, clearNotificationHistory

@@ -71,7 +71,8 @@ export function materializeImportedEvents(
       startTime: item.startTime,
       endTime: item.endTime,
       allDay: item.allDay,
-      color
+      color,
+      starred: false
     });
   }
 

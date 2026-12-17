@@ -55,6 +55,8 @@ export function renderMarkdownToHtml(md: string, interactiveCheckboxes = false):
     const line = rawLine.trimEnd();
     if (!line.trim()) {
       closeLists();
+      // Linha em branco pula uma linha na exibição de comentários e descrições.
+      html += '<br>';
       continue;
     }
 

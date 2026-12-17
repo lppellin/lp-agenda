@@ -29,6 +29,7 @@ import {
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { isOverdue, isPastReminderTime } from '../../utils/dates';
 import { ModalDialog } from '../modals/ModalDialog';
+import { ConfirmDialog } from '../modals/ConfirmDialog';
 import { ShortcutsModal } from '../modals/ShortcutsModal';
 import { usePresence } from '../../utils/usePresence';
 
@@ -96,6 +97,10 @@ export function TopSearchBar() {
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [clearHistoryConfirmOpen, setClearHistoryConfirmOpen] = useState(false);
+  const [pendingDeleteNotification, setPendingDeleteNotification] = useState<
+    ReturnType<typeof useWorkspace>['notifications'][number] | null
+  >(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
@@ -583,7 +588,7 @@ export function TopSearchBar() {
                       className="btn btn-ghost btn-icon btn-sm"
                       title="Limpar histórico"
                       aria-label="Limpar histórico de notificações"
-                      onClick={() => void clearNotificationHistory()}
+                      onClick={() => setClearHistoryConfirmOpen(true)}
                     >
                       <Trash2 size={14} aria-hidden="true" />
                     </button>
@@ -683,7 +688,7 @@ export function TopSearchBar() {
                           title="Remover"
                           onClick={(e) => {
                             e.stopPropagation();
-                            void deleteNotificationEntry(entry.id);
+                            setPendingDeleteNotification(entry);
                           }}
                         >
                           <X size={13} aria-hidden="true" />
@@ -759,7 +764,7 @@ export function TopSearchBar() {
             .
           </p>
           <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--muted)', lineHeight: 1.5 }}>
-            Não é possível desfazer depois de confirmar. Suas listas personalizadas e colunas do Quadro serão mantidas.
+            Você ainda poderá desfazer logo depois. Suas listas personalizadas e colunas do Quadro serão mantidas.
           </p>
         </div>
 
@@ -791,6 +796,42 @@ export function TopSearchBar() {
           </button>
         </div>
       </ModalDialog>
+
+      <ConfirmDialog
+        open={pendingDeleteNotification !== null}
+        title="Remover notificação?"
+        description={
+          <>
+            Tem certeza que deseja remover a notificação{' '}
+            <strong>{pendingDeleteNotification?.title}</strong>? Você ainda poderá desfazer logo depois.
+          </>
+        }
+        confirmLabel="Remover"
+        onConfirm={async () => {
+          if (!pendingDeleteNotification) return;
+          const id = pendingDeleteNotification.id;
+          setPendingDeleteNotification(null);
+          await deleteNotificationEntry(id);
+        }}
+        onClose={() => setPendingDeleteNotification(null)}
+      />
+
+      <ConfirmDialog
+        open={clearHistoryConfirmOpen}
+        title="Limpar histórico de notificações?"
+        description={
+          <>
+            Isso vai remover as <strong>{notifications.length}</strong> notificações do histórico. Você ainda
+            poderá desfazer logo depois.
+          </>
+        }
+        confirmLabel="Limpar histórico"
+        onConfirm={async () => {
+          setClearHistoryConfirmOpen(false);
+          await clearNotificationHistory();
+        }}
+        onClose={() => setClearHistoryConfirmOpen(false)}
+      />
       <ShortcutsModal open={shortcutsModalOpen} onClose={() => setShortcutsModalOpen(false)} />
     </header>
   );

@@ -26,8 +26,10 @@ export interface EventCardProps {
   to?: string;
   timeLabel?: string | null;
   isPast?: boolean;
+  showStar?: boolean;
   stopPropagation?: boolean;
   onOpen: () => void;
+  onToggleStar?: () => void;
   className?: string;
 }
 
@@ -115,13 +117,16 @@ export function AgendaItemCard(props: AgendaItemCardProps) {
       to,
       timeLabel,
       isPast = false,
+      showStar = true,
       stopPropagation = false,
       onOpen,
+      onToggleStar,
       className
     } = props;
     const effectiveColor = color || getEventEffectiveColor(event, typeColors);
     const resolvedTime = timeLabel !== undefined ? timeLabel : formatDefaultEventTime(event);
     const href = to || `/calendario?event=${encodeURIComponent(event.sourceId)}`;
+    const starred = Boolean(event.starred);
 
     return (
       <Link
@@ -154,6 +159,23 @@ export function AgendaItemCard(props: AgendaItemCardProps) {
               </span>
             )}
           </span>
+          {showStar && onToggleStar && (
+            <button
+              type="button"
+              className={`clean-icon-btn ${starred ? 'star-active' : 'clean-hover-act'}`}
+              style={{ width: 28, height: 28, flexShrink: 0 }}
+              aria-label={starred ? `Remover ${event.title} dos favoritos` : `Favoritar ${event.title}`}
+              aria-pressed={starred}
+              title={starred ? 'Remover dos favoritos' : 'Favoritar evento'}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onToggleStar();
+              }}
+            >
+              <Star size={14} fill={starred ? 'currentColor' : 'none'} aria-hidden="true" />
+            </button>
+          )}
         </div>
       </Link>
     );

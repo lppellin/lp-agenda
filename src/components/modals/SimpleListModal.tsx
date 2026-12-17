@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { COLOR_PALETTE } from '../../../shared/types';
 import { ModalDialog } from './ModalDialog';
+import { ConfirmDialog } from './ConfirmDialog';
 import { ColorSwatchPicker } from '../ui/ColorSwatchPicker';
 import { usePresence } from '../../utils/usePresence';
 
@@ -49,6 +50,7 @@ export function SimpleListModal({
   const [name, setName] = useState(initialName);
   const [color, setColor] = useState(initialColor);
   const [checked, setChecked] = useState(initialChecked);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const { mounted } = usePresence(open, 170);
 
@@ -57,6 +59,7 @@ export function SimpleListModal({
       setName(initialName);
       setColor(initialColor);
       setChecked(initialChecked);
+      setConfirmDeleteOpen(false);
       setTimeout(() => inputRef.current?.focus(), 20);
     }
   }, [open, initialName, initialColor, initialChecked]);
@@ -163,10 +166,7 @@ export function SimpleListModal({
               type="button"
               className="btn btn-sm"
               style={{ color: 'var(--error-text)' }}
-              onClick={() => {
-                onDelete();
-                onClose();
-              }}
+              onClick={() => setConfirmDeleteOpen(true)}
             >
               <Trash2 size={14} aria-hidden="true" />
               {deleteLabel}
@@ -178,6 +178,26 @@ export function SimpleListModal({
           </div>
         </div>
       </form>
+
+      {onDelete && (
+        <ConfirmDialog
+          open={confirmDeleteOpen}
+          title={`${deleteLabel}?`}
+          description={
+            <>
+              Tem certeza que deseja excluir <strong>{initialName || name || 'este item'}</strong>? Você ainda
+              poderá desfazer logo depois.
+            </>
+          }
+          confirmLabel={deleteLabel}
+          onConfirm={() => {
+            onDelete();
+            setConfirmDeleteOpen(false);
+            onClose();
+          }}
+          onClose={() => setConfirmDeleteOpen(false)}
+        />
+      )}
     </ModalDialog>
   );
 }

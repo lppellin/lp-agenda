@@ -212,6 +212,7 @@ async function loadSnapshot(db: D1Database): Promise<WorkspaceSnapshot> {
       endTime: String(row.end_time || '10:00'),
       allDay: Boolean(row.all_day),
       color: row.color ? String(row.color) : '',
+      starred: Boolean(row.starred),
       recurrence: rec || 'none',
       recurrenceEnd: row.recurrence_end ? String(row.recurrence_end) : '',
       recurrenceExceptions: exceptions,
@@ -505,10 +506,10 @@ async function replaceItemChildren(db: D1Database, item: TaskItem) {
             db
               .prepare(
                 `INSERT INTO checklist_items
-                  (id, checklist_id, text, done, position, reminder_enabled, reminder_at, reminder_all_day, reminder_sent)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                  (id, checklist_id, text, done, position, reminder_enabled, reminder_at, reminder_all_day, reminder_sent, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
               )
-              .bind(ci.id, cl.id, ci.text, ci.done ? 1 : 0, ciIdx, remEnabled ? 1 : 0, remAt, remAllDay, keepSent)
+              .bind(ci.id, cl.id, ci.text, ci.done ? 1 : 0, ciIdx, remEnabled ? 1 : 0, remAt, remAllDay, keepSent, ci.createdAt || new Date().toISOString())
           );
         } else {
           stmts.push(
@@ -557,8 +558,8 @@ app.post('/api/events', async (c) => {
   const endDate = ev.endDate && ev.endDate > ev.date ? ev.endDate : '';
   try {
     await c.env.DB.prepare(
-      `INSERT INTO calendar_events (id, title, description_md, date, end_date, start_time, end_time, all_day, color, recurrence, recurrence_end, recurrence_exceptions_json, recurrence_parent_id, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+      `INSERT INTO calendar_events (id, title, description_md, date, end_date, start_time, end_time, all_day, color, starred, recurrence, recurrence_end, recurrence_exceptions_json, recurrence_parent_id, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
     )
       .bind(
         ev.id,
@@ -570,6 +571,7 @@ app.post('/api/events', async (c) => {
         ev.endTime || '10:00',
         ev.allDay ? 1 : 0,
         ev.color ?? '',
+        ev.starred ? 1 : 0,
         ev.recurrence || 'none',
         ev.recurrenceEnd || '',
         exceptionsJson,
@@ -624,8 +626,8 @@ app.post('/api/events/import', async (c) => {
     const insertStmts = chunk.map((ev) =>
       db
         .prepare(
-          `INSERT OR IGNORE INTO calendar_events (id, title, description_md, date, start_time, end_time, all_day, color, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+          `INSERT OR IGNORE INTO calendar_events (id, title, description_md, date, start_time, end_time, all_day, color, starred, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
         )
         .bind(
           ev.id,
@@ -635,7 +637,8 @@ app.post('/api/events/import', async (c) => {
           ev.startTime || '09:00',
           ev.endTime || '10:00',
           ev.allDay ? 1 : 0,
-          ev.color || '#2563eb'
+          ev.color || '#2563eb',
+          ev.starred ? 1 : 0
         )
     );
     await db.batch(insertStmts);
@@ -662,7 +665,7 @@ app.put('/api/events/:id', async (c) => {
   const endDate = ev.endDate && ev.endDate > ev.date ? ev.endDate : '';
   try {
     await c.env.DB.prepare(
-      `UPDATE calendar_events SET title = ?, description_md = ?, date = ?, end_date = ?, start_time = ?, end_time = ?, all_day = ?, color = ?, recurrence = ?, recurrence_end = ?, recurrence_exceptions_json = ?, recurrence_parent_id = ?, updated_at = datetime('now')
+      `UPDATE calendar_events SET title = ?, description_md = ?, date = ?, end_date = ?, start_time = ?, end_time = ?, all_day = ?, color = ?, starred = ?, recurrence = ?, recurrence_end = ?, recurrence_exceptions_json = ?, recurrence_parent_id = ?, updated_at = datetime('now')
        WHERE id = ?`
     )
       .bind(
@@ -674,6 +677,7 @@ app.put('/api/events/:id', async (c) => {
         ev.endTime || '10:00',
         ev.allDay ? 1 : 0,
         ev.color ?? '',
+        ev.starred ? 1 : 0,
         ev.recurrence || 'none',
         ev.recurrenceEnd || '',
         exceptionsJson,
@@ -956,6 +960,8 @@ async function recordNotificationHistory(
     source?: NotificationSource;
     itemId?: string | null;
     url?: string;
+    read?: boolean;
+    createdAt?: string;
   }
 ): Promise<NotificationHistoryEntry | null> {
   const title = (entry.title || '').trim();
@@ -964,11 +970,12 @@ async function recordNotificationHistory(
   const body = (entry.body || '').trim();
   const itemId = entry.itemId ?? null;
   const url = entry.url || (itemId ? `/?item=${encodeURIComponent(itemId)}` : '/');
-  const nowIso = new Date().toISOString();
+  const nowIso = entry.createdAt || new Date().toISOString();
+  const read = Boolean(entry.read);
   const id = entry.id || `notif_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 
   try {
-    if (itemId && source === 'reminder') {
+    if (itemId && source === 'reminder' && !entry.createdAt) {
       const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
       const existing = await db
         .prepare(
@@ -1005,9 +1012,9 @@ async function recordNotificationHistory(
     await db
       .prepare(
         `INSERT INTO notification_history (id, title, body, source, item_id, url, read, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, 0, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .bind(id, title, body, source, itemId, url, nowIso)
+      .bind(id, title, body, source, itemId, url, read ? 1 : 0, nowIso)
       .run();
 
     return {
@@ -1017,7 +1024,7 @@ async function recordNotificationHistory(
       source,
       itemId,
       url,
-      read: false,
+      read,
       createdAt: nowIso
     };
   } catch {
@@ -1072,6 +1079,8 @@ app.post('/api/notifications', async (c) => {
     source?: NotificationSource;
     itemId?: string | null;
     url?: string;
+    read?: boolean;
+    createdAt?: string;
   }>();
   if (!body.title?.trim()) {
     return c.json({ error: 'Título da notificação é obrigatório' }, 400);
@@ -1082,7 +1091,9 @@ app.post('/api/notifications', async (c) => {
     body: body.body,
     source: body.source,
     itemId: body.itemId,
-    url: body.url
+    url: body.url,
+    read: body.read,
+    createdAt: body.createdAt
   });
   return c.json({ notification: created });
 });

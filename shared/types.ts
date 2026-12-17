@@ -22,6 +22,8 @@ export interface ChecklistItem {
   reminderEnabled?: boolean;
   reminderAt?: string;
   reminderAllDay?: boolean;
+  position?: number;
+  createdAt?: string;
 }
 
 export interface Checklist {
@@ -71,6 +73,7 @@ export interface CalendarEvent {
   endTime: string; // HH:mm
   allDay: boolean;
   color: string;
+  starred: boolean;
   recurrence?: RecurrenceFreq;
   recurrenceEnd?: string; // optional inclusive YYYY-MM-DD
   recurrenceExceptions?: string[]; // skipped YYYY-MM-DD dates

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Check, Info, X } from 'lucide-react';
@@ -45,6 +46,9 @@ function DeepLinkSync() {
 
 function ToastStack() {
   const { toasts, dismissToast } = useWorkspace();
+
+  if (toasts.length === 0) return null;
+
   return (
     <div className="toast-stack" role="status" aria-live="polite" aria-atomic="false">
       {toasts.map((t) => {
@@ -54,6 +58,7 @@ function ToastStack() {
           <div
             key={t.id}
             className="toast"
+            data-leaving={t.leaving ? '' : undefined}
             role={tone === 'error' ? 'alert' : undefined}
           >
             <span className={`toast-icon-badge is-${tone}`} aria-hidden="true">
@@ -69,7 +74,13 @@ function ToastStack() {
                 className="btn btn-sm"
                 style={{ minHeight: 28, padding: '2px 10px', flexShrink: 0 }}
                 onClick={() => {
-                  t.action?.onClick();
+                  console.log('[Toast] Botão Desfazer clicado', t.title, t.action?.label);
+                  try {
+                    t.action?.onClick();
+                    console.log('[Toast] Ação Desfazer executada com sucesso');
+                  } catch (e) {
+                    console.error('[Toast] Erro ao executar ação do toast:', e);
+                  }
                   dismissToast(t.id);
                 }}
               >
@@ -81,7 +92,10 @@ function ToastStack() {
               className="btn btn-icon btn-sm"
               style={{ border: 0, width: 26, minHeight: 26, flexShrink: 0, color: 'var(--muted)' }}
               aria-label="Fechar notificação"
-              onClick={() => dismissToast(t.id)}
+              onClick={() => {
+                console.log('[Toast] Botão fechar clicado', t.id);
+                dismissToast(t.id);
+              }}
             >
               <X size={14} aria-hidden="true" />
             </button>
@@ -133,6 +147,19 @@ function GlobalShortcuts() {
           }
         }
         return;
+      }
+
+      // Ctrl/Cmd+Delete: exclui o evento/tarefa/projeto aberto no modal
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === 'Delete') {
+        const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog[open]');
+        const dialog = dialogs.length > 0 ? dialogs[dialogs.length - 1] : null;
+        const scope: ParentNode = dialog ?? document;
+        const deleteBtn = scope.querySelector<HTMLElement>('[data-delete-shortcut]:not(:disabled)');
+        if (deleteBtn) {
+          e.preventDefault();
+          deleteBtn.click();
+          return;
+        }
       }
 
       const key = e.key.toLowerCase();
@@ -296,7 +323,7 @@ function AppShell() {
       <PushNotificationsModal />
       <CalendarImportModal />
       <CalendarSyncModal />
-      <ToastStack />
+      {createPortal(<ToastStack />, document.body)}
     </div>
   );
 }

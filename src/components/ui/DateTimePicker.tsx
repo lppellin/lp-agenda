@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { MONTHS_PT, toDateStr } from '../../utils/dates';
 
@@ -86,10 +86,36 @@ interface WheelColumnProps {
   active: boolean;
 }
 
-function WheelColumn({ items, selectedIndex, ariaLabel, onSelectIndex, active }: WheelColumnProps) {
+type WheelColumnHandle = {
+  scrollToPosition: (clientY: number) => void;
+  scrollBy: (dir: number) => void;
+}
+
+const WheelColumn = forwardRef<WheelColumnHandle, WheelColumnProps>(
+  function WheelColumn({ items, selectedIndex, ariaLabel, onSelectIndex, active }, ref) {
   const colRef = useRef<HTMLDivElement>(null);
   const [liveIdx, setLiveIdx] = useState(selectedIndex);
   const liveIdxRef = useRef(selectedIndex);
+  
+  useImperativeHandle(ref, () => ({
+    scrollToPosition: (clientY: number) => {
+      const col = colRef.current;
+      if (!col) return;
+      const rect = col.getBoundingClientRect();
+      const centerY = rect.top + rect.height / 2;
+      const offsetY = clientY - centerY;
+      const targetIdx = Math.max(0, Math.min(items.length - 1, liveIdxRef.current + Math.round(offsetY / ITEM_HEIGHT)));
+      handleOptionClick(targetIdx);
+    },
+    scrollBy: (dir: number) => {
+      handleWheelStep(dir);
+    }
+  }));
+  
+  const mergedRef = (el: HTMLDivElement | null) => {
+    colRef.current = el;
+  };
+  
   const onSelectRef = useRef(onSelectIndex);
   onSelectRef.current = onSelectIndex;
 
@@ -103,6 +129,24 @@ function WheelColumn({ items, selectedIndex, ariaLabel, onSelectIndex, active }:
     liveIdxRef.current = clamped;
     setLiveIdx(clamped);
     return clamped;
+  };
+
+  const handleWheelStep = (dir: number) => {
+    const base = wheelTargetRef.current ?? liveIdxRef.current;
+    const next = Math.max(0, Math.min(items.length - 1, base + dir));
+    wheelTargetRef.current = next;
+    syncLive(next);
+    ignoreScrollUntilRef.current = performance.now() + 260;
+    colRef.current?.scrollTo({
+      top: next * ITEM_HEIGHT,
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+    });
+    onSelectRef.current(next);
+
+    if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current);
+    settleTimerRef.current = window.setTimeout(() => {
+      wheelTargetRef.current = null;
+    }, 220);
   };
 
   // Position immediately when panel opens or when value changes externally
@@ -146,21 +190,7 @@ function WheelColumn({ items, selectedIndex, ariaLabel, onSelectIndex, active }:
       }
 
       if (dir !== 0) {
-        const base = wheelTargetRef.current ?? liveIdxRef.current;
-        const next = Math.max(0, Math.min(items.length - 1, base + dir));
-        wheelTargetRef.current = next;
-        syncLive(next);
-        ignoreScrollUntilRef.current = performance.now() + 260;
-        col.scrollTo({
-          top: next * ITEM_HEIGHT,
-          behavior: prefersReducedMotion() ? 'auto' : 'smooth'
-        });
-        onSelectRef.current(next);
-
-        if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current);
-        settleTimerRef.current = window.setTimeout(() => {
-          wheelTargetRef.current = null;
-        }, 220);
+        handleWheelStep(dir);
       }
     };
 
@@ -221,7 +251,7 @@ function WheelColumn({ items, selectedIndex, ariaLabel, onSelectIndex, active }:
 
   return (
     <div
-      ref={colRef}
+      ref={mergedRef}
       className="gdt-wheel-col"
       role="spinbutton"
       tabIndex={0}
@@ -232,6 +262,16 @@ function WheelColumn({ items, selectedIndex, ariaLabel, onSelectIndex, active }:
       aria-valuetext={items[liveIdx]}
       onScroll={handleScroll}
       onKeyDown={handleKeyDown}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        const col = colRef.current;
+        if (!col) return;
+        const rect = col.getBoundingClientRect();
+        const centerY = rect.top + rect.height / 2;
+        const offsetY = e.clientY - centerY;
+        const targetIdx = Math.max(0, Math.min(items.length - 1, liveIdxRef.current + Math.round(offsetY / ITEM_HEIGHT)));
+        handleOptionClick(targetIdx);
+      }}
     >
       <div className="gdt-wheel-spacer" aria-hidden="true" />
       {items.map((item, idx) => {
@@ -254,7 +294,9 @@ function WheelColumn({ items, selectedIndex, ariaLabel, onSelectIndex, active }:
       <div className="gdt-wheel-spacer" aria-hidden="true" />
     </div>
   );
-}
+  }
+);
+WheelColumn.displayName = 'WheelColumn';
 
 export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>(
   function DateTimePicker(
@@ -283,11 +325,15 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
     const initialPanel = defaultOpen ? (showTime ? 'time' : 'date') : null;
     const [panel, setPanel] = useState<'date' | 'time' | null>(initialPanel);
     const wrapRef = useRef<HTMLDivElement>(null);
+    const drawerRef = useRef<HTMLDivElement>(null);
+    const colsRef = useRef<HTMLDivElement>(null);
+    const hourColRef = useRef<WheelColumnHandle | null>(null);
+    const minColRef = useRef<WheelColumnHandle | null>(null);
     const dateBtnRef = useRef<HTMLButtonElement | null>(null);
     const timeBtnRef = useRef<HTMLButtonElement | null>(null);
     const onOpenChangeRef = useRef(onOpenChange);
+    const wasOpenRef = useRef(false);
     onOpenChangeRef.current = onOpenChange;
-
     const { date: datePart, time: timePart } = parsePickerValue(value, mode);
     const [hh, mm] = timePart.split(':');
     const todayStr = toDateStr(new Date());
@@ -330,6 +376,36 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
 
     useEffect(() => {
       onOpenChangeRef.current?.(panel !== null);
+    }, [panel]);
+
+    // Quando o calendário/drawer abre, rola a tela para trazê-lo inteiro para a vista
+    useEffect(() => {
+      const isOpen = Boolean(panel);
+      if (!isOpen) {
+        wasOpenRef.current = false;
+        return;
+      }
+      if (wasOpenRef.current) return;
+      const drawer = drawerRef.current;
+      if (!drawer) return;
+      wasOpenRef.current = true;
+
+      const onTransitionEnd = (e: TransitionEvent) => {
+        if (e.propertyName === 'grid-template-rows' || e.propertyName === 'opacity') {
+          drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          drawer.removeEventListener('transitionend', onTransitionEnd);
+        }
+      };
+      drawer.addEventListener('transitionend', onTransitionEnd);
+      // Fallback caso a transição não dispare
+      const fallback = setTimeout(() => {
+        drawer.removeEventListener('transitionend', onTransitionEnd);
+        drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 300);
+      return () => {
+        drawer.removeEventListener('transitionend', onTransitionEnd);
+        clearTimeout(fallback);
+      };
     }, [panel]);
 
     useEffect(() => {
@@ -446,6 +522,45 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
       [datePart, todayStr, hh, emitChange]
     );
 
+    // Clique no gap/área vazia entre as colunas: rola a coluna mais próxima ao valor do centro
+    const handleColsPointerDown = useCallback(
+      (e: React.PointerEvent<HTMLDivElement>) => {
+        // Se o clique foi dentro de uma coluna, o handler da própria coluna já trata
+        if (e.target instanceof HTMLElement && e.target.closest('.gdt-wheel-col')) return;
+        const cols = colsRef.current;
+        if (!cols) return;
+        const rect = cols.getBoundingClientRect();
+        const centerY = rect.top + rect.height / 2;
+        const offsetY = e.clientY - centerY;
+        const isLeftCol = e.clientX < rect.left + rect.width / 2;
+        const target = isLeftCol ? hourColRef : minColRef;
+        if (target.current) {
+          target.current.scrollToPosition(e.clientY);
+        }
+      },
+      [hourColRef, minColRef, colsRef]
+    );
+
+    // Mouse wheel em qualquer lugar útil do wheel (inclui gap entre colunas e faixa central)
+    useEffect(() => {
+      const cols = colsRef.current;
+      if (!cols) return;
+      const onColsWheel = (e: WheelEvent) => {
+        e.preventDefault();
+        if (e.deltaY === 0) return;
+        const rect = cols.getBoundingClientRect();
+        const isLeftCol = e.clientX < rect.left + rect.width / 2;
+        const target = isLeftCol ? hourColRef : minColRef;
+        if (target.current) {
+          target.current.scrollBy(Math.sign(e.deltaY));
+        }
+      };
+      cols.addEventListener('wheel', onColsWheel, { passive: false });
+      return () => {
+        cols.removeEventListener('wheel', onColsWheel);
+      };
+    }, [hourColRef, minColRef, colsRef]);
+
     const handleToday = () => {
       const target = min && todayStr < min ? min : todayStr;
       setViewMonth(parseIsoDate(target) || new Date());
@@ -512,7 +627,7 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
         {/* Inline Calendar Accordion */}
         {showCalendar && (
           <div className={`gdt-drawer ${panel === 'date' ? 'open' : ''}`} inert={panel !== 'date'}>
-            <div className="gdt-drawer-inner">
+            <div className="gdt-drawer-inner" ref={drawerRef}>
               <div
                 ref={calRef}
                 className="gdt-cal"
@@ -634,11 +749,12 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
         {/* Inline Google / iOS Drum Wheel Time Picker */}
         {showTime && (
           <div className={`gdt-drawer ${panel === 'time' ? 'open' : ''}`} inert={panel !== 'time'}>
-            <div className="gdt-drawer-inner">
+            <div className="gdt-drawer-inner" ref={drawerRef}>
               <div className="gdt-wheel" role="group" aria-label="Selecionar horário">
                 <div className="gdt-wheel-band" aria-hidden="true" />
-                <div className="gdt-wheel-cols">
+                <div className="gdt-wheel-cols" ref={colsRef} onPointerDown={handleColsPointerDown}>
                   <WheelColumn
+                    ref={hourColRef}
                     items={HOURS}
                     selectedIndex={hourIdx}
                     ariaLabel="Horas"
@@ -646,6 +762,7 @@ export const DateTimePicker = forwardRef<HTMLButtonElement, DateTimePickerProps>
                     active={panel === 'time'}
                   />
                   <WheelColumn
+                    ref={minColRef}
                     items={MINUTES}
                     selectedIndex={minIdx}
                     ariaLabel="Minutos"

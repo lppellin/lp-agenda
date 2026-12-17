@@ -86,7 +86,10 @@ export function CalendarView() {
 
   const [quickDate, setQuickDate] = useState<string | null>(null);
   const [dayDetailDate, setDayDetailDate] = useState<string | null>(null);
-  const [selectedMonthDate, setSelectedMonthDate] = useState<string>(() => toDateStr(new Date()));
+  const [selectedMonthDate, setSelectedMonthDate] = useState<string>(() => {
+    const saved = localStorage.getItem('lp_agenda_selected_month_date');
+    return saved ? saved : toDateStr(new Date());
+  });
   const [mobileMiniOpen, setMobileMiniOpen] = useState(false);
 
   useEffect(() => {
@@ -94,6 +97,13 @@ export function CalendarView() {
       setMobileMiniOpen(false);
     }
   }, [view]);
+
+  // Persist selected month date in localStorage
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('lp_agenda_selected_month_date', selectedMonthDate);
+    }
+  }, [selectedMonthDate]);
   const [mobileViewMenuOpen, setMobileViewMenuOpen] = useState(false);
   const [swipeDragX, setSwipeDragX] = useState(0);
   const [swipeAnim, setSwipeAnim] = useState<'next' | 'prev' | null>(null);
@@ -104,6 +114,7 @@ export function CalendarView() {
   const todayColRef = useRef<HTMLDivElement>(null);
   const agendaScrollRef = useRef<HTMLDivElement>(null);
   const todayAgendaRef = useRef<HTMLDivElement>(null);
+  const agendaTodayRef = useRef(false);
   const dayScrollRef = useRef<HTMLDivElement>(null);
   const monthAgendaRef = useRef<HTMLDivElement>(null);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
@@ -111,6 +122,26 @@ export function CalendarView() {
   const weekDragCleanupRef = useRef<(() => void) | null>(null);
 
   const todayStr = toDateStr(new Date());
+
+  const getWeekStart = (d: Date): Date => {
+    const start = new Date(d);
+    const diff = (d.getDay() - weekStartsOn + 7) % 7;
+    start.setDate(d.getDate() - diff);
+    return start;
+  };
+
+  // Na view agenda, ao montar (F5 ou navegação), reposiciona o cursor em hoje
+  // para que o dia de hoje fique focado/scrollado.
+  useEffect(() => {
+    if (view !== 'agenda' || agendaTodayRef.current) return;
+    agendaTodayRef.current = true;
+    setCursor(new Date());
+  }, [view, setCursor]);
+
+  // Reseta a flag quando sai da agenda, para reposicionar ao voltar
+  useEffect(() => {
+    if (view !== 'agenda') agendaTodayRef.current = false;
+  }, [view]);
 
   // On mobile, if user never saved a calendar view preference, default to 'agenda'
   useEffect(() => {
@@ -139,13 +170,6 @@ export function CalendarView() {
       document.removeEventListener('keydown', onKey);
     };
   }, [mobileViewMenuOpen]);
-
-  const getWeekStart = (d: Date): Date => {
-    const start = new Date(d);
-    const diff = (d.getDay() - weekStartsOn + 7) % 7;
-    start.setDate(d.getDate() - diff);
-    return start;
-  };
 
   const getEntriesForDate = useCallback(
     (dateStr: string): CalEntry[] => {
@@ -1041,46 +1065,48 @@ export function CalendarView() {
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {/* Desktop Calendar Header (Tappable month title opens mini-month outside monthly view) */}
       <header className="cal-clean-head desktop-only">
-        {view === 'month' ? (
-          <h1>{periodTitle}</h1>
-        ) : (
-          <button
-            type="button"
-            className="cal-title-toggle"
-            aria-expanded={mobileMiniOpen}
-            onClick={() => setMobileMiniOpen((o) => !o)}
-          >
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {view === 'month' ? (
             <h1>{periodTitle}</h1>
-            <ChevronDown
-              size={18}
-              color="var(--muted)"
-              style={{
-                flexShrink: 0,
-                transform: mobileMiniOpen ? 'rotate(180deg)' : 'none',
-                transition: 'transform 180ms ease-out'
-              }}
-              aria-hidden="true"
-            />
-          </button>
-        )}
-        <button
-          type="button"
-          className="clean-icon-btn"
-          aria-label="Período anterior"
-          onClick={() => navigatePeriod('prev')}
-        >
-          <ChevronLeft size={17} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="clean-icon-btn"
-          aria-label="Próximo período"
-          onClick={() => navigatePeriod('next')}
-        >
-          <ChevronRight size={17} aria-hidden="true" />
-        </button>
+          ) : (
+            <button
+              type="button"
+              className="cal-title-toggle"
+              aria-expanded={mobileMiniOpen}
+              onClick={() => setMobileMiniOpen((o) => !o)}
+            >
+              <h1>{periodTitle}</h1>
+              <ChevronDown
+                size={18}
+                color="var(--muted)"
+                style={{
+                  flexShrink: 0,
+                  transform: mobileMiniOpen ? 'rotate(180deg)' : 'none',
+                  transition: 'transform 180ms ease-out'
+                }}
+                aria-hidden="true"
+              />
+            </button>
+          )}
+        </div>
 
         <div className="clean-view-actions">
+          <button
+            type="button"
+            className="clean-icon-btn"
+            aria-label="Período anterior"
+            onClick={() => navigatePeriod('prev')}
+          >
+            <ChevronLeft size={17} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="clean-icon-btn"
+            aria-label="Próximo período"
+            onClick={() => navigatePeriod('next')}
+          >
+            <ChevronRight size={17} aria-hidden="true" />
+          </button>
           <button type="button" className="clean-btn outline" onClick={() => navigatePeriod('today')}>
             Hoje
           </button>

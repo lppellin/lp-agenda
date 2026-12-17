@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlignLeft, ChevronDown, Clock, Palette, Repeat, Trash2, X } from 'lucide-react';
+import { AlignLeft, ChevronDown, Clock, Palette, Repeat, Star, Trash2, X } from 'lucide-react';
 import {
   getEventEffectiveColor,
   type CalendarEvent,
@@ -10,9 +10,11 @@ import { ColorDropdown } from '../ui/ColorSwatchPicker';
 import { CustomSelect } from '../ui/CustomSelect';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
+import { ConfirmDialog } from './ConfirmDialog';
 import { usePresence } from '../../utils/usePresence';
 import { MarkdownEditor } from '../MarkdownEditor';
 import { DateTimePicker } from '../ui/DateTimePicker';
+import { AutoResizeTextarea } from '../ui/AutoResizeTextarea';
 import { QuickTimeChips } from '../ui/QuickTimeChips';
 import { addHoursToTime, uid } from '../../utils/dates';
 import {
@@ -52,6 +54,7 @@ export function EventModal() {
     closeEventModal,
     saveEvent,
     saveRecurringEvent,
+    toggleEventStarred,
     deleteEvent,
     deleteRecurringEvent
   } = useWorkspace();
@@ -63,17 +66,31 @@ export function EventModal() {
   const [isExistingRecurring, setIsExistingRecurring] = useState(false);
   const [occurrenceDate, setOccurrenceDate] = useState<string>('');
   const [pendingScopeAction, setPendingScopeAction] = useState<'save' | 'delete' | null>(null);
+  const [pendingDeleteOpen, setPendingDeleteOpen] = useState(false);
   const [selectedScope, setSelectedScope] = useState<RecurrenceEditScope>('single');
   const [titleError, setTitleError] = useState<string | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
   const [descDefaultMode, setDescDefaultMode] = useState<'edit' | 'preview'>('edit');
+  const [isEditingDesc, setIsEditingDesc] = useState<boolean>(() => descDefaultMode === 'edit');
+  const [isDesktopWide, setIsDesktopWide] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 960px)').matches : true
+  );
   const [saving, setSaving] = useState(false);
 
-  const titleRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   const endTimeRef = useRef<HTMLButtonElement>(null);
   const eventsRef = useRef(events);
   eventsRef.current = events;
   const { mounted } = usePresence(isOpen, 170);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 960px)');
+    const onChange = () => setIsDesktopWide(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   useEffect(() => {
     if (!mounted) {
@@ -81,6 +98,7 @@ export function EventModal() {
       setIsExistingRecurring(false);
       setOccurrenceDate('');
       setPendingScopeAction(null);
+      setPendingDeleteOpen(false);
       setTitleError(null);
       setTimeError(null);
       return;
@@ -127,6 +145,7 @@ export function EventModal() {
         endTime: '11:00',
         allDay: false,
         color: '',
+        starred: false,
         recurrence: 'none',
         recurrenceEnd: '',
         recurrenceExceptions: []
@@ -137,6 +156,7 @@ export function EventModal() {
       setTimeout(() => titleRef.current?.focus(), 40);
     }
     setPendingScopeAction(null);
+    setPendingDeleteOpen(false);
     setSelectedScope('single');
     setTitleError(null);
     setTimeError(null);
@@ -229,7 +249,12 @@ export function EventModal() {
       setPendingScopeAction('delete');
       return;
     }
+    setPendingDeleteOpen(true);
+  };
+
+  const confirmDeleteEvent = async () => {
     await deleteEvent(draft.id);
+    setPendingDeleteOpen(false);
     closeEventModal();
   };
 
@@ -276,6 +301,17 @@ export function EventModal() {
           <div className="gc-head-right">
             <button
               type="button"
+              className="clean-icon-btn"
+              style={{ width: 34, height: 34 }}
+              aria-label={draft.starred ? 'Remover dos favoritos' : 'Favoritar evento'}
+              aria-pressed={draft.starred}
+              title={draft.starred ? 'Remover dos favoritos' : 'Favoritar evento'}
+              onClick={() => setDraft({ ...draft, starred: !draft.starred })}
+            >
+              <Star size={16} fill={draft.starred ? 'currentColor' : 'none'} strokeWidth={0} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
               className="gc-save-btn"
               data-save-shortcut="primary"
               disabled={saving}
@@ -298,26 +334,20 @@ export function EventModal() {
                   aria-hidden="true"
                 />
               </span>
-              <input
+              <AutoResizeTextarea
                 id="event-title-input"
                 ref={titleRef}
-                type="text"
                 className="gc-title-input"
                 aria-label="Nome do evento"
                 aria-invalid={Boolean(titleError)}
                 aria-describedby={titleError ? 'event-title-error' : undefined}
                 value={draft.title}
                 placeholder="Adicionar título"
-                onChange={(e) => {
-                  setDraft({ ...draft, title: e.target.value });
-                  if (titleError && e.target.value.trim()) setTitleError(null);
+                onValueChange={(next) => {
+                  setDraft({ ...draft, title: next });
+                  if (titleError && next.trim()) setTitleError(null);
                 }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                    e.preventDefault();
-                    void handleSave();
-                  }
-                }}
+                onSubmitShortcut={() => void handleSave()}
               />
             </div>
 
@@ -335,6 +365,40 @@ export function EventModal() {
                 )}
               </div>
             )}
+          </div>
+
+          {/* Description / Markdown */}
+          <div className={`gc-row ${!isDesktopWide && isEditingDesc ? 'gc-row--desc-edit' : ''}`}>
+            {isDesktopWide || !isEditingDesc ? (
+              <span className="gc-row-ico" aria-hidden="true">
+                <AlignLeft size={19} strokeWidth={1.75} />
+              </span>
+            ) : null}
+            <div className="gc-row-content gc-md-wrap">
+              <MarkdownEditor
+                key={`event-desc-${draft.id}-${occurrenceDate}`}
+                id="event-desc-input"
+                ariaLabel="Detalhes do evento"
+                value={draft.description}
+                onChange={(next) => setDraft({ ...draft, description: next })}
+                rows={4}
+                compact
+                collapsible
+                defaultMode={descDefaultMode}
+                onModeChange={(next) => setIsEditingDesc(next === 'edit')}
+                placeholder="Adicionar detalhes"
+                emptyPreviewText="Sem detalhes."
+                onSave={
+                  !isNew && !isExistingRecurring
+                    ? async (nextDesc) => {
+                        const existing = eventsRef.current.find((e) => e.id === draft.id);
+                        if (!existing) return;
+                        await saveEvent({ ...existing, description: nextDesc }, false, { silent: true });
+                      }
+                    : undefined
+                }
+              />
+            </div>
           </div>
 
           {/* Schedule / Date & Time */}
@@ -484,42 +548,12 @@ export function EventModal() {
             </div>
           </div>
 
-          {/* Description / Markdown */}
-          <div className="gc-row">
-            <span className="gc-row-ico" aria-hidden="true">
-              <AlignLeft size={19} strokeWidth={1.75} />
-            </span>
-            <div className="gc-row-content gc-md-wrap">
-              <MarkdownEditor
-                key={`event-desc-${draft.id}-${occurrenceDate}`}
-                id="event-desc-input"
-                ariaLabel="Detalhes do evento"
-                value={draft.description}
-                onChange={(next) => setDraft({ ...draft, description: next })}
-                rows={4}
-                compact
-                collapsible
-                defaultMode={descDefaultMode}
-                placeholder="Adicionar detalhes"
-                emptyPreviewText="Sem detalhes."
-                onSave={
-                  !isNew && !isExistingRecurring
-                    ? async (nextDesc) => {
-                        const existing = eventsRef.current.find((e) => e.id === draft.id);
-                        if (!existing) return;
-                        await saveEvent({ ...existing, description: nextDesc }, false, { silent: true });
-                      }
-                    : undefined
-                }
-              />
-            </div>
-          </div>
-
           {!isNew && (
             <div className="gc-footer-delete-row">
               <button
                 type="button"
                 className="gc-footer-delete-btn"
+                data-delete-shortcut
                 disabled={saving}
                 onClick={() => void handleDelete()}
               >
@@ -619,6 +653,20 @@ export function EventModal() {
           </>
         )}
       </ModalDialog>
+
+      <ConfirmDialog
+        open={pendingDeleteOpen}
+        title="Excluir evento?"
+        description={
+          <>
+            Tem certeza que deseja excluir o evento <strong>{draft.title || 'sem título'}</strong>? Você ainda
+            poderá desfazer logo depois.
+          </>
+        }
+        confirmLabel="Excluir evento"
+        onConfirm={confirmDeleteEvent}
+        onClose={() => setPendingDeleteOpen(false)}
+      />
     </>
   );
 }

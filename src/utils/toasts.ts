@@ -1,1 +1,2 @@
 export const TOAST_AUTO_DISMISS_MS = 2000;
+export const TOAST_ACTION_AUTO_DISMISS_MS = 6000;

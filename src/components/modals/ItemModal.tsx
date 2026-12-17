@@ -11,7 +11,6 @@ import {
   Pencil,
   Plus,
   Repeat,
-  Send,
   Star,
   Trash2,
   X
@@ -21,9 +20,11 @@ import { ColorDropdown } from '../ui/ColorSwatchPicker';
 import { CustomSelect } from '../ui/CustomSelect';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
+import { ConfirmDialog } from './ConfirmDialog';
 import { usePresence } from '../../utils/usePresence';
 import { MarkdownEditor } from '../MarkdownEditor';
 import { DateTimePicker } from '../ui/DateTimePicker';
+import { AutoResizeTextarea } from '../ui/AutoResizeTextarea';
 import { ProjectChecklistsSection } from '../ui/ProjectChecklistsSection';
 import { QuickTimeChips } from '../ui/QuickTimeChips';
 import { offsetDateTimeISO, toDateStr, uid } from '../../utils/dates';
@@ -52,6 +53,7 @@ export function ItemModal() {
   const [titleError, setTitleError] = useState<string | null>(null);
   const [kanbanTouched, setKanbanTouched] = useState(false);
   const [mdDefaultMode, setMdDefaultMode] = useState<'edit' | 'preview'>('edit');
+  const [isEditingDesc, setIsEditingDesc] = useState<boolean>(() => mdDefaultMode === 'edit');
   const [checklistsOpen, setChecklistsOpen] = useState<boolean>(() => {
     return localStorage.getItem('lp_agenda_item_checklists_open') !== 'false';
   });
@@ -61,15 +63,11 @@ export function ItemModal() {
   const [quickStepInput, setQuickStepInput] = useState('');
   const [checklistInputs, setChecklistInputs] = useState<Record<string, string>>({});
   const [newComment, setNewComment] = useState('');
+  const [addingComment, setAddingComment] = useState(false);
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editingCommentText, setEditingCommentText] = useState('');
-  const [deletedCommentUndo, setDeletedCommentUndo] = useState<{
-    itemId: string;
-    comment: TaskItem['comments'][number];
-    index: number;
-  } | null>(null);
   const [pendingDeleteCommentId, setPendingDeleteCommentId] = useState<string | null>(null);
-  const cancelDeleteCommentRef = useRef<HTMLButtonElement>(null);
+  const [pendingDeleteItem, setPendingDeleteItem] = useState(false);
   const [projectTab, setProjectTab] = useState<'checklists' | 'details' | 'comments'>('details');
   const [projectMainRatio, setProjectMainRatio] = useState<number>(() => {
     const raw = Number(localStorage.getItem('lp_agenda_project_col_ratio'));
@@ -91,7 +89,7 @@ export function ItemModal() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  const titleRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
@@ -152,10 +150,11 @@ export function ItemModal() {
     setQuickStepInput('');
     setChecklistInputs({});
     setNewComment('');
+    setAddingComment(false);
     setEditingCommentId(null);
     setEditingCommentText('');
-    setDeletedCommentUndo(null);
     setPendingDeleteCommentId(null);
+    setPendingDeleteItem(false);
     setSaving(false);
   }, [isOpen, mounted, editingItemId, newItemDefaults, lists, defaultTodoColumnId]);
 
@@ -218,11 +217,12 @@ export function ItemModal() {
     void saveItem({ ...existing, comments: nextComments }, false, { silent: true });
   };
 
-  const handleAddComment = () => {
-    if (!newComment.trim()) return;
+  const handleAddComment = (raw: string = newComment) => {
+    const text = raw.trim();
+    if (!text) return false;
     const nextComments = [
       ...draft.comments,
-      { id: uid('cm'), author: 'Você', text: newComment.trim(), createdAt: new Date().toISOString() }
+      { id: uid('cm'), author: 'Você', text, createdAt: new Date().toISOString() }
     ];
     setDraft({
       ...draft,
@@ -230,6 +230,7 @@ export function ItemModal() {
     });
     setNewComment('');
     persistComments(nextComments);
+    return true;
   };
 
   const handleSaveEditComment = () => {
@@ -254,17 +255,30 @@ export function ItemModal() {
     removed: TaskItem['comments'][number],
     index: number
   ) => {
-    setDeletedCommentUndo(null);
+    console.log('[ItemModal] restoreDeletedComment chamado', { targetItemId, removedId: removed.id, index });
     const insertAt = (list: TaskItem['comments']) => {
       if (list.some((c) => c.id === removed.id)) return list;
       const next = [...list];
       next.splice(Math.min(Math.max(0, index), next.length), 0, removed);
       return next;
     };
-    setDraft((prev) => (prev && prev.id === targetItemId ? { ...prev, comments: insertAt(prev.comments) } : prev));
+    setDraft((prev) => {
+      const next = prev && prev.id === targetItemId ? { ...prev, comments: insertAt(prev.comments || []) } : prev;
+      console.log('[ItemModal] draft atualizado após restore', next?.comments?.length);
+      return next;
+    });
     const existing = itemsRef.current.find((i) => i.id === targetItemId);
+    console.log('[ItemModal] existing item encontrado:', !!existing, existing?.id);
     if (existing) {
-      void saveItem({ ...existing, comments: insertAt(existing.comments || []) }, false, { silent: true });
+      try {
+        const commentsRestored = insertAt(existing.comments || []);
+        console.log('[ItemModal] chamando saveItem com', commentsRestored.length, 'comentários');
+        saveItem({ ...existing, comments: commentsRestored }, false, { silent: true })
+          .then(() => console.log('[ItemModal] saveItem completou'))
+          .catch((e) => console.error('[ItemModal] saveItem falhou:', e));
+      } catch (e) {
+        console.error('[ItemModal] Erro síncrono ao restaurar comentário:', e);
+      }
     }
   };
 
@@ -279,7 +293,6 @@ export function ItemModal() {
       setEditingCommentId(null);
       setEditingCommentText('');
     }
-    setDeletedCommentUndo({ itemId: targetItemId, comment: removed, index: idx });
     persistComments(nextComments);
     notify('Comentário removido', undefined, 'default', {
       label: 'Desfazer',
@@ -303,20 +316,21 @@ export function ItemModal() {
     let finalChecklists = draft.checklists;
     if (draft.isProject) {
       const pendingQuick = quickStepInput.trim();
+      const newItemBase = { id: uid('cli'), text: pendingQuick, done: false, position: Date.now(), createdAt: new Date().toISOString() };
       if (pendingQuick) {
         finalChecklists =
           finalChecklists.length === 0
-            ? [{ id: uid('cl'), title: 'Checklist', items: [{ id: uid('cli'), text: pendingQuick, done: false }] }]
+            ? [{ id: uid('cl'), title: 'Checklist', items: [newItemBase] }]
             : finalChecklists.map((cl, idx) =>
               idx === 0
-                ? { ...cl, items: [...cl.items, { id: uid('cli'), text: pendingQuick, done: false }] }
+                ? { ...cl, items: [...cl.items, newItemBase] }
                 : cl
             );
       }
       finalChecklists = finalChecklists.map((cl) => {
         const pendingItem = (checklistInputs[cl.id] || '').trim();
         return pendingItem
-          ? { ...cl, items: [...cl.items, { id: uid('cli'), text: pendingItem, done: false }] }
+          ? { ...cl, items: [...cl.items, { id: uid('cli'), text: pendingItem, done: false, position: Date.now(), createdAt: new Date().toISOString() }] }
           : cl;
       });
     }
@@ -350,6 +364,7 @@ export function ItemModal() {
 
   const handleDelete = async () => {
     await deleteItem(draft.id);
+    setPendingDeleteItem(false);
     closeItemModal();
   };
 
@@ -372,26 +387,20 @@ export function ItemModal() {
           </button>
         </span>
 
-        <input
+        <AutoResizeTextarea
           id="item-title-input"
           ref={titleRef}
-          type="text"
           className={`gc-title-input ${draft.completed ? 'done' : ''}`}
           aria-label={draft.isProject ? 'Nome do projeto' : 'Nome da tarefa'}
           aria-invalid={Boolean(titleError)}
           aria-describedby={titleError ? 'item-title-error' : undefined}
           value={draft.title}
           placeholder={draft.isProject ? 'Adicionar título do projeto' : 'Adicionar título'}
-          onChange={(e) => {
-            setDraft({ ...draft, title: e.target.value });
-            if (titleError && e.target.value.trim()) setTitleError(null);
+          onValueChange={(next) => {
+            setDraft({ ...draft, title: next });
+            if (titleError && next.trim()) setTitleError(null);
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault();
-              void handleSave();
-            }
-          }}
+          onSubmitShortcut={() => void handleSave()}
         />
       </div>
 
@@ -429,10 +438,12 @@ export function ItemModal() {
   );
 
   const descriptionSection = (
-    <div className="gc-row">
-      <span className="gc-row-ico" aria-hidden="true">
-        <AlignLeft size={19} strokeWidth={1.75} />
-      </span>
+    <div className={`gc-row ${!isDesktopWide && isEditingDesc ? 'gc-row--desc-edit' : ''}`}>
+      {isDesktopWide || !isEditingDesc ? (
+        <span className="gc-row-ico" aria-hidden="true">
+          <AlignLeft size={19} strokeWidth={1.75} />
+        </span>
+      ) : null}
       <div className="gc-row-content gc-md-wrap">
         <MarkdownEditor
           key={`item-desc-${draft.id}`}
@@ -444,6 +455,7 @@ export function ItemModal() {
           compact
           collapsible
           defaultMode={mdDefaultMode}
+          onModeChange={(next) => setIsEditingDesc(next === 'edit')}
           placeholder="Adicionar detalhes"
           emptyPreviewText="Sem detalhes."
           onSave={
@@ -685,24 +697,6 @@ export function ItemModal() {
           }
         }
       }}
-      onRemoveChecklist={(removed) => {
-        notify('Checklist removida', removed.title, 'default', {
-          label: 'Desfazer',
-          onClick: () => {
-            setDraft((prev) => {
-              if (!prev) return prev;
-              const restored = [...prev.checklists, removed];
-              if (!isNew && editingItemId) {
-                const existing = itemsRef.current.find((i) => i.id === editingItemId);
-                if (existing) {
-                  void saveItem({ ...existing, checklists: restored }, false, { silent: true });
-                }
-              }
-              return { ...prev, checklists: restored };
-            });
-          }
-        });
-      }}
     />
   ) : null;
 
@@ -721,37 +715,6 @@ export function ItemModal() {
           >
             <ChevronDown size={15} className="chev" aria-hidden="true" />
             <span>Comentários</span>
-            {deletedCommentUndo && deletedCommentUndo.itemId === draft.id && (
-              <div className="gc-inline-undo" role="status">
-                <span>Comentário removido.</span>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <button
-                    type="button"
-                    className="clean-btn primary"
-                    style={{ height: 28, fontSize: 12, padding: '0 10px' }}
-                    onClick={() =>
-                      restoreDeletedComment(
-                        deletedCommentUndo.itemId,
-                        deletedCommentUndo.comment,
-                        deletedCommentUndo.index
-                      )
-                    }
-                  >
-                    Desfazer
-                  </button>
-                  <button
-                    type="button"
-                    className="clean-icon-btn"
-                    style={{ width: 26, height: 26 }}
-                    aria-label="Fechar aviso"
-                    onClick={() => setDeletedCommentUndo(null)}
-                  >
-                    <X size={13} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            )}
-
             {draft.comments.length > 0 && (
               <span className="gc-cl-card-cnt tabular">{draft.comments.length}</span>
             )}
@@ -761,61 +724,47 @@ export function ItemModal() {
 
       {showCommentsBody && (
         <div className="gc-row-full">
-          <div className="gc-inline-composer">
-            <input
-              type="text"
-              className="gc-composer-input"
-              aria-label="Escrever comentário"
-              placeholder="Adicionar comentário…"
-              value={newComment}
-              onChange={(e) => setNewComment(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
+          {addingComment ? (
+            <div className="gc-project-block">
+              <MarkdownEditor
+                key={`add-comment-${draft.id}`}
+                ariaLabel="Adicionar comentário"
+                value={newComment}
+                onChange={setNewComment}
+                rows={3}
+                compact
+                autoFocus
+                interactiveCheckboxes={false}
+                placeholder="Adicionar comentário…"
+                emptyPreviewText="Comentário vazio."
+                onSave={(next) => {
+                  handleAddComment(next);
+                  setAddingComment(false);
+                  setNewComment('');
+                }}
+                onCancel={() => {
+                  setAddingComment(false);
+                  setNewComment('');
+                }}
+                onSubmitShortcut={() => {
                   handleAddComment();
-                }
-              }}
-            />
+                  setAddingComment(false);
+                  setNewComment('');
+                }}
+                onEscape={() => {
+                  setAddingComment(false);
+                  setNewComment('');
+                }}
+              />
+            </div>
+          ) : (
             <button
               type="button"
-              className="gc-composer-btn"
-              aria-label="Adicionar comentário"
-              disabled={!newComment.trim()}
-              onClick={handleAddComment}
+              className="gc-inline-composer gc-comment-add-trigger"
+              onClick={() => setAddingComment(true)}
             >
-              <Send size={14} aria-hidden="true" />
+              <span className="gc-composer-input">Adicionar comentário…</span>
             </button>
-          </div>
-
-          {deletedCommentUndo && deletedCommentUndo.itemId === draft.id && (
-            <div className="gc-inline-undo" role="status">
-              <span>Comentário removido.</span>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <button
-                  type="button"
-                  className="clean-btn primary"
-                  style={{ height: 28, fontSize: 12, padding: '0 10px' }}
-                  onClick={() =>
-                    restoreDeletedComment(
-                      deletedCommentUndo.itemId,
-                      deletedCommentUndo.comment,
-                      deletedCommentUndo.index
-                    )
-                  }
-                >
-                  Desfazer
-                </button>
-                <button
-                  type="button"
-                  className="clean-icon-btn"
-                  style={{ width: 26, height: 26 }}
-                  aria-label="Fechar aviso"
-                  onClick={() => setDeletedCommentUndo(null)}
-                >
-                  <X size={13} aria-hidden="true" />
-                </button>
-              </div>
-            </div>
           )}
 
           {draft.comments.length > 0 && (
@@ -893,8 +842,9 @@ export function ItemModal() {
       <button
         type="button"
         className="gc-footer-delete-btn"
+        data-delete-shortcut
         disabled={saving}
-        onClick={() => void handleDelete()}
+        onClick={() => setPendingDeleteItem(true)}
       >
         <Trash2 size={16} strokeWidth={1.85} aria-hidden="true" />
         <span>{draft.isProject ? 'Excluir projeto' : 'Excluir tarefa'}</span>
@@ -1081,48 +1031,29 @@ export function ItemModal() {
       )}
       </ModalDialog>
 
-      <ModalDialog
+      <ConfirmDialog
         open={pendingDeleteCommentId !== null}
+        title="Excluir comentário?"
+        description="Tem certeza que deseja excluir este comentário? Você ainda poderá desfazer logo depois."
+        confirmLabel="Excluir comentário"
+        onConfirm={confirmDeleteComment}
         onClose={() => setPendingDeleteCommentId(null)}
-        ariaLabelledBy="delete-comment-modal-title"
-        boxClassName="modal-box sm"
-        initialFocusRef={cancelDeleteCommentRef}
-      >
-        <div className="modal-header">
-          <h2 id="delete-comment-modal-title" className="modal-title danger">
-            Excluir comentário?
-          </h2>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon btn-sm"
-            aria-label="Fechar modal"
-            onClick={() => setPendingDeleteCommentId(null)}
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
-        </div>
+      />
 
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <p style={{ margin: 0, fontSize: '0.8125rem', lineHeight: 1.5 }}>
-            Tem certeza que deseja excluir este comentário? Você ainda poderá desfazer logo depois.
-          </p>
-        </div>
-
-        <div className="modal-footer" style={{ justifyContent: 'flex-end', gap: 8 }}>
-          <button
-            ref={cancelDeleteCommentRef}
-            type="button"
-            className="btn btn-sm"
-            onClick={() => setPendingDeleteCommentId(null)}
-          >
-            Cancelar
-          </button>
-          <button type="button" className="btn btn-danger btn-sm" onClick={confirmDeleteComment}>
-            <Trash2 size={14} aria-hidden="true" />
-            <span>Excluir comentário</span>
-          </button>
-        </div>
-      </ModalDialog>
+      <ConfirmDialog
+        open={pendingDeleteItem}
+        title={draft.isProject ? 'Excluir projeto?' : 'Excluir tarefa?'}
+        description={
+          <>
+            Tem certeza que deseja excluir {draft.isProject ? 'o projeto' : 'a tarefa'}{' '}
+            <strong>{draft.title || (draft.isProject ? 'sem título' : 'sem título')}</strong>? Você ainda poderá
+            desfazer logo depois.
+          </>
+        }
+        confirmLabel={draft.isProject ? 'Excluir projeto' : 'Excluir tarefa'}
+        onConfirm={handleDelete}
+        onClose={() => setPendingDeleteItem(false)}
+      />
     </>
   );
 }

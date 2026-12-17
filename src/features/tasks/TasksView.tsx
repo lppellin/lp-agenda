@@ -10,14 +10,21 @@ import {
   Plus,
   Star,
   Sun,
-  Trash2
+  Trash2,
+  X
 } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../../components/modals/SimpleListModal';
+import { ConfirmDialog } from '../../components/modals/ConfirmDialog';
 import { AgendaItemCard } from '../../components/ui/AgendaItemCard';
 import { CustomSelect } from '../../components/ui/CustomSelect';
 import { NewItemMenuButton } from '../../components/ui/NewItemMenuButton';
+import { SwipeableRow } from '../../components/ui/SwipeableRow';
+import { ReminderModal } from '../../components/ui/ReminderModal';
+import { useLongPress } from '../../utils/useLongPress';
+import { QuickActionsSheet } from '../../components/modals/QuickActionsSheet';
+import { buildTaskActions } from '../../components/modals/QuickActionsSheet';
 import {
   formatReminderShort,
   getReminderSortTimestamp,
@@ -49,108 +56,6 @@ interface DateGroup {
   items: TaskItem[];
 }
 
-function SwipeableTaskRow({
-  children,
-  onSnooze,
-  onDelete
-}: {
-  children: React.ReactNode;
-  onSnooze: () => void;
-  onDelete: () => void;
-}) {
-  const [offset, setOffset] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const startXRef = useRef<number | null>(null);
-  const startYRef = useRef<number | null>(null);
-  const lockedRef = useRef(false);
-  const suppressClickRef = useRef(false);
-
-  return (
-    <div className="swipe-row-wrap">
-      <div className="swipe-row-actions mobile-only" inert={offset === 0}>
-        <button
-          type="button"
-          className="swipe-row-act-btn later"
-          onClick={() => {
-            setOffset(0);
-            onSnooze();
-          }}
-        >
-          <Clock size={16} aria-hidden="true" />
-          Adiar
-        </button>
-        <button
-          type="button"
-          className="swipe-row-act-btn del"
-          onClick={() => {
-            setOffset(0);
-            onDelete();
-          }}
-        >
-          <Trash2 size={16} aria-hidden="true" />
-          Excluir
-        </button>
-      </div>
-      <div
-        className={`swipe-row-content ${dragging ? 'is-dragging' : ''}`}
-        style={{ transform: offset ? `translateX(${offset}px)` : undefined }}
-        onClickCapture={(e) => {
-          if (suppressClickRef.current) {
-            e.preventDefault();
-            e.stopPropagation();
-            suppressClickRef.current = false;
-          } else if (offset !== 0) {
-            e.preventDefault();
-            e.stopPropagation();
-            setOffset(0);
-          }
-        }}
-        onTouchStart={(e) => {
-          if (e.touches.length !== 1) return;
-          startXRef.current = e.touches[0].clientX;
-          startYRef.current = e.touches[0].clientY;
-          lockedRef.current = false;
-          setDragging(false);
-        }}
-        onTouchMove={(e) => {
-          if (startXRef.current === null || startYRef.current === null) return;
-          const dx = e.touches[0].clientX - startXRef.current;
-          const dy = e.touches[0].clientY - startYRef.current;
-          if (!lockedRef.current && Math.abs(dy) > Math.abs(dx)) {
-            startXRef.current = null;
-            return;
-          }
-          if (dx < -10) {
-            lockedRef.current = true;
-            setDragging(true);
-            setOffset(Math.max(-148, dx));
-          } else if (offset < 0 && dx > 10) {
-            lockedRef.current = true;
-            setDragging(true);
-            setOffset(Math.min(0, -148 + dx));
-          }
-        }}
-        onTouchEnd={() => {
-          const wasDragged = lockedRef.current;
-          startXRef.current = null;
-          startYRef.current = null;
-          lockedRef.current = false;
-          setDragging(false);
-          if (wasDragged) {
-            suppressClickRef.current = true;
-            window.setTimeout(() => {
-              suppressClickRef.current = false;
-            }, 60);
-          }
-          setOffset((cur) => (cur < -64 ? -148 : 0));
-        }}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
 export function TasksView() {
   const { listId } = useParams<{ listId?: string }>();
   const navigate = useNavigate();
@@ -174,6 +79,7 @@ export function TasksView() {
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({ nodate: false });
   const [editListOpen, setEditListOpen] = useState(false);
   const [newListOpen, setNewListOpen] = useState(false);
+  const [pendingDeleteItem, setPendingDeleteItem] = useState<TaskItem | null>(null);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const viewMenuRef = useRef<HTMLDivElement>(null);
   const viewTriggerRef = useRef<HTMLButtonElement>(null);
@@ -205,6 +111,28 @@ export function TasksView() {
   const todayStr = toDateStr(new Date());
   const tomorrowStr = offsetDateStr(1);
   const plus7Str = offsetDateStr(7);
+
+  /* Long press — ações rápidas. A ref rastreia qual tarefa está sendo pressionada,
+   * já que o hook é criado uma vez para a lista inteira. */
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
+  const [quickActionsItem, setQuickActionsItem] = useState<TaskItem | null>(null);
+  const currentTaskItemRef = useRef<TaskItem | null>(null);
+  const { onPressStart: taskPressStart, onPressMove: taskPressMove, onPressEnd: taskPressEnd, onClickCapture: taskClickCapture } =
+    useLongPress({
+      delay: 350,
+      distanceThreshold: 10,
+      onLongPress: () => {
+        const item = currentTaskItemRef.current;
+        if (item) {
+          setQuickActionsItem(item);
+          setQuickActionsOpen(true);
+        }
+      }
+    });
+
+  /* Modal de editar lembrete (reutilizado pelo swipe Adiar e pelo long press) */
+  const [reminderItem, setReminderItem] = useState<TaskItem | null>(null);
+  const [reminderModalTitle, setReminderModalTitle] = useState('Editar lembrete');
 
   const smartViews = [
     { id: 'all', label: 'Todas', icon: Inbox, count: items.filter((i) => !i.completed).length },
@@ -350,37 +278,96 @@ export function TasksView() {
           : formatReminderShort(item.reminderAt, Boolean(item.reminderAllDay))
         : null;
 
+    const handleTaskSnooze = () => {
+      setPendingDeleteItem(null);
+      setReminderModalTitle('Adiar tarefa');
+      setReminderItem(item);
+    };
+    const handleTaskDelete = () => {
+      setPendingDeleteItem(item);
+    };
+    const handleTaskReminder = () => {
+      setReminderItem(item);
+    };
+    const handleTaskToggleComplete = () => void toggleItemCompleted(item.id);
+    const handleTaskToggleStar = () => void toggleItemStarred(item.id);
+    const handleTaskOpen = () => openItemModal(item.id);
+
+    const quickActions = buildTaskActions({
+      completed: item.completed,
+      starred: item.starred,
+      onComplete: handleTaskToggleComplete,
+      onFavorite: handleTaskToggleStar,
+      onReminder: handleTaskReminder,
+      onDelete: handleTaskDelete
+    });
+
     return (
-      <SwipeableTaskRow
-        key={item.id}
-        onSnooze={() => void snoozeToTomorrow(item)}
-        onDelete={() => void deleteItem(item.id)}
+      <div
+        onTouchStart={(e) => {
+          currentTaskItemRef.current = item;
+          taskPressStart(e);
+        }}
+        onTouchMove={taskPressMove}
+        onTouchEnd={taskPressEnd}
+        onClickCapture={taskClickCapture}
       >
-        <AgendaItemCard
-          variant="task"
-          task={item}
-          to={`/tarefas?item=${encodeURIComponent(item.id)}`}
-          timeLabel={timeLabel}
-          timeTone={status === 'overdue' ? 'danger' : status === 'past-time' ? 'warn' : 'default'}
-          isOverdueTone={status === 'overdue'}
-          isSelected={isSelected}
-          showComments
-          onOpen={() => openItemModal(item.id)}
-          onToggleComplete={() => void toggleItemCompleted(item.id)}
-          onToggleStar={() => void toggleItemStarred(item.id)}
-          extraActions={
-            <button
-              type="button"
-              className="clean-icon-btn clean-hover-act desktop-only"
-              style={{ width: 28, height: 28, flexShrink: 0 }}
-              aria-label={`Excluir ${item.title}`}
-              onClick={() => void deleteItem(item.id)}
-            >
-              <Trash2 size={13} aria-hidden="true" />
-            </button>
+        <SwipeableRow
+          key={item.id}
+          maxOffset={148}
+          leftActions={
+            <>
+              <button
+                type="button"
+                className="swipe-row-act-btn later"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleTaskSnooze();
+                }}
+              >
+                <Clock size={16} aria-hidden="true" />
+                Adiar
+              </button>
+              <button
+                type="button"
+                className="swipe-row-act-btn del"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleTaskDelete();
+                }}
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                Excluir
+              </button>
+            </>
           }
-        />
-      </SwipeableTaskRow>
+        >
+          <AgendaItemCard
+            variant="task"
+            task={item}
+            to={`/tarefas?item=${encodeURIComponent(item.id)}`}
+            timeLabel={timeLabel}
+            timeTone={status === 'overdue' ? 'danger' : status === 'past-time' ? 'warn' : 'default'}
+            isOverdueTone={status === 'overdue'}
+            isSelected={isSelected}
+            showComments
+            onOpen={handleTaskOpen}
+            onToggleComplete={handleTaskToggleComplete}
+            onToggleStar={handleTaskToggleStar}
+            extraActions={
+              <button
+                type="button"
+                className="clean-icon-btn clean-hover-act desktop-only"
+                style={{ width: 28, height: 28, flexShrink: 0 }}
+                aria-label={`Excluir ${item.title}`}
+                onClick={handleTaskDelete}
+              >
+                <Trash2 size={13} aria-hidden="true" />
+              </button>
+            }
+          />
+        </SwipeableRow>
+      </div>
     );
   };
 
@@ -625,6 +612,76 @@ export function TasksView() {
           await updateList({ ...activeCustomList, name, color });
         }}
       />
+
+      <ConfirmDialog
+        open={pendingDeleteItem !== null}
+        title={pendingDeleteItem?.isProject ? 'Excluir projeto?' : 'Excluir tarefa?'}
+        description={
+          <>
+            Tem certeza que deseja excluir{' '}
+            <strong>{pendingDeleteItem?.title || 'sem título'}</strong>? Você ainda poderá desfazer logo depois.
+          </>
+        }
+        confirmLabel={pendingDeleteItem?.isProject ? 'Excluir projeto' : 'Excluir tarefa'}
+        onConfirm={async () => {
+          if (!pendingDeleteItem) return;
+          await deleteItem(pendingDeleteItem.id);
+          setPendingDeleteItem(null);
+        }}
+        onClose={() => setPendingDeleteItem(null)}
+      />
+
+      <ReminderModal
+        open={reminderItem !== null}
+        onClose={() => setReminderItem(null)}
+        title={reminderModalTitle}
+        reminderEnabled={reminderItem?.reminderEnabled ?? false}
+        reminderAt={reminderItem?.reminderAt ?? ''}
+        reminderAllDay={reminderItem?.reminderAllDay ?? false}
+        onSave={(enabled, at, allDay) => {
+          if (!reminderItem) return;
+          void saveItem(
+            { ...reminderItem, reminderEnabled: enabled, reminderAt: at || '', reminderAllDay: allDay },
+            false,
+            { silent: true }
+          );
+          const wasSnooze = reminderModalTitle === 'Adiar tarefa';
+          notify(
+            wasSnooze ? (enabled ? 'Tarefa adiada' : 'Sem data e horário') : enabled ? 'Lembrete atualizado' : 'Lembrete removido',
+            enabled ? `Nova data: ${at.slice(0, 16).replace('T', ' ')}` : 'Sem data e horário',
+            'success'
+          );
+          setReminderItem(null);
+          setReminderModalTitle('Editar lembrete');
+        }}
+      />
+
+      <QuickActionsSheet
+        open={quickActionsOpen}
+        onClose={() => setQuickActionsOpen(false)}
+        actions={quickActionsItem ? buildTaskActions({
+          completed: quickActionsItem.completed,
+          starred: quickActionsItem.starred,
+          onComplete: () => {
+            void toggleItemCompleted(quickActionsItem!.id);
+            setQuickActionsOpen(false);
+          },
+          onFavorite: () => {
+            void toggleItemStarred(quickActionsItem!.id);
+            setQuickActionsOpen(false);
+          },
+          onReminder: () => {
+            setQuickActionsOpen(false);
+            setReminderItem(quickActionsItem!);
+          },
+          onDelete: () => {
+            setQuickActionsOpen(false);
+            setPendingDeleteItem(quickActionsItem!);
+          }
+        }) : []}
+        title="Ações da tarefa"
+      />
+
     </div>
   );
 }

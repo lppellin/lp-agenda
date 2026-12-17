@@ -9,7 +9,6 @@ import {
   Palette,
   Plus,
   Repeat,
-  Send,
   Star,
   X
 } from 'lucide-react';
@@ -21,13 +20,16 @@ import {
 } from '../../../shared/types';
 import { useWorkspace, type ItemModalDefaults } from '../../context/WorkspaceContext';
 import { ModalDialog } from './ModalDialog';
+import { ConfirmDialog } from './ConfirmDialog';
 import { DateTimePicker } from '../ui/DateTimePicker';
+import { AutoResizeTextarea } from '../ui/AutoResizeTextarea';
 import { ProjectChecklistsSection } from '../ui/ProjectChecklistsSection';
 import { ColorDropdown } from '../ui/ColorSwatchPicker';
 import { CustomSelect } from '../ui/CustomSelect';
 import { QuickTimeChips } from '../ui/QuickTimeChips';
 import { MarkdownEditor } from '../MarkdownEditor';
 import { addHoursToTime, pad, toDateStr, uid } from '../../utils/dates';
+import { renderMarkdownToHtml } from '../../utils/markdown';
 import { RECURRENCE_OPTIONS } from '../../utils/recurrence';
 
 export type CreateSheetMode = 'event' | 'task' | 'project';
@@ -64,7 +66,7 @@ export function MobileCreateSheet({
   defaultDateStr,
   taskDefaults
 }: MobileCreateSheetProps) {
-  const { lists, kanbanColumns, weekStartsOn, typeColors, saveItem, saveEvent } = useWorkspace();
+  const { lists, kanbanColumns, weekStartsOn, typeColors, saveItem, saveEvent, notify } = useWorkspace();
 
   const defaultTodoColumnId =
     kanbanColumns.find((c) => /a fazer|todo/i.test(c.name))?.id || kanbanColumns[0]?.id || '';
@@ -96,11 +98,13 @@ export function MobileCreateSheet({
   const [checklistItemInputs, setChecklistItemInputs] = useState<Record<string, string>>({});
   const [comments, setComments] = useState<ItemComment[]>([]);
   const [newComment, setNewComment] = useState('');
+  const [addingComment, setAddingComment] = useState(false);
+  const [pendingDeleteComment, setPendingDeleteComment] = useState<ItemComment | null>(null);
   const [saving, setSaving] = useState(false);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [timeError, setTimeError] = useState<string | null>(null);
 
-  const titleRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -132,6 +136,8 @@ export function MobileCreateSheet({
     setChecklistItemInputs({});
     setComments([]);
     setNewComment('');
+    setAddingComment(false);
+    setPendingDeleteComment(null);
     setSaving(false);
     setTitleError(null);
     setTimeError(null);
@@ -214,14 +220,41 @@ export function MobileCreateSheet({
     if (nextTime) setStartTime(nextTime);
   };
 
-  const handleAddComment = () => {
-    const text = newComment.trim();
+  const handleAddComment = (raw: string = newComment) => {
+    const text = raw.trim();
     if (!text) return;
     setComments((prev) => [
       ...prev,
       { id: uid('cm'), author: 'Você', text, createdAt: new Date().toISOString() }
     ]);
     setNewComment('');
+  };
+
+  const confirmDeleteComment = () => {
+    if (!pendingDeleteComment) return;
+    const target = pendingDeleteComment;
+    const index = comments.findIndex((c) => c.id === target.id);
+    setPendingDeleteComment(null);
+    if (index === -1) return;
+    setComments((prev) => prev.filter((c) => c.id !== target.id));
+    notify('Comentário removido', undefined, 'default', {
+      label: 'Desfazer',
+      onClick: () => {
+        console.log('[MobileCreateSheet] Undo comentário', target.id);
+        try {
+          setComments((prev) => {
+            if (prev.some((c) => c.id === target.id)) return prev;
+            const next = [...prev];
+            next.splice(Math.min(index, next.length), 0, target);
+            console.log('[MobileCreateSheet] comments restaurado, length:', next.length);
+            return next;
+          });
+          console.log('[MobileCreateSheet] setComments chamado para undo');
+        } catch (e) {
+          console.error('[MobileCreateSheet] Erro ao restaurar comentário:', e);
+        }
+      }
+    });
   };
 
   const handleSave = async () => {
@@ -261,6 +294,7 @@ export function MobileCreateSheet({
             endTime,
             allDay,
             color,
+            starred,
             recurrence,
             recurrenceEnd: recurrence === 'none' ? '' : recurrenceEnd,
             recurrenceExceptions: []
@@ -278,20 +312,21 @@ export function MobileCreateSheet({
     let finalChecklists = checklists;
     if (isProject) {
       const pendingQuick = quickStepInput.trim();
+      const newItemBase = { id: uid('cli'), text: pendingQuick, done: false, position: Date.now(), createdAt: new Date().toISOString() };
       if (pendingQuick) {
         finalChecklists =
           finalChecklists.length === 0
-            ? [{ id: uid('cl'), title: 'Checklist', items: [{ id: uid('cli'), text: pendingQuick, done: false }] }]
+            ? [{ id: uid('cl'), title: 'Checklist', items: [newItemBase] }]
             : finalChecklists.map((cl, idx) =>
               idx === 0
-                ? { ...cl, items: [...cl.items, { id: uid('cli'), text: pendingQuick, done: false }] }
+                ? { ...cl, items: [...cl.items, newItemBase] }
                 : cl
             );
       }
       finalChecklists = finalChecklists.map((cl) => {
         const pendingItem = (checklistItemInputs[cl.id] || '').trim();
         return pendingItem
-          ? { ...cl, items: [...cl.items, { id: uid('cli'), text: pendingItem, done: false }] }
+          ? { ...cl, items: [...cl.items, { id: uid('cli'), text: pendingItem, done: false, position: Date.now(), createdAt: new Date().toISOString() }] }
           : cl;
       });
     }
@@ -333,6 +368,7 @@ export function MobileCreateSheet({
   };
 
   return (
+    <>
     <ModalDialog
       open={open}
       onClose={() => {
@@ -356,24 +392,38 @@ export function MobileCreateSheet({
           <X size={20} strokeWidth={1.9} aria-hidden="true" />
         </button>
 
-        <button
-          type="button"
-          className="gc-save-btn"
-          data-save-shortcut="primary"
-          disabled={saving}
-          onClick={() => void handleSave()}
-        >
-          {saving ? 'Salvando…' : 'Salvar'}
-        </button>
+        <div className="gc-head-right">
+          {mode === 'event' && (
+            <button
+              type="button"
+              className="clean-icon-btn"
+              style={{ width: 34, height: 34 }}
+              aria-label={starred ? 'Remover dos favoritos' : 'Favoritar evento'}
+              aria-pressed={starred}
+              title={starred ? 'Remover dos favoritos' : 'Favoritar evento'}
+              onClick={() => setStarred(!starred)}
+            >
+              <Star size={16} fill={starred ? 'currentColor' : 'none'} strokeWidth={0} aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="gc-save-btn"
+            data-save-shortcut="primary"
+            disabled={saving}
+            onClick={() => void handleSave()}
+          >
+            {saving ? 'Salvando…' : 'Salvar'}
+          </button>
+        </div>
       </div>
 
       {/* Scrollable Body */}
       <div className="gc-sheet-body">
         {/* Hero Title + Type Chips */}
         <div className="gc-hero">
-          <input
+          <AutoResizeTextarea
             ref={titleRef}
-            type="text"
             autoFocus
             enterKeyHint="done"
             className="gc-title-input"
@@ -382,16 +432,11 @@ export function MobileCreateSheet({
             aria-describedby={titleError ? 'gc-title-error' : undefined}
             value={title}
             placeholder="Adicionar título"
-            onChange={(e) => {
-              setTitle(e.target.value);
-              if (titleError && e.target.value.trim()) setTitleError(null);
+            onValueChange={(next) => {
+              setTitle(next);
+              if (titleError && next.trim()) setTitleError(null);
             }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault();
-                void handleSave();
-              }
-            }}
+            onSubmitShortcut={() => void handleSave()}
           />
           {titleError && (
             <p id="gc-title-error" className="gc-inline-error" role="alert">
@@ -761,43 +806,62 @@ export function MobileCreateSheet({
 
             {commentsOpen && (
               <div className="gc-row-full">
-                <div className="gc-inline-composer">
-                  <input
-                    type="text"
-                    className="gc-composer-input"
-                    aria-label="Escrever comentário"
-                    placeholder="Adicionar comentário…"
-                    value={newComment}
-                    onChange={(e) => setNewComment(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
+                {addingComment ? (
+                  <div className="gc-project-block">
+                    <MarkdownEditor
+                      ariaLabel="Adicionar comentário"
+                      value={newComment}
+                      onChange={setNewComment}
+                      rows={3}
+                      compact
+                      autoFocus
+                      interactiveCheckboxes={false}
+                      placeholder="Adicionar comentário…"
+                      emptyPreviewText="Comentário vazio."
+                      onSave={(next) => {
+                        handleAddComment(next);
+                        setAddingComment(false);
+                        setNewComment('');
+                      }}
+                      onCancel={() => {
+                        setAddingComment(false);
+                        setNewComment('');
+                      }}
+                      onSubmitShortcut={() => {
                         handleAddComment();
-                      }
-                    }}
-                  />
+                        setAddingComment(false);
+                        setNewComment('');
+                      }}
+                      onEscape={() => {
+                        setAddingComment(false);
+                        setNewComment('');
+                      }}
+                    />
+                  </div>
+                ) : (
                   <button
                     type="button"
-                    className="gc-composer-btn"
-                    aria-label="Adicionar comentário"
-                    disabled={!newComment.trim()}
-                    onClick={handleAddComment}
+                    className="gc-inline-composer gc-comment-add-trigger"
+                    onClick={() => setAddingComment(true)}
                   >
-                    <Send size={14} aria-hidden="true" />
+                    <span className="gc-composer-input">Adicionar comentário…</span>
                   </button>
-                </div>
+                )}
 
                 {comments.length > 0 && (
                   <div className="gc-cm-list">
                     {comments.map((cm) => (
                       <div key={cm.id} className="gc-cm-card">
-                        <div className="gc-cm-text">{cm.text}</div>
+                        <div
+                          className="md-preview gc-cm-body"
+                          dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(cm.text, false) }}
+                        />
                         <button
                           type="button"
                           className="clean-icon-btn"
                           style={{ width: 26, height: 26 }}
                           aria-label="Remover comentário"
-                          onClick={() => setComments((prev) => prev.filter((x) => x.id !== cm.id))}
+                          onClick={() => setPendingDeleteComment(cm)}
                         >
                           <X size={13} aria-hidden="true" />
                         </button>
@@ -832,5 +896,14 @@ export function MobileCreateSheet({
         )}
       </div>
     </ModalDialog>
+    <ConfirmDialog
+      open={pendingDeleteComment !== null}
+      title="Excluir comentário?"
+      description="Tem certeza que deseja excluir este comentário? Você ainda poderá desfazer logo depois."
+      confirmLabel="Excluir comentário"
+      onConfirm={confirmDeleteComment}
+      onClose={() => setPendingDeleteComment(null)}
+    />
+    </>
   );
 }

@@ -147,6 +147,42 @@ export function applyTextFieldChange(
   pushSnapshot(entry, after, 'break', Date.now());
 }
 
+export interface TextHistoryState {
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+export function getTextHistoryState(el: TextField): TextHistoryState {
+  const entry = ensureHistory(el);
+  return {
+    canUndo: entry.index > 0,
+    canRedo: entry.index < entry.stack.length - 1
+  };
+}
+
+export function undoTextField(el: TextField): boolean {
+  const entry = ensureHistory(el);
+  // Capture any unrecorded external change before undoing
+  const cur = entry.stack[entry.index];
+  if (!cur || cur.value !== el.value) {
+    pushSnapshot(entry, captureSnapshot(el), 'break', Date.now());
+  }
+  if (entry.index <= 0) return false;
+  entry.index -= 1;
+  entry.lastInputCategory = 'break';
+  setNativeValueAndDispatch(el, entry.stack[entry.index]);
+  return true;
+}
+
+export function redoTextField(el: TextField): boolean {
+  const entry = ensureHistory(el);
+  if (entry.index >= entry.stack.length - 1) return false;
+  entry.index += 1;
+  entry.lastInputCategory = 'break';
+  setNativeValueAndDispatch(el, entry.stack[entry.index]);
+  return true;
+}
+
 /**
  * Installs global Ctrl+Z (undo) and Ctrl+Y / Ctrl+Shift+Z (redo) support
  * for all text inputs and textareas across the application.
@@ -190,25 +226,11 @@ export function installGlobalTextUndoRedo(): () => void {
     e.stopPropagation();
 
     const el = e.target;
-    const entry = ensureHistory(el);
 
     if (isUndo) {
-      // Capture any unrecorded external change before undoing
-      const cur = entry.stack[entry.index];
-      if (!cur || cur.value !== el.value) {
-        pushSnapshot(entry, captureSnapshot(el), 'break', Date.now());
-      }
-      if (entry.index > 0) {
-        entry.index -= 1;
-        entry.lastInputCategory = 'break';
-        setNativeValueAndDispatch(el, entry.stack[entry.index]);
-      }
+      undoTextField(el);
     } else if (isRedo) {
-      if (entry.index < entry.stack.length - 1) {
-        entry.index += 1;
-        entry.lastInputCategory = 'break';
-        setNativeValueAndDispatch(el, entry.stack[entry.index]);
-      }
+      redoTextField(el);
     }
   };
 

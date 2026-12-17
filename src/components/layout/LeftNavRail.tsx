@@ -23,6 +23,7 @@ import {
 import type { TaskList } from '../../../shared/types';
 import { useWorkspace, type CalendarLayerConfig } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../modals/SimpleListModal';
+import { ConfirmDialog } from '../modals/ConfirmDialog';
 import { MobileCreateSheet } from '../modals/MobileCreateSheet';
 import { MiniCalendar } from '../ui/MiniCalendar';
 import { AccountMenuControls } from './AccountMenuControls';
@@ -85,6 +86,7 @@ export function LeftNavRail() {
 
   const [newListModalOpen, setNewListModalOpen] = useState(false);
   const [editingList, setEditingList] = useState<TaskList | null>(null);
+  const [pendingDeleteList, setPendingDeleteList] = useState<TaskList | null>(null);
   const [editingCalLayer, setEditingCalLayer] = useState<CalendarLayerConfig | null>(null);
   const [draggingListId, setDraggingListId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; pos: 'before' | 'after' } | null>(null);
@@ -548,11 +550,10 @@ export function LeftNavRail() {
                                 className="sidebar-list-delete"
                                 aria-label={`Excluir lista ${list.name}`}
                                 title={`Excluir lista ${list.name}`}
-                                onClick={async (e) => {
+                                onClick={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
-                                  await deleteList(list.id);
-                                  if (active) navigate('/tarefas');
+                                  setPendingDeleteList(list);
                                 }}
                               >
                                 <X size={13} aria-hidden="true" />
@@ -703,6 +704,27 @@ export function LeftNavRail() {
           if (!editingCalLayer) return;
           updateCalendarLayer(editingCalLayer.id, name, color);
         }}
+      />
+
+      <ConfirmDialog
+        open={pendingDeleteList !== null}
+        title="Excluir lista?"
+        description={
+          <>
+            Tem certeza que deseja excluir a lista <strong>{pendingDeleteList?.name}</strong>? As tarefas
+            continuam salvas, mas ficam sem lista. Você ainda poderá desfazer logo depois.
+          </>
+        }
+        confirmLabel="Excluir lista"
+        onConfirm={async () => {
+          if (!pendingDeleteList) return;
+          const targetId = pendingDeleteList.id;
+          const isActive = pathname.startsWith(`/tarefas/${encodeURIComponent(targetId)}`);
+          setPendingDeleteList(null);
+          await deleteList(targetId);
+          if (isActive) navigate('/tarefas');
+        }}
+        onClose={() => setPendingDeleteList(null)}
       />
     </>
   );

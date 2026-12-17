@@ -358,7 +358,8 @@ export function createDemoSnapshot(): WorkspaceSnapshot {
         endTime: '18:00',
         allDay: true,
         color: '#7c3aed',
-        recurrence: 'none'
+        recurrence: 'none',
+        starred: false
       },
       {
         id: 'demo_ev_daily',
@@ -369,7 +370,8 @@ export function createDemoSnapshot(): WorkspaceSnapshot {
         endTime: '09:50',
         allDay: false,
         color: '#2563eb',
-        recurrence: 'weekdays'
+        recurrence: 'weekdays',
+        starred: false
       },
       {
         id: 'demo_ev_lunch',
@@ -380,7 +382,8 @@ export function createDemoSnapshot(): WorkspaceSnapshot {
         endTime: '13:30',
         allDay: false,
         color: '#0d9488',
-        recurrence: 'none'
+        recurrence: 'none',
+        starred: false
       },
       {
         id: 'demo_ev_arch',
@@ -391,7 +394,8 @@ export function createDemoSnapshot(): WorkspaceSnapshot {
         endTime: '16:00',
         allDay: false,
         color: '#4f46e5',
-        recurrence: 'none'
+        recurrence: 'none',
+        starred: false
       },
       {
         id: 'demo_ev_workout',
@@ -402,7 +406,8 @@ export function createDemoSnapshot(): WorkspaceSnapshot {
         endTime: '19:30',
         allDay: false,
         color: '#059669',
-        recurrence: 'weekly'
+        recurrence: 'weekly',
+        starred: false
       },
       {
         id: 'demo_ev_1on1',
@@ -413,7 +418,8 @@ export function createDemoSnapshot(): WorkspaceSnapshot {
         endTime: '14:45',
         allDay: false,
         color: '#ea580c',
-        recurrence: 'weekly'
+        recurrence: 'weekly',
+        starred: false
       },
       {
         id: 'demo_ev_retro',
@@ -424,7 +430,8 @@ export function createDemoSnapshot(): WorkspaceSnapshot {
         endTime: '17:00',
         allDay: false,
         color: '#db2777',
-        recurrence: 'biweekly'
+        recurrence: 'biweekly',
+        starred: false
       },
       {
         id: 'demo_ev_finance',
@@ -435,7 +442,8 @@ export function createDemoSnapshot(): WorkspaceSnapshot {
         endTime: '11:00',
         allDay: false,
         color: '#d97706',
-        recurrence: 'monthly'
+        recurrence: 'monthly',
+        starred: false
       },
       {
         id: 'demo_ev_hackathon',
@@ -447,7 +455,8 @@ export function createDemoSnapshot(): WorkspaceSnapshot {
         endTime: '19:00',
         allDay: true,
         color: '#e11d48',
-        recurrence: 'none'
+        recurrence: 'none',
+        starred: false
       },
       {
         id: 'demo_ev_workshop',
@@ -458,7 +467,8 @@ export function createDemoSnapshot(): WorkspaceSnapshot {
         endTime: '16:30',
         allDay: false,
         color: '#0891b2',
-        recurrence: 'none'
+        recurrence: 'none',
+        starred: false
       }
     ]
   };

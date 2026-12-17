@@ -19,6 +19,7 @@ import type { RecurrenceFreq, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { CustomSelect } from '../ui/CustomSelect';
 import { DateTimePicker } from '../ui/DateTimePicker';
+import { ConfirmDialog } from '../modals/ConfirmDialog';
 import { offsetDateTimeISO, uid } from '../../utils/dates';
 import { renderInlineMarkdownToHtml } from '../../utils/markdown';
 import { RECURRENCE_OPTIONS } from '../../utils/recurrence';
@@ -34,7 +35,8 @@ export function TaskDetailPanel() {
     saveItem,
     deleteItem,
     toggleItemCompleted,
-    toggleItemStarred
+    toggleItemStarred,
+    notify
   } = useWorkspace();
 
   const item = editingItemId ? items.find((i) => i.id === editingItemId) || null : null;
@@ -43,6 +45,8 @@ export function TaskDetailPanel() {
   const [description, setDescription] = useState('');
   const [newCheckItem, setNewCheckItem] = useState('');
   const [newComment, setNewComment] = useState('');
+  const [pendingDeleteOpen, setPendingDeleteOpen] = useState(false);
+  const [pendingRemoveDateOpen, setPendingRemoveDateOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 960 : true));
 
   useEffect(() => {
@@ -57,6 +61,8 @@ export function TaskDetailPanel() {
     setDescription(item.description || '');
     setNewCheckItem('');
     setNewComment('');
+    setPendingDeleteOpen(false);
+    setPendingRemoveDateOpen(false);
   }, [item?.id, item?.title, item?.description]);
 
   useEffect(() => {
@@ -182,10 +188,7 @@ export function TaskDetailPanel() {
           className="clean-icon-btn"
           aria-label="Excluir tarefa"
           title="Excluir tarefa"
-          onClick={async () => {
-            closeItemModal();
-            await deleteItem(item.id);
-          }}
+          onClick={() => setPendingDeleteOpen(true)}
         >
           <Trash2 size={15} aria-hidden="true" />
         </button>
@@ -247,7 +250,7 @@ export function TaskDetailPanel() {
                   style={{ width: 28, height: 28, marginTop: 8 }}
                   title="Remover data"
                   aria-label="Remover data"
-                  onClick={() => void patch({ reminderEnabled: false, reminderAt: '' })}
+                  onClick={() => setPendingRemoveDateOpen(true)}
                 >
                   <X size={13} aria-hidden="true" />
                 </button>
@@ -417,7 +420,7 @@ export function TaskDetailPanel() {
                     fontSize: '0.8125rem'
                   }}
                 >
-                  <div style={{ color: 'var(--fg)', lineHeight: 1.45 }}>{cm.text}</div>
+                  <div style={{ color: 'var(--fg)', lineHeight: 1.45, overflowWrap: 'anywhere' }}>{cm.text}</div>
                 </div>
               ))}
             </div>
@@ -441,6 +444,59 @@ export function TaskDetailPanel() {
           )}
         </form>
       </div>
+
+      <ConfirmDialog
+        open={pendingDeleteOpen}
+        title={item.isProject ? 'Excluir projeto?' : 'Excluir tarefa?'}
+        description={
+          <>
+            Tem certeza que deseja excluir <strong>{item.title || 'sem título'}</strong>? Você ainda poderá
+            desfazer logo depois.
+          </>
+        }
+        confirmLabel={item.isProject ? 'Excluir projeto' : 'Excluir tarefa'}
+        onConfirm={async () => {
+          const targetId = item.id;
+          setPendingDeleteOpen(false);
+          closeItemModal();
+          await deleteItem(targetId);
+        }}
+        onClose={() => setPendingDeleteOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={pendingRemoveDateOpen}
+        title="Remover data?"
+        description={
+          <>
+            Tem certeza que deseja remover a data de <strong>{item.title || 'sem título'}</strong>? Você ainda
+            poderá desfazer logo depois.
+          </>
+        }
+        confirmLabel="Remover data"
+        onConfirm={async () => {
+          const previous = {
+            reminderEnabled: item.reminderEnabled,
+            reminderAt: item.reminderAt,
+            reminderAllDay: item.reminderAllDay
+          };
+          setPendingRemoveDateOpen(false);
+          await patch({ reminderEnabled: false, reminderAt: '' });
+          notify('Data removida', item.title || undefined, 'default', {
+            label: 'Desfazer',
+            onClick: () => {
+              console.log('[TaskDetailPanel] Undo data', previous);
+              try {
+                void patch(previous);
+                console.log('[TaskDetailPanel] patch chamado para undo data');
+              } catch (e) {
+                console.error('[TaskDetailPanel] Erro ao restaurar data:', e);
+              }
+            }
+          });
+        }}
+        onClose={() => setPendingRemoveDateOpen(false)}
+      />
     </aside>
   );
 }

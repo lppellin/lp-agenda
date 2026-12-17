@@ -2,6 +2,10 @@ import { useMemo, useState } from 'react';
 import { getItemEffectiveColor, type CalendarEvent, type KanbanColumn, type TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { AgendaItemCard } from '../../components/ui/AgendaItemCard';
+import { LongPressRow } from '../../components/ui/LongPressRow';
+import { ReminderModal } from '../../components/ui/ReminderModal';
+import { QuickActionsSheet } from '../../components/modals/QuickActionsSheet';
+import { buildTaskActions, buildEventActions, buildChecklistItemActions } from '../../components/modals/QuickActionsSheet';
 import {
   formatReminderShort,
   getChecklistItemReminderStatus,
@@ -23,6 +27,7 @@ import {
   type ExpandedCalendarEvent,
   type ExpandedChecklistReminder
 } from '../../utils/recurrence';
+import { usePresence } from '../../utils/usePresence';
 
 export type AgendaEntry =
   | { kind: 'holiday'; time: '00:00'; allDay: true; raw: BrazilHoliday }
@@ -124,7 +129,10 @@ export function TodayAgendaSections({
     openItemModal,
     toggleItemCompleted,
     toggleChecklistItemCompleted,
-    toggleItemStarred
+    toggleItemStarred,
+    toggleEventStarred,
+    saveItem,
+    notify
   } = useWorkspace();
 
   const now = new Date();
@@ -163,6 +171,17 @@ export function TodayAgendaSections({
 
   const totalTodayCount = entries.length;
 
+  /* Long press — ações rápidas */
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
+  const [quickActions, setQuickActions] = useState<ReturnType<typeof buildTaskActions> | null>(null);
+  const [reminderItem, setReminderItem] = useState<TaskItem | null>(null);
+  const [reminderModalTitle, setReminderModalTitle] = useState('Editar lembrete');
+
+  const openQuickActions = (actions: ReturnType<typeof buildTaskActions>) => {
+    setQuickActions(actions);
+    setQuickActionsOpen(true);
+  };
+
   const renderAgendaEntry = (entry: AgendaEntry, checkPast = isViewingToday) => {
     if (entry.kind === 'holiday') {
       return <AgendaItemCard key={entry.raw.id} variant="holiday" holiday={entry.raw} />;
@@ -171,17 +190,37 @@ export function TodayAgendaSections({
     if (entry.kind === 'event') {
       const ev = entry.raw;
       const isPast = checkPast && !ev.allDay && (ev.endTime || ev.startTime) < nowTimeStr;
+      const onEventDelete = (scope: 'single' | 'following' | 'all') => {
+        setQuickActionsOpen(false);
+        // delega para o modal completo de exclusão do calendário
+        openEventModal(ev.sourceId, ev.occurrenceDate);
+      };
       return (
-        <AgendaItemCard
-          key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
-          variant="event"
-          event={ev}
-          isPast={isPast}
-          onOpen={() => {
+        <LongPressRow onLongPress={() => openQuickActions(buildEventActions({
+          starred: ev.starred,
+          onFavorite: () => {
+            void toggleEventStarred(ev.sourceId);
+            setQuickActionsOpen(false);
+          },
+          onEditDateTime: () => {
+            setQuickActionsOpen(false);
             openEventModal(ev.sourceId, ev.occurrenceDate);
-            onItemNavigate?.();
-          }}
-        />
+          },
+          onDelete: onEventDelete
+        }))}>
+          <AgendaItemCard
+            key={`ev_${ev.sourceId}_${ev.occurrenceDate}`}
+            variant="event"
+            event={ev}
+            showStar={true}
+            isPast={isPast}
+            onToggleStar={() => void toggleEventStarred(ev.sourceId)}
+            onOpen={() => {
+              openEventModal(ev.sourceId, ev.occurrenceDate);
+              onItemNavigate?.();
+            }}
+          />
+        </LongPressRow>
       );
     }
 
@@ -191,24 +230,42 @@ export function TodayAgendaSections({
       const isPast = checkPast && !entry.allDay && entry.time < nowTimeStr && !checklistItem.done;
       const cardTask = checklistReminderToCardTask(entry.raw);
       return (
-        <AgendaItemCard
-          key={`ci_${project.id}_${checklistItem.id}_${entry.raw.occurrenceDate}`}
-          variant="task"
-          task={cardTask}
-          subtitle={project.title}
-          color={getItemEffectiveColor(project, typeColors)}
-          timeLabel={entry.allDay ? 'Dia inteiro' : entry.time}
-          timeTone={status === 'overdue' ? 'danger' : isPast ? 'warn' : 'default'}
-          isSelected={editingItemId === project.id}
-          showChecklist={false}
-          showComments={false}
-          showStar={false}
-          onOpen={() => {
+        <LongPressRow onLongPress={() => openQuickActions(buildChecklistItemActions({
+          done: checklistItem.done,
+          onDone: () => {
+            void toggleChecklistItemCompleted(project.id, checklistId, checklistItem.id);
+            setQuickActionsOpen(false);
+          },
+          onReminder: () => {
+            setQuickActionsOpen(false);
+            setReminderModalTitle('Editar lembrete');
+            setReminderItem(cardTask);
+          },
+          onDelete: () => {
+            setQuickActionsOpen(false);
+            // exclusão de item de checklist só pelo modal completo do projeto
             openItemModal(project.id);
-            onItemNavigate?.();
-          }}
-          onToggleComplete={() => void toggleChecklistItemCompleted(project.id, checklistId, checklistItem.id)}
-        />
+          }
+        }))}>
+          <AgendaItemCard
+            key={`ci_${project.id}_${checklistItem.id}_${entry.raw.occurrenceDate}`}
+            variant="task"
+            task={cardTask}
+            subtitle={project.title}
+            color={getItemEffectiveColor(project, typeColors)}
+            timeLabel={entry.allDay ? 'Dia inteiro' : entry.time}
+            timeTone={status === 'overdue' ? 'danger' : isPast ? 'warn' : 'default'}
+            isSelected={editingItemId === project.id}
+            showChecklist={false}
+            showComments={false}
+            showStar={false}
+            onOpen={() => {
+              openItemModal(project.id);
+              onItemNavigate?.();
+            }}
+            onToggleComplete={() => void toggleChecklistItemCompleted(project.id, checklistId, checklistItem.id)}
+          />
+        </LongPressRow>
       );
     }
 
@@ -222,22 +279,45 @@ export function TodayAgendaSections({
         : undefined;
 
     return (
-      <AgendaItemCard
-        key={`it_${task.id}_${entry.occurrenceDate}`}
-        variant="task"
-        task={task}
-        timeLabel={entry.allDay ? activeCol?.name || 'Dia inteiro' : entry.time}
-        timeTone={status === 'overdue' ? 'danger' : isPast ? 'warn' : 'default'}
-        isSelected={isSelected}
-        isProjectedOccurrence={entry.isProjectedOccurrence}
-        isRecurring={entry.isRecurring}
-        onOpen={() => {
+      <LongPressRow onLongPress={() => openQuickActions(buildTaskActions({
+        completed: task.completed,
+        starred: task.starred,
+        onComplete: () => {
+          void toggleItemCompleted(task.id);
+          setQuickActionsOpen(false);
+        },
+        onFavorite: () => {
+          void toggleItemStarred(task.id);
+          setQuickActionsOpen(false);
+        },
+        onReminder: () => {
+          setQuickActionsOpen(false);
+          setReminderModalTitle('Editar lembrete');
+          setReminderItem(task);
+        },
+        onDelete: () => {
+          setQuickActionsOpen(false);
+          // exclusão de tarefa só pelo modal completo de tarefas
           openItemModal(task.id);
-          onItemNavigate?.();
-        }}
-        onToggleComplete={() => void toggleItemCompleted(task.id)}
-        onToggleStar={() => void toggleItemStarred(task.id)}
-      />
+        }
+      }))}>
+        <AgendaItemCard
+          key={`it_${task.id}_${entry.occurrenceDate}`}
+          variant="task"
+          task={task}
+          timeLabel={entry.allDay ? activeCol?.name || 'Dia inteiro' : entry.time}
+          timeTone={status === 'overdue' ? 'danger' : isPast ? 'warn' : 'default'}
+          isSelected={isSelected}
+          isProjectedOccurrence={entry.isProjectedOccurrence}
+          isRecurring={entry.isRecurring}
+          onOpen={() => {
+            openItemModal(task.id);
+            onItemNavigate?.();
+          }}
+          onToggleComplete={() => void toggleItemCompleted(task.id)}
+          onToggleStar={() => void toggleItemStarred(task.id)}
+        />
+      </LongPressRow>
     );
   };
 
@@ -374,10 +454,13 @@ export function TodayAgendaSections({
   const showOverdue = hasOverdue && (activeFilter === 'all' || activeFilter === 'overdue');
   const showToday = activeFilter === 'all' || activeFilter === 'today';
 
+  const { mounted: overdueMounted, state: overdueState } = usePresence(showOverdue, 150);
+  const { mounted: todayMounted, state: todayState } = usePresence(showToday, 150);
+
   return (
     <div className="home-agenda-wrap">
-      {showOverdue && (
-        <section className="home-overdue-section" aria-label="Atrasadas">
+      {overdueMounted && (
+        <section className="home-overdue-section" data-state={overdueState} aria-label="Atrasadas">
           <div className="sched-day-row home-overdue-row">
             <div aria-hidden="true" />
             {overdueList}
@@ -385,9 +468,10 @@ export function TodayAgendaSections({
         </section>
       )}
 
-      {showToday && (
+      {todayMounted && (
         <section
           className={`clean-group home-today-group ${showOverdue ? 'has-divider' : ''}`}
+          data-state={todayState}
           aria-label={isViewingToday ? 'Hoje' : 'Agenda'}
         >
           <div className={`sched-day-row ${isViewingToday ? 'today' : ''} home-sched-row`}>
@@ -458,6 +542,38 @@ export function TodayAgendaSections({
           />
         );
       })}
+
+      <ReminderModal
+        open={reminderItem !== null}
+        onClose={() => setReminderItem(null)}
+        title={reminderModalTitle}
+        reminderEnabled={reminderItem?.reminderEnabled ?? false}
+        reminderAt={reminderItem?.reminderAt ?? ''}
+        reminderAllDay={reminderItem?.reminderAllDay ?? false}
+        onSave={(enabled, at, allDay) => {
+          if (!reminderItem) return;
+          void saveItem(
+            { ...reminderItem, reminderEnabled: enabled, reminderAt: at || '', reminderAllDay: allDay },
+            false,
+            { silent: true }
+          );
+          notify(
+            enabled ? 'Lembrete atualizado' : 'Lembrete removido',
+            enabled ? `Nova data: ${at.slice(0, 16).replace('T', ' ')}` : 'Sem data e horário',
+            'success'
+          );
+          setReminderItem(null);
+          setReminderModalTitle('Editar lembrete');
+        }}
+      />
+
+      <QuickActionsSheet
+        open={quickActionsOpen}
+        onClose={() => setQuickActionsOpen(false)}
+        actions={quickActions ?? []}
+        title="Ações"
+      />
+
     </div>
   );
 }

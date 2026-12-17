@@ -129,7 +129,8 @@ export function createSeedSnapshot(): WorkspaceSnapshot {
         startTime: '10:00',
         endTime: '11:00',
         allDay: false,
-        color: '#2563eb'
+        color: '#2563eb',
+        starred: false
       }
     ]
   };
@@ -151,6 +152,13 @@ function readLocalSnapshot(storageKey: string, fallbackFactory: () => WorkspaceS
             return {
               ...rawItem,
               starred: typeof legacy.starred === 'boolean' ? legacy.starred : legacy.priority === 'high'
+            };
+          }),
+          events: (parsed.events || []).map((rawEvent) => {
+            const legacy = rawEvent as CalendarEvent & { starred?: boolean };
+            return {
+              ...rawEvent,
+              starred: typeof legacy.starred === 'boolean' ? legacy.starred : false
             };
           })
         };
@@ -397,6 +405,8 @@ export const api = {
     source?: NotificationSource;
     itemId?: string | null;
     url?: string;
+    read?: boolean;
+    createdAt?: string;
   }): Promise<NotificationHistoryEntry> {
     const fallback: NotificationHistoryEntry = {
       id: input.id || `notif_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -405,8 +415,8 @@ export const api = {
       source: input.source === 'push_test' ? 'push_test' : 'reminder',
       itemId: input.itemId ?? null,
       url: input.url || (input.itemId ? `/?item=${encodeURIComponent(input.itemId)}` : '/'),
-      read: false,
-      createdAt: new Date().toISOString()
+      read: Boolean(input.read),
+      createdAt: input.createdAt || new Date().toISOString()
     };
 
     if (backendMode === 'd1') {

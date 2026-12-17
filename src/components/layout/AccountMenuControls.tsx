@@ -22,6 +22,7 @@ import {
 import { useWorkspace } from '../../context/WorkspaceContext';
 import type { KanbanColumn } from '../../../shared/types';
 import { ModalDialog } from '../modals/ModalDialog';
+import { ConfirmDialog } from '../modals/ConfirmDialog';
 import { ShortcutsModal } from '../modals/ShortcutsModal';
 import { usePresence } from '../../utils/usePresence';
 
@@ -111,6 +112,10 @@ export function AccountMenuControls({
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [clearHistoryConfirmOpen, setClearHistoryConfirmOpen] = useState(false);
+  const [pendingDeleteNotification, setPendingDeleteNotification] = useState<
+    ReturnType<typeof useWorkspace>['notifications'][number] | null
+  >(null);
 
   const settingsRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
@@ -320,9 +325,9 @@ export function AccountMenuControls({
                     notifications={notifications}
                     unreadNotificationCount={unreadNotificationCount}
                     onMarkAllRead={() => void markAllNotificationsRead()}
-                    onClearAll={() => void clearNotificationHistory()}
+                    onClearAll={() => setClearHistoryConfirmOpen(true)}
                     onSelect={handleSelectNotification}
-                    onDelete={(id) => void deleteNotificationEntry(id)}
+                    onDelete={(entry) => setPendingDeleteNotification(entry)}
                   />
                 </div>,
                 document.body
@@ -466,7 +471,7 @@ export function AccountMenuControls({
                     className="clean-icon-btn"
                     title="Limpar histórico"
                     aria-label="Limpar histórico"
-                    onClick={() => void clearNotificationHistory()}
+                    onClick={() => setClearHistoryConfirmOpen(true)}
                   >
                     <Trash2 size={14} aria-hidden="true" />
                   </button>
@@ -488,7 +493,7 @@ export function AccountMenuControls({
               <NotificationsList
                 notifications={notifications}
                 onSelect={handleSelectNotification}
-                onDelete={(id) => void deleteNotificationEntry(id)}
+                onDelete={(entry) => setPendingDeleteNotification(entry)}
               />
             </div>
           </ModalDialog>
@@ -556,8 +561,9 @@ export function AccountMenuControls({
         </div>
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <p style={{ margin: 0, fontSize: '0.875rem', lineHeight: 1.5, color: 'var(--fg-2)' }}>
-            Isso vai remover permanentemente <strong>{events.length}</strong> evento(s) e{' '}
-            <strong>{items.length}</strong> tarefa(s)/projeto(s). Suas listas e colunas do Quadro serão mantidas.
+            Isso vai remover <strong>{events.length}</strong> evento(s) e <strong>{items.length}</strong>{' '}
+            tarefa(s)/projeto(s). Suas listas e colunas do Quadro serão mantidas. Você ainda poderá desfazer logo
+            depois.
           </p>
         </div>
         <div className="modal-footer">
@@ -588,6 +594,42 @@ export function AccountMenuControls({
           </button>
         </div>
       </ModalDialog>
+
+      <ConfirmDialog
+        open={pendingDeleteNotification !== null}
+        title="Remover notificação?"
+        description={
+          <>
+            Tem certeza que deseja remover a notificação{' '}
+            <strong>{pendingDeleteNotification?.title}</strong>? Você ainda poderá desfazer logo depois.
+          </>
+        }
+        confirmLabel="Remover"
+        onConfirm={async () => {
+          if (!pendingDeleteNotification) return;
+          const id = pendingDeleteNotification.id;
+          setPendingDeleteNotification(null);
+          await deleteNotificationEntry(id);
+        }}
+        onClose={() => setPendingDeleteNotification(null)}
+      />
+
+      <ConfirmDialog
+        open={clearHistoryConfirmOpen}
+        title="Limpar histórico de notificações?"
+        description={
+          <>
+            Isso vai remover as <strong>{notifications.length}</strong> notificações do histórico. Você ainda
+            poderá desfazer logo depois.
+          </>
+        }
+        confirmLabel="Limpar histórico"
+        onConfirm={async () => {
+          setClearHistoryConfirmOpen(false);
+          await clearNotificationHistory();
+        }}
+        onClose={() => setClearHistoryConfirmOpen(false)}
+      />
     </>
   );
 }
@@ -605,7 +647,7 @@ function NotificationsContent({
   onMarkAllRead: () => void;
   onClearAll: () => void;
   onSelect: (entry: ReturnType<typeof useWorkspace>['notifications'][number]) => void;
-  onDelete: (id: string) => void;
+  onDelete: (entry: ReturnType<typeof useWorkspace>['notifications'][number]) => void;
 }) {
   return (
     <div>
@@ -661,7 +703,7 @@ function NotificationsList({
 }: {
   notifications: ReturnType<typeof useWorkspace>['notifications'];
   onSelect: (entry: ReturnType<typeof useWorkspace>['notifications'][number]) => void;
-  onDelete: (id: string) => void;
+  onDelete: (entry: ReturnType<typeof useWorkspace>['notifications'][number]) => void;
 }) {
   if (notifications.length === 0) {
     return (
@@ -707,7 +749,7 @@ function NotificationsList({
             className="clean-icon-btn"
             style={{ width: 28, height: 28 }}
             aria-label="Remover notificação"
-            onClick={() => onDelete(entry.id)}
+            onClick={() => onDelete(entry)}
           >
             <X size={12} aria-hidden="true" />
           </button>

@@ -605,6 +605,7 @@
   border-radius: 9px;
   background: var(--active-bg);
   gap: 2px;
+  justify-content: flex-end;
 }
 
 .clean-seg button {
@@ -2049,10 +2050,66 @@
   z-index: 2;
   background: var(--bg);
   transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  touch-action: pan-y;
 }
 
 .swipe-row-content.is-dragging {
   transition: none;
+}
+
+/* Ações do lado direito (positivo: concluir/favoritar) */
+.swipe-row-act-btn.done {
+  background: var(--success-solid, #15803d);
+}
+
+/* Quando deslizado, esconde parte das ações que não couberam (segurança) */
+.swipe-row-wrap [inert] {
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Quick Actions Sheet */
+.quick-action {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: left;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border-control);
+}
+.quick-action:last-child {
+  border-bottom: 0;
+}
+.quick-action:not(:disabled):active {
+  background: var(--bg-hover);
+}
+.quick-action-danger {
+  color: var(--error-text, var(--fg));
+}
+.quick-action-icon {
+  width: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.quick-action-label {
+  flex: 1;
+  min-width: 0;
+}
+.quick-action-spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: currentColor;
 }
 
 /* Mobile Create Sheet */
@@ -2412,6 +2469,12 @@
   }
   .cal-swipe-prev {
     animation: calSwipePrev 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-row-content {
+    transition: none !important;
   }
 }
 
@@ -2999,8 +3062,28 @@
 }
 
 @media (min-width: 960px) {
+  .modal-box.gc-create-box .gc-sheet-head {
+    padding: 8px 14px 6px;
+  }
+
+  .modal-box.gc-create-box .gc-close-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .modal-box.gc-create-box .gc-close-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .modal-box.gc-create-box .gc-save-btn {
+    height: 32px;
+    padding: 0 16px;
+    font-size: 0.8125rem;
+  }
+
   .modal-box.gc-create-box.gc-project-wide {
-    max-width: min(980px, calc(100vw - 48px));
+    max-width: min(1100px, calc(100vw - 48px));
     max-height: min(90dvh, 840px);
   }
 
@@ -3199,15 +3282,22 @@
 }
 
 .gc-title-input {
+  display: block;
   width: 100%;
+  margin: 0;
   border: 0;
   background: transparent;
   color: var(--fg);
+  font-family: inherit;
   font-size: 1.375rem;
   font-weight: 400;
   line-height: 1.3;
   letter-spacing: -0.015em;
   padding: 4px 0;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .gc-title-input::placeholder {
@@ -3290,6 +3380,14 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* Mobile: ao editar a descrição, oculta o ícone ao lado e expande a caixa de texto. */
+.gc-row--desc-edit {
+  grid-template-columns: minmax(0, 1fr);
+}
+.gc-row--desc-edit .gc-row-ico {
+  display: none;
 }
 
 .gc-schedule-stack {
@@ -3458,6 +3556,10 @@
     max-height: min(92dvh, calc(100dvh - max(12px, env(safe-area-inset-top, 0px))));
   }
 
+  .modal-box.gc-create-box.gc-project-wide {
+    height: 90dvh;
+  }
+
   .gc-details-input,
   .gc-composer-input {
     font-size: 1rem;
@@ -3514,6 +3616,24 @@
 .gc-inline-composer.compact {
   min-height: 36px;
   padding: 2px 4px 2px 10px;
+}
+
+.gc-comment-add-trigger {
+  width: 100%;
+  justify-content: flex-start;
+  font-family: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.gc-comment-add-trigger:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+.gc-comment-add-trigger .gc-composer-input {
+  color: var(--muted);
 }
 
 .gc-composer-input {
@@ -3580,6 +3700,7 @@
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--sidebar);
+  overflow: visible;
 }
 
 .gc-cm-card {
@@ -3643,6 +3764,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  position: relative;
 }
 
 .gc-cl-card-toggle {
@@ -3779,6 +3901,9 @@
   border: 1px solid var(--primary);
   border-radius: 8px;
   padding: 4px 8px;
+  resize: none;
+  overflow: hidden;
+  display: block;
 }
 
 .gc-cl-item-edit-input:focus-visible {
@@ -3802,6 +3927,83 @@
 .gc-cl-item-action-btn.has-rem {
   color: var(--primary-text);
   background: var(--accent);
+}
+
+.gc-cl-sort-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.gc-cl-sort-wrap .btn {
+  border-radius: 6px;
+}
+
+.ui-popover.checklist-sort-menu {
+  left: auto;
+  right: 100%;
+  margin-right: 4px;
+  min-width: 180px;
+  max-width: 220px;
+  transform-origin: top right;
+}
+
+.checklist-sort-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  min-width: 180px;
+  max-width: 220px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--popover, var(--bg));
+  box-shadow: var(--shadow-lg, 0 8px 24px rgba(0,0,0,0.15));
+  z-index: 1000;
+  display: block;
+  visibility: visible;
+  opacity: 1;
+}
+
+.checklist-sort-menu .tracking-config-title {
+  padding: 4px 8px 8px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.checklist-sort-menu .ui-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 0.8125rem;
+  text-align: left;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 100ms ease-out;
+}
+
+.checklist-sort-menu .ui-select-option:hover {
+  background: var(--accent);
+}
+
+.checklist-sort-menu .ui-select-option.selected {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.checklist-sort-menu .ui-select-check {
+  flex-shrink: 0;
+  color: var(--primary-text);
 }
 
 .gc-cl-rem-badge {
@@ -3933,13 +4135,14 @@
 .gc-hero-lead-row {
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr);
-  align-items: center;
+  align-items: flex-start;
 }
 
 .gc-hero-lead-slot {
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
+  min-height: calc(1.375rem * 1.3 + 8px);
 }
 
 .gc-hero-sub-indent {
@@ -4029,9 +4232,13 @@
 }
 
 .gc-cm-body {
+  flex: 1;
+  min-width: 0;
   font-size: 0.875rem;
   line-height: 1.45;
   color: var(--fg);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 @media (hover: hover) {

@@ -17,6 +17,24 @@ export function stripMarkdown(md: string): string {
     .trim();
 }
 
+function formatInline(text: string): string {
+  let s = escapeHtml(text);
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+  s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+  s = s.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  s = s.replace(
+    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+    '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+  );
+  return s;
+}
+
+export function renderInlineMarkdownToHtml(text: string): string {
+  return formatInline(text);
+}
+
 export function renderMarkdownToHtml(md: string, interactiveCheckboxes = false): string {
   if (!md || !md.trim()) {
     return '<p style="color:var(--muted);font-style:italic;font-size:12px;">Sem descrição.</p>';
@@ -27,20 +45,6 @@ export function renderMarkdownToHtml(md: string, interactiveCheckboxes = false):
   let inUl = false;
   let inOl = false;
   let checkboxIndex = 0;
-
-  const formatInline = (text: string) => {
-    let s = escapeHtml(text);
-    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
-    s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
-    s = s.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
-    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-    s = s.replace(
-      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
-    );
-    return s;
-  };
 
   const closeLists = () => {
     if (inUl) { html += '</ul>'; inUl = false; }

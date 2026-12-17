@@ -2994,35 +2994,8 @@
   max-height: min(92dvh, 760px);
 }
 
-.gc-project-progress-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--muted);
-  min-width: 0;
-}
-
-.gc-project-mini-bar {
-  width: 56px;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--border);
-  overflow: hidden;
+.gc-sheet-head > .gc-close-btn {
   flex-shrink: 0;
-}
-
-.gc-project-mini-bar > i {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--primary);
-  transition: width 160ms ease-out;
-}
-
-.gc-project-mini-bar > i.done {
-  background: var(--success);
 }
 
 @media (min-width: 960px) {
@@ -3609,6 +3582,63 @@
   background: var(--sidebar);
 }
 
+.gc-cm-card {
+  position: relative;
+}
+
+.gc-cm-card:not(.is-editing) {
+  justify-content: center;
+  min-height: 62px;
+  padding-right: 38px;
+}
+
+.gc-cm-card.is-editing {
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.gc-cm-card.is-editing .gc-project-block {
+  width: 100%;
+  gap: 0;
+}
+
+.gc-cm-card.is-editing .md-editor-shell {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.gc-cm-card.is-editing .md-editor-shell:focus-within {
+  box-shadow: none;
+}
+
+.gc-cm-action-btn {
+  position: absolute;
+  right: 5px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card-elevated);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.gc-cm-edit-btn {
+  top: 5px;
+}
+
+.gc-cm-delete-btn {
+  bottom: 5px;
+}
+
 .gc-cl-card-head {
   display: flex;
   align-items: center;
@@ -3806,34 +3836,29 @@
   text-decoration: line-through;
 }
 
-.gc-cl-rem-popover {
-  margin-left: 26px;
-  padding: 10px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.modal-box.checklist-rem-modal-box {
+  max-width: 400px;
 }
 
-.gc-cl-rem-popover-head {
+.checklist-rem-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.checklist-rem-modal-item {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--fg-secondary);
+  overflow-wrap: anywhere;
+}
+
+.checklist-rem-modal-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-}
-
-.gc-cl-rem-popover-title {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.gc-cl-rem-popover-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  gap: 12px;
 }
 
 .gc-cl-rem-allday {
@@ -4003,16 +4028,6 @@
   border-radius: 12px;
 }
 
-.gc-cm-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 4px;
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-
 .gc-cm-body {
   font-size: 0.875rem;
   line-height: 1.45;
@@ -4039,6 +4054,11 @@
   }
   .gc-cl-rem-badge:hover {
     border-color: var(--primary);
+  }
+  .gc-cm-action-btn:hover {
+    background: var(--hover);
+    color: var(--fg);
+    border-color: var(--border-control);
   }
 }
 

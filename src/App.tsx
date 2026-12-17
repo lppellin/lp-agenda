@@ -94,6 +94,7 @@ function ToastStack() {
 
 function GlobalShortcuts() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const {
     leftSidebarOpen,
     setLeftSidebarOpen,
@@ -104,6 +105,35 @@ function GlobalShortcuts() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat) return;
+
+      // Ctrl/Cmd+Enter: salva na tela atual (modal aberto, editor inline ou formulário focado)
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === 'Enter') {
+        if (e.isComposing) return;
+        const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog[open]');
+        const dialog = dialogs.length > 0 ? dialogs[dialogs.length - 1] : null;
+        const scope: ParentNode = dialog ?? document;
+        const primaryBtn = scope.querySelector<HTMLElement>('[data-save-shortcut="primary"]:not(:disabled)');
+        if (primaryBtn) {
+          e.preventDefault();
+          primaryBtn.click();
+          return;
+        }
+        const active = document.activeElement as HTMLElement | null;
+        const form = active?.closest('form') ?? null;
+        if (form && (!dialog || dialog.contains(form))) {
+          e.preventDefault();
+          form.requestSubmit();
+          return;
+        }
+        if (!dialog) {
+          const inlineBtn = document.querySelector<HTMLElement>('[data-save-shortcut="inline"]:not(:disabled)');
+          if (inlineBtn && inlineBtn.getClientRects().length > 0) {
+            e.preventDefault();
+            inlineBtn.click();
+          }
+        }
+        return;
+      }
 
       const key = e.key.toLowerCase();
       const target = e.target as HTMLElement | null;
@@ -128,18 +158,31 @@ function GlobalShortcuts() {
         e.preventDefault();
         setSearchOpen(false);
         openNewItemModal({ isProject: false });
-      } else if (key === 'h') {
+      } else if (key === 'x') {
         e.preventDefault();
         setSearchOpen(false);
         navigate('/');
+      } else if (key === 't') {
+        e.preventDefault();
+        setSearchOpen(false);
+        navigate('/tarefas');
+      } else if (key === 'p') {
+        e.preventDefault();
+        setSearchOpen(true);
+      } else if (key === 'h') {
+        e.preventDefault();
+        setSearchOpen(false);
+        if (pathname.startsWith('/calendario')) {
+          window.dispatchEvent(new CustomEvent('lp-calendar-go-today'));
+        } else if (pathname === '/') {
+          window.dispatchEvent(new CustomEvent('lp-home-go-today'));
+        } else {
+          navigate('/');
+        }
       } else if (key === 'c') {
         e.preventDefault();
         setSearchOpen(false);
         navigate('/calendario');
-      } else if (key === 'a') {
-        e.preventDefault();
-        setSearchOpen(false);
-        navigate('/tarefas');
       } else if (key === 'q') {
         e.preventDefault();
         setSearchOpen(false);
@@ -155,6 +198,7 @@ function GlobalShortcuts() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     navigate,
+    pathname,
     leftSidebarOpen,
     setLeftSidebarOpen,
     openNewItemModal,

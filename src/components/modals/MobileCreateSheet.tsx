@@ -283,10 +283,10 @@ export function MobileCreateSheet({
           finalChecklists.length === 0
             ? [{ id: uid('cl'), title: 'Checklist', items: [{ id: uid('cli'), text: pendingQuick, done: false }] }]
             : finalChecklists.map((cl, idx) =>
-                idx === 0
-                  ? { ...cl, items: [...cl.items, { id: uid('cli'), text: pendingQuick, done: false }] }
-                  : cl
-              );
+              idx === 0
+                ? { ...cl, items: [...cl.items, { id: uid('cli'), text: pendingQuick, done: false }] }
+                : cl
+            );
       }
       finalChecklists = finalChecklists.map((cl) => {
         const pendingItem = (checklistItemInputs[cl.id] || '').trim();
@@ -359,6 +359,7 @@ export function MobileCreateSheet({
         <button
           type="button"
           className="gc-save-btn"
+          data-save-shortcut="primary"
           disabled={saving}
           onClick={() => void handleSave()}
         >
@@ -703,7 +704,7 @@ export function MobileCreateSheet({
             </span>
             <div className="gc-row-content">
               <label className="gc-switch-row">
-                <span>Prioridade alta (Favorito)</span>
+                <span>Favorito</span>
                 <button
                   type="button"
                   role="switch"
@@ -760,50 +761,50 @@ export function MobileCreateSheet({
 
             {commentsOpen && (
               <div className="gc-row-full">
-                  <div className="gc-inline-composer">
-                    <input
-                      type="text"
-                      className="gc-composer-input"
-                      aria-label="Escrever comentário"
-                      placeholder="Adicionar comentário…"
-                      value={newComment}
-                      onChange={(e) => setNewComment(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddComment();
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="gc-composer-btn"
-                      aria-label="Adicionar comentário"
-                      disabled={!newComment.trim()}
-                      onClick={handleAddComment}
-                    >
-                      <Send size={14} aria-hidden="true" />
-                    </button>
-                  </div>
+                <div className="gc-inline-composer">
+                  <input
+                    type="text"
+                    className="gc-composer-input"
+                    aria-label="Escrever comentário"
+                    placeholder="Adicionar comentário…"
+                    value={newComment}
+                    onChange={(e) => setNewComment(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddComment();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="gc-composer-btn"
+                    aria-label="Adicionar comentário"
+                    disabled={!newComment.trim()}
+                    onClick={handleAddComment}
+                  >
+                    <Send size={14} aria-hidden="true" />
+                  </button>
+                </div>
 
-                  {comments.length > 0 && (
-                    <div className="gc-cm-list">
-                      {comments.map((cm) => (
-                        <div key={cm.id} className="gc-cm-card">
-                          <div className="gc-cm-text">{cm.text}</div>
-                          <button
-                            type="button"
-                            className="clean-icon-btn"
-                            style={{ width: 26, height: 26 }}
-                            aria-label="Remover comentário"
-                            onClick={() => setComments((prev) => prev.filter((x) => x.id !== cm.id))}
-                          >
-                            <X size={13} aria-hidden="true" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                {comments.length > 0 && (
+                  <div className="gc-cm-list">
+                    {comments.map((cm) => (
+                      <div key={cm.id} className="gc-cm-card">
+                        <div className="gc-cm-text">{cm.text}</div>
+                        <button
+                          type="button"
+                          className="clean-icon-btn"
+                          style={{ width: 26, height: 26 }}
+                          aria-label="Remover comentário"
+                          onClick={() => setComments((prev) => prev.filter((x) => x.id !== cm.id))}
+                        >
+                          <X size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

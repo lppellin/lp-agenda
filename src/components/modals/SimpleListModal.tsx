@@ -174,7 +174,7 @@ export function SimpleListModal({
           )}
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <button type="button" className="btn btn-sm" onClick={onClose}>Cancelar</button>
-            <button type="submit" className="btn btn-primary btn-sm">{submitLabel}</button>
+            <button type="submit" className="btn btn-primary btn-sm" data-save-shortcut="primary">{submitLabel}</button>
           </div>
         </div>
       </form>

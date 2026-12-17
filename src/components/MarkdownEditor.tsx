@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import {
   Bold,
-  Check,
   Code,
   Heading3,
   Italic,
@@ -38,10 +37,10 @@ export interface MarkdownEditorProps {
   interactiveCheckboxes?: boolean;
   emptyPreviewText?: string;
   showPreviewToggle?: boolean;
-  hideToolbarSave?: boolean;
   collapsible?: boolean;
   footer?: ReactNode;
   onSave?: (value: string) => void | Promise<void>;
+  onCancel?: () => void;
   onSubmitShortcut?: () => void;
   onEscape?: () => void;
 }
@@ -86,10 +85,10 @@ export function MarkdownEditor({
   interactiveCheckboxes = true,
   emptyPreviewText = 'Sem descrição ainda.',
   showPreviewToggle = true,
-  hideToolbarSave = false,
   collapsible = false,
   footer,
   onSave,
+  onCancel,
   onSubmitShortcut,
   onEscape
 }: MarkdownEditorProps) {
@@ -97,8 +96,13 @@ export function MarkdownEditor({
   const [expanded, setExpanded] = useState(() => Boolean(value.trim()));
   const containerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const baselineValueRef = useRef(value);
 
   const isCollapsed = Boolean(collapsible && !expanded && !value.trim() && mode === 'edit');
+
+  useEffect(() => {
+    if (mode !== 'edit') baselineValueRef.current = value;
+  }, [mode, value]);
 
   const syncTextareaHeight = (ta: HTMLTextAreaElement | null) => {
     if (!ta) return;
@@ -108,6 +112,7 @@ export function MarkdownEditor({
   };
 
   const expandEditor = () => {
+    baselineValueRef.current = value;
     setExpanded(true);
     setMode('edit');
     requestAnimationFrame(() => {
@@ -118,6 +123,38 @@ export function MarkdownEditor({
         ta.setSelectionRange(len, len);
       }
     });
+  };
+
+  const startEditing = () => {
+    baselineValueRef.current = value;
+    setMode('edit');
+    setTimeout(() => textareaRef.current?.focus(), 0);
+  };
+
+  const handleSaveEdit = () => {
+    baselineValueRef.current = value;
+    if (onSave) void onSave(value);
+    if (collapsible && !value.trim()) {
+      setExpanded(false);
+      setMode('edit');
+      return;
+    }
+    setMode('preview');
+  };
+
+  const handleCancelEdit = () => {
+    if (onCancel) {
+      onCancel();
+      return;
+    }
+    const previous = baselineValueRef.current;
+    onChange(previous);
+    if (collapsible && !previous.trim()) {
+      setExpanded(false);
+      setMode('edit');
+      return;
+    }
+    setMode('preview');
   };
 
   const handleContainerBlur = (e: FocusEvent<HTMLDivElement>) => {
@@ -132,6 +169,8 @@ export function MarkdownEditor({
 
   useEffect(() => {
     setMode(defaultMode);
+    if (defaultMode !== 'edit') baselineValueRef.current = value;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultMode]);
 
   useEffect(() => {
@@ -263,6 +302,7 @@ export function MarkdownEditor({
                 const nextTab = mode === 'edit' ? 'preview' : 'edit';
                 setMode(nextTab);
                 if (nextTab === 'edit') {
+                  baselineValueRef.current = value;
                   setExpanded(true);
                   setTimeout(() => textareaRef.current?.focus(), 0);
                 }
@@ -281,6 +321,7 @@ export function MarkdownEditor({
                   onClick={() => {
                     setMode(tab);
                     if (tab === 'edit') {
+                      baselineValueRef.current = value;
                       setExpanded(true);
                       setTimeout(() => textareaRef.current?.focus(), 0);
                     }
@@ -314,27 +355,6 @@ export function MarkdownEditor({
             {BLOCK_ACTIONS.map(renderToolButton)}
             <span className="md-toolbar-sep" aria-hidden="true" />
             {EXTRA_ACTIONS.map(renderToolButton)}
-
-            {!hasHeaderBar && showPreviewToggle && !hideToolbarSave ? (
-              <button
-                type="button"
-                className="md-toolbar-mode-btn"
-                aria-pressed={false}
-                title="Salvar edição"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  setMode('preview');
-                  if (onSave) void onSave(value);
-                }}
-              >
-                <Check size={12} aria-hidden="true" />
-                <span>Salvar</span>
-              </button>
-            ) : (
-              <span className="hide-mobile" style={{ marginLeft: 'auto', fontSize: '0.75rem', color: 'var(--muted)', paddingRight: 4 }}>
-                Markdown
-              </span>
-            )}
           </div>
         )}
 
@@ -365,10 +385,7 @@ export function MarkdownEditor({
                   aria-label="Editar"
                   title="Voltar para edição"
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setMode('edit');
-                    setTimeout(() => textareaRef.current?.focus(), 0);
-                  }}
+                  onClick={startEditing}
                 >
                   <Pencil size={13} aria-hidden="true" />
                 </button>
@@ -392,6 +409,16 @@ export function MarkdownEditor({
             </div>
           )}
         </div>
+        {mode === 'edit' && (
+          <div className="md-editor-actions">
+            <button type="button" className="clean-btn outline" onClick={handleCancelEdit}>
+              Cancelar
+            </button>
+            <button type="button" className="clean-btn primary" onClick={handleSaveEdit}>
+              Salvar
+            </button>
+          </div>
+        )}
       </div>
       {footer}
       </>

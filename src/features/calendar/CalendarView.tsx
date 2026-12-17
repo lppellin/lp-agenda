@@ -36,6 +36,7 @@ import {
   type ExpandedChecklistReminder
 } from '../../utils/recurrence';
 import { shouldIgnoreSingleKeyShortcut } from '../../utils/shortcuts';
+import { renderInlineMarkdownToHtml, stripMarkdown } from '../../utils/markdown';
 import { usePresence } from '../../utils/usePresence';
 
 type CalEntry =
@@ -439,12 +440,9 @@ export function CalendarView() {
       } else if (key === 'd') {
         e.preventDefault();
         setView('day');
-      } else if (key === 'p') {
+      } else if (key === 'a') {
         e.preventDefault();
         setView('agenda');
-      } else if (key === 't') {
-        e.preventDefault();
-        navigatePeriod('today');
       } else if (e.key === ',') {
         e.preventDefault();
         navigatePeriod('prev');
@@ -749,7 +747,7 @@ export function CalendarView() {
                         }
                       }}
                       className={`cal-ev-line ${status === 'overdue' ? 'is-late' : ''} ${checklistItem.done ? 'is-done' : ''}`}
-                      title={`${checklistItem.text} (${project.title})`}
+                      title={`${stripMarkdown(checklistItem.text)} (${project.title})`}
                     >
                       <span
                         style={{
@@ -763,7 +761,10 @@ export function CalendarView() {
                         aria-hidden="true"
                       />
                       {!entry.allDay && <span className="ev-t">{entry.time}</span>}
-                      <span className="ev-n">{checklistItem.text}</span>
+                      <span
+                        className="ev-n"
+                        dangerouslySetInnerHTML={{ __html: renderInlineMarkdownToHtml(checklistItem.text) }}
+                      />
                     </Link>
                   );
                 }
@@ -1226,7 +1227,6 @@ export function CalendarView() {
                 activeDates={activeMonthDates}
                 onSelectDate={(d) => {
                   setCursor(d);
-                  setMobileMiniOpen(false);
                 }}
                 onChangeMonth={(delta) =>
                   setCursor((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1))

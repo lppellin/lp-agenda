@@ -9,7 +9,7 @@ Aplicativo unificado de **Agenda**, **Tarefas/Projetos** e **Quadro Kanban** ins
 - **Tarefas e Projetos**: listas inteligentes (*Hoje*, *Agendados*, *Todos*, *Projetos*, *Concluídos*) + criação de **listas personalizadas**. Ao marcar **"Ativar como Projeto"** no modal, ele se expande com **checklists**, **comentários** e **etiquetas** estilo Trello.
 - **Markdown**: formatação com negrito, itálico, tachado, código, listas e checkboxes interativos clicáveis.
 - **Quadro Kanban**: colunas personalizáveis (criar, editar nome/cor, excluir) e arrastar-e-soltar (*drag & drop*).
-- **Pesquisa Global (`Ctrl+K` / `Cmd+K`)**: busca em toda a conta (eventos, tarefas, projetos, checklists, comentários, listas e colunas).
+- **Pesquisa Global (`P`)**: busca em toda a conta (eventos, tarefas, projetos, checklists, comentários, listas e colunas).
 - **Nova Aba (`Ctrl+Click` / Botão do Meio)**: rotas reais com `<Link>` permitindo abrir qualquer tela, lista, tarefa, projeto ou evento diretamente em uma nova aba.
 - **PWA Mobile**: manifesto e Service Worker prontos para instalar direto pelo navegador (*Compartilhar → Adicionar à Tela de Início* no iOS ou *Instalar aplicativo* no Android).
 

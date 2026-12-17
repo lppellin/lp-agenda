@@ -97,7 +97,7 @@ export function createSeedSnapshot(): WorkspaceSnapshot {
           {
             id: 'cm_1',
             author: 'Você',
-            text: 'Use `Ctrl+K` para pesquisar em **toda a conta** ou `Ctrl+Click` para abrir itens em nova aba.',
+            text: 'Use `P` para pesquisar em **toda a conta** ou `Ctrl+Click` para abrir itens em nova aba.',
             createdAt: new Date(Date.now() - 3600000).toISOString()
           }
         ],

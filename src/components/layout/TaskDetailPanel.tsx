@@ -19,7 +19,8 @@ import type { RecurrenceFreq, TaskItem } from '../../../shared/types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { CustomSelect } from '../ui/CustomSelect';
 import { DateTimePicker } from '../ui/DateTimePicker';
-import { formatRelativeTime, offsetDateTimeISO, uid } from '../../utils/dates';
+import { offsetDateTimeISO, uid } from '../../utils/dates';
+import { renderInlineMarkdownToHtml } from '../../utils/markdown';
 import { RECURRENCE_OPTIONS } from '../../utils/recurrence';
 
 export function TaskDetailPanel() {
@@ -374,9 +375,8 @@ export function TaskDetailPanel() {
                     textDecoration: ci.done ? 'line-through' : 'none',
                     color: ci.done ? 'var(--muted)' : 'var(--fg)'
                   }}
-                >
-                  {ci.text}
-                </span>
+                  dangerouslySetInnerHTML={{ __html: renderInlineMarkdownToHtml(ci.text) }}
+                />
               </label>
             ))
           )}
@@ -417,10 +417,6 @@ export function TaskDetailPanel() {
                     fontSize: '0.8125rem'
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3, color: 'var(--muted)', fontSize: 11 }}>
-                    <strong style={{ color: 'var(--fg-2)' }}>{cm.author}</strong>
-                    <span>{formatRelativeTime(cm.createdAt)}</span>
-                  </div>
                   <div style={{ color: 'var(--fg)', lineHeight: 1.45 }}>{cm.text}</div>
                 </div>
               ))}

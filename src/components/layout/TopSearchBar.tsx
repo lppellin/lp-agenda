@@ -426,7 +426,7 @@ export function TopSearchBar() {
         type="button"
         className="search-trigger"
         onClick={() => setSearchOpen(true)}
-        title="Pesquisar na conta inteira (Ctrl+K)"
+        title="Pesquisar na conta inteira (P)"
       >
         <span className="search-trigger-left">
           <Search size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
@@ -434,7 +434,7 @@ export function TopSearchBar() {
             Pesquisar eventos, tarefas, projetos, listas…
           </span>
         </span>
-        <kbd className="kbd hide-mobile">Ctrl K</kbd>
+        <kbd className="kbd hide-mobile">P</kbd>
       </button>
 
       <div className="top-actions">

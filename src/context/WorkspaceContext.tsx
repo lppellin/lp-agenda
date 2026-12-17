@@ -26,6 +26,7 @@ import { isOverdue, uid } from '../utils/dates';
 import { addDaysToDateStr, diffDaysBetween, resolveTaskCompletion } from '../utils/recurrence';
 import { syncBrazilHolidaysFromGoogle } from '../utils/brazilHolidays';
 import { installGlobalTextUndoRedo } from '../utils/textHistory';
+import { TOAST_AUTO_DISMISS_MS } from '../utils/toasts';
 
 interface HistoryEntry {
   label: string;
@@ -441,7 +442,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       if (tone !== 'error' && !action) {
         setTimeout(() => {
           setToasts((prev) => prev.filter((t) => t.id !== id));
-        }, 3400);
+        }, TOAST_AUTO_DISMISS_MS);
       }
     },
     []
@@ -786,16 +787,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   // Global Ctrl+Z / Ctrl+Y for all text inputs, descriptions and comments
   useEffect(() => installGlobalTextUndoRedo(), []);
 
-  // Global Ctrl+K / Cmd+K and Ctrl+Z / Ctrl+Y shortcuts
+  // Global Ctrl+Z / Cmd+Z and Ctrl+Y / Cmd+Y shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       const key = e.key.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && key === 'k') {
-        e.preventDefault();
-        setSearchOpen((prev) => !prev);
-        return;
-      }
       if (e.key === 'Escape') {
         setSearchOpen(false);
         return;

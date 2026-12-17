@@ -7,15 +7,16 @@ interface ShortcutRow {
 }
 
 const GLOBAL_SHORTCUTS: ShortcutRow[] = [
-  { keys: ['H'], description: 'Abrir Home' },
+  { keys: ['X'], description: 'Abrir Hoje' },
+  { keys: ['T'], description: 'Abrir todas as tarefas' },
   { keys: ['C'], description: 'Abrir Calendário' },
-  { keys: ['A'], description: 'Abrir todas as tarefas' },
   { keys: ['Q'], description: 'Abrir Quadro' },
+  { keys: ['H'], description: 'Ir para hoje (no Calendário e na aba Hoje)' },
+  { keys: ['P'], description: 'Abrir busca' },
   { keys: ['N'], description: 'Criar nova tarefa' },
   { keys: ['J'], description: 'Abrir Favoritos' },
   { keys: ['Ctrl B'], description: 'Abrir / fechar menu esquerdo' },
-  { keys: ['Alt B'], description: 'Abrir / fechar painel Hoje' },
-  { keys: ['Ctrl K'], description: 'Pesquisar na conta inteira' },
+  { keys: ['Ctrl Enter'], description: 'Salvar (em qualquer tela)' },
   { keys: ['Ctrl Z', 'Ctrl Y'], description: 'Desfazer / Refazer' }
 ];
 
@@ -23,10 +24,9 @@ const CALENDAR_SHORTCUTS: ShortcutRow[] = [
   { keys: ['M'], description: 'Visão Mês' },
   { keys: ['W'], description: 'Visão Semana' },
   { keys: ['D'], description: 'Visão Dia' },
-  { keys: ['P'], description: 'Visão Programação' },
+  { keys: ['A'], description: 'Visão Agenda' },
   { keys: [','], description: 'Voltar período (mês, semana ou dia)' },
-  { keys: ['.'], description: 'Avançar período (mês, semana ou dia)' },
-  { keys: ['T'], description: 'Ir para Hoje (em qualquer visão)' }
+  { keys: ['.'], description: 'Avançar período (mês, semana ou dia)' }
 ];
 
 interface ShortcutsModalProps {

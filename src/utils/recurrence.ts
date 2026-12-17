@@ -1,5 +1,6 @@
 import type { CalendarEvent, ChecklistItem, KanbanColumn, RecurrenceFreq, TaskItem } from '../../shared/types.ts';
 import { getChecklistItemReminderStatus, getReminderSortTimestamp, pad } from './dates.ts';
+import { stripMarkdown } from './markdown.ts';
 
 export interface ExpandedCalendarEvent extends CalendarEvent {
   sourceId: string;
@@ -366,7 +367,7 @@ export function checklistReminderToCardTask(entry: ExpandedChecklistReminder): T
   return {
     ...project,
     id: `${project.id}__ci__${checklistItem.id}`,
-    title: checklistItem.text,
+    title: stripMarkdown(checklistItem.text),
     completed: checklistItem.done,
     starred: false,
     reminderEnabled: Boolean(checklistItem.reminderEnabled),

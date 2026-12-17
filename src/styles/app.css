@@ -1514,7 +1514,7 @@ button, a {
 }
 .cal-week-col:last-child { border-right: 0; }
 
-/* Calendar Schedule / Programação (Month List) */
+/* Calendar Schedule / Agenda (Month List) */
 .cal-agenda-wrap {
   flex: 1;
   min-height: 0;
@@ -2184,6 +2184,26 @@ button, a {
 }
 .md-editor-textarea:focus-visible {
   outline: none;
+}
+
+.md-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px 10px 10px;
+}
+
+.md-editor-actions .clean-btn {
+  height: 32px;
+  padding: 0 15px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.md-editor-actions .clean-btn.outline {
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+  color: var(--primary-text);
+  background: transparent;
 }
 
 .md-preview-wrap {

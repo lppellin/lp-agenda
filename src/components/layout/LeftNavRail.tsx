@@ -30,9 +30,9 @@ import { toDateStr } from '../../utils/dates';
 import { expandEventsForDate, expandTasksForDate } from '../../utils/recurrence';
 
 const MAIN_NAV_ITEMS = [
-  { to: '/', label: 'Hoje', shortcut: 'H', icon: Sun, match: (p: string) => p === '/' },
+  { to: '/', label: 'Hoje', shortcut: 'X', icon: Sun, match: (p: string) => p === '/' },
   { to: '/calendario', label: 'Calendário', shortcut: 'C', icon: Calendar, match: (p: string) => p.startsWith('/calendario') },
-  { to: '/tarefas', label: 'Tarefas', shortcut: 'A', icon: Inbox, match: (p: string) => p === '/tarefas' },
+  { to: '/tarefas', label: 'Tarefas', shortcut: 'T', icon: Inbox, match: (p: string) => p === '/tarefas' },
   { to: '/kanban', label: 'Quadro', shortcut: 'Q', icon: Kanban, match: (p: string) => p.startsWith('/kanban') }
 ];
 
@@ -228,8 +228,8 @@ export function LeftNavRail() {
                 type="button"
                 className="nav-item nav-item-icon-only"
                 style={{ border: 0, background: 'transparent', cursor: 'pointer' }}
-                aria-label="Pesquisar (Ctrl+K)"
-                title="Pesquisar (Ctrl+K)"
+                aria-label="Pesquisar (P)"
+                title="Pesquisar (P)"
                 onClick={() => setSearchOpen(true)}
               >
                 <Search size={16} aria-hidden="true" />
@@ -284,7 +284,7 @@ export function LeftNavRail() {
             >
               <Search size={14} aria-hidden="true" />
               <span>Buscar</span>
-              <kbd>Ctrl K</kbd>
+              <kbd>P</kbd>
             </button>
 
             <div className="left-rail-expanded-inner">

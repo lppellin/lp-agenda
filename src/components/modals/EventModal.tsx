@@ -277,6 +277,7 @@ export function EventModal() {
             <button
               type="button"
               className="gc-save-btn"
+              data-save-shortcut="primary"
               disabled={saving}
               onClick={() => void handleSave()}
             >
@@ -609,6 +610,7 @@ export function EventModal() {
               <button
                 type="button"
                 className={`btn btn-sm ${pendingScopeAction === 'delete' ? 'btn-danger' : 'btn-primary'}`}
+                data-save-shortcut={pendingScopeAction === 'save' ? 'primary' : undefined}
                 onClick={handleConfirmScope}
               >
                 {pendingScopeAction === 'delete' ? 'Confirmar exclusão' : 'Confirmar'}

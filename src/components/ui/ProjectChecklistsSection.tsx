@@ -20,6 +20,10 @@ import {
   uid
 } from '../../utils/dates';
 import { DateTimePicker } from './DateTimePicker';
+import { ModalDialog } from '../modals/ModalDialog';
+import { renderInlineMarkdownToHtml, stripMarkdown } from '../../utils/markdown';
+import { applyMarkdownFormat, resolveMarkdownShortcut } from '../../utils/markdownEditor';
+import { applyTextFieldChange } from '../../utils/textHistory';
 
 interface ProjectChecklistsSectionProps {
   checklists: Checklist[];
@@ -56,7 +60,7 @@ export function ProjectChecklistsSection({
   const [editingItemText, setEditingItemText] = useState('');
   const [editingChecklistId, setEditingChecklistId] = useState<string | null>(null);
   const [editingChecklistTitle, setEditingChecklistTitle] = useState('');
-  const [reminderPickerItemId, setReminderPickerItemId] = useState<string | null>(null);
+  const [reminderModal, setReminderModal] = useState<{ clId: string; ciId: string } | null>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
   const editTitleInputRef = useRef<HTMLInputElement>(null);
 
@@ -120,7 +124,7 @@ export function ProjectChecklistsSection({
   };
 
   const startEditingItem = (ci: ChecklistItem) => {
-    setReminderPickerItemId(null);
+    setReminderModal(null);
     setEditingItemId(ci.id);
     setEditingItemText(ci.text);
   };
@@ -139,9 +143,30 @@ export function ProjectChecklistsSection({
     setEditingItemText('');
   };
 
+  const handleEditItemKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, cl: Checklist, ci: ChecklistItem) => {
+    const shortcutKind = resolveMarkdownShortcut(e);
+    if (shortcutKind) {
+      e.preventDefault();
+      e.stopPropagation();
+      const input = e.currentTarget;
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? start;
+      const result = applyMarkdownFormat(input.value, start, end, shortcutKind);
+      applyTextFieldChange(input, result.value, result.selectionStart, result.selectionEnd);
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commitEditingItem(cl.id, ci);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      cancelEditingItem();
+    }
+  };
+
   const startEditingChecklistTitle = (cl: Checklist) => {
     setEditingItemId(null);
-    setReminderPickerItemId(null);
+    setReminderModal(null);
     setEditingChecklistId(cl.id);
     setEditingChecklistTitle(cl.title);
   };
@@ -163,11 +188,7 @@ export function ProjectChecklistsSection({
     setEditingChecklistTitle('');
   };
 
-  const toggleReminderPicker = (clId: string, ci: ChecklistItem) => {
-    if (reminderPickerItemId === ci.id) {
-      setReminderPickerItemId(null);
-      return;
-    }
+  const openReminderModal = (clId: string, ci: ChecklistItem) => {
     setEditingItemId(null);
     if (!ci.reminderEnabled || !ci.reminderAt) {
       updateChecklistItem(
@@ -182,7 +203,7 @@ export function ProjectChecklistsSection({
         true
       );
     }
-    setReminderPickerItemId(ci.id);
+    setReminderModal({ clId, ciId: ci.id });
   };
 
   const clearItemReminder = (clId: string, ciId: string) => {
@@ -197,8 +218,21 @@ export function ProjectChecklistsSection({
       }),
       true
     );
-    setReminderPickerItemId(null);
+    setReminderModal(null);
   };
+
+  const reminderChecklist = reminderModal
+    ? checklists.find((cl) => cl.id === reminderModal.clId)
+    : undefined;
+  const reminderItem = reminderModal
+    ? reminderChecklist?.items.find((ci) => ci.id === reminderModal.ciId)
+    : undefined;
+  const reminderModalOpen = Boolean(reminderChecklist && reminderItem);
+  const remDate = reminderItem?.reminderAt ? reminderItem.reminderAt.slice(0, 10) : toDateStr(new Date());
+  const remTime =
+    reminderItem?.reminderAt && reminderItem.reminderAt.length >= 16
+      ? reminderItem.reminderAt.slice(11, 16)
+      : '12:00';
 
   return (
     <div className="gc-row">
@@ -410,12 +444,8 @@ export function ProjectChecklistsSection({
                             <div className="gc-cl-items">
                               {visibleItems.map((ci) => {
                                 const isEditing = editingItemId === ci.id;
-                                const isRemOpen = reminderPickerItemId === ci.id;
                                 const hasReminder = Boolean(ci.reminderEnabled && ci.reminderAt);
                                 const remStatus = ci.done ? 'done' : getChecklistItemReminderStatus(ci);
-                                const remDate = ci.reminderAt ? ci.reminderAt.slice(0, 10) : toDateStr(new Date());
-                                const remTime =
-                                  ci.reminderAt && ci.reminderAt.length >= 16 ? ci.reminderAt.slice(11, 16) : '12:00';
 
                                 return (
                                   <div key={ci.id} className="gc-cl-item-wrap">
@@ -438,18 +468,10 @@ export function ProjectChecklistsSection({
                                             ref={editInputRef}
                                             type="text"
                                             className="gc-cl-item-edit-input"
-                                            aria-label={`Editar etapa ${ci.text}`}
+                                            aria-label={`Editar etapa ${stripMarkdown(ci.text)}`}
                                             value={editingItemText}
                                             onChange={(e) => setEditingItemText(e.target.value)}
-                                            onKeyDown={(e) => {
-                                              if (e.key === 'Enter') {
-                                                e.preventDefault();
-                                                commitEditingItem(cl.id, ci);
-                                              } else if (e.key === 'Escape') {
-                                                e.preventDefault();
-                                                cancelEditingItem();
-                                              }
-                                            }}
+                                            onKeyDown={(e) => handleEditItemKeyDown(e, cl, ci)}
                                             onBlur={() => commitEditingItem(cl.id, ci)}
                                           />
                                         ) : (
@@ -457,16 +479,15 @@ export function ProjectChecklistsSection({
                                             className={`gc-cl-item-text editable ${ci.done ? 'done' : ''}`}
                                             title="Clique para editar"
                                             onClick={() => startEditingItem(ci)}
-                                          >
-                                            {ci.text}
-                                          </span>
+                                            dangerouslySetInnerHTML={{ __html: renderInlineMarkdownToHtml(ci.text) }}
+                                          />
                                         )}
 
                                         {!isEditing && hasReminder && ci.reminderAt && (
                                           <button
                                             type="button"
                                             className={`gc-cl-rem-badge ${remStatus}`}
-                                            onClick={() => toggleReminderPicker(cl.id, ci)}
+                                            onClick={() => openReminderModal(cl.id, ci)}
                                             title="Editar lembrete da etapa"
                                           >
                                             <Clock size={11} aria-hidden="true" />
@@ -491,9 +512,8 @@ export function ProjectChecklistsSection({
                                           type="button"
                                           className={`clean-icon-btn gc-cl-item-action-btn ${hasReminder ? 'has-rem' : ''}`}
                                           aria-label={hasReminder ? `Editar lembrete de ${ci.text}` : `Adicionar lembrete em ${ci.text}`}
-                                          aria-expanded={isRemOpen}
                                           title={hasReminder ? 'Editar lembrete' : 'Adicionar lembrete'}
-                                          onClick={() => toggleReminderPicker(cl.id, ci)}
+                                          onClick={() => openReminderModal(cl.id, ci)}
                                         >
                                           <Clock size={13} aria-hidden="true" />
                                         </button>
@@ -503,7 +523,7 @@ export function ProjectChecklistsSection({
                                           aria-label={`Remover etapa ${ci.text}`}
                                           title="Remover etapa"
                                           onClick={() => {
-                                            if (reminderPickerItemId === ci.id) setReminderPickerItemId(null);
+                                            if (reminderModal?.ciId === ci.id) setReminderModal(null);
                                             if (editingItemId === ci.id) cancelEditingItem();
                                             onChange(
                                               checklists.map((x) =>
@@ -520,79 +540,6 @@ export function ProjectChecklistsSection({
                                       </div>
                                     </div>
 
-                                    {isRemOpen && (
-                                      <div className="gc-cl-rem-popover">
-                                        <div className="gc-cl-rem-popover-head">
-                                          <span className="gc-cl-rem-popover-title">Lembrete da etapa</span>
-                                          <div className="gc-cl-rem-popover-controls">
-                                            <label className="gc-cl-rem-allday">
-                                              <input
-                                                type="checkbox"
-                                                checked={Boolean(ci.reminderAllDay)}
-                                                onChange={(e) => {
-                                                  const allDay = e.target.checked;
-                                                  updateChecklistItem(
-                                                    cl.id,
-                                                    ci.id,
-                                                    (it) => ({
-                                                      ...it,
-                                                      reminderEnabled: true,
-                                                      reminderAllDay: allDay,
-                                                      reminderAt: allDay ? remDate : `${remDate}T${remTime}`
-                                                    }),
-                                                    true
-                                                  );
-                                                }}
-                                              />
-                                              <span>Dia inteiro</span>
-                                            </label>
-                                            {hasReminder && (
-                                              <button
-                                                type="button"
-                                                className="clean-icon-btn gc-cl-rem-clear"
-                                                aria-label="Remover lembrete"
-                                                title="Remover lembrete"
-                                                onClick={() => clearItemReminder(cl.id, ci.id)}
-                                              >
-                                                <Trash2 size={13} aria-hidden="true" />
-                                              </button>
-                                            )}
-                                            <button
-                                              type="button"
-                                              className="clean-icon-btn"
-                                              style={{ width: 24, height: 24 }}
-                                              aria-label="Fechar lembrete"
-                                              onClick={() => setReminderPickerItemId(null)}
-                                            >
-                                              <X size={13} aria-hidden="true" />
-                                            </button>
-                                          </div>
-                                        </div>
-                                        <DateTimePicker
-                                          mode={ci.reminderAllDay ? 'date' : 'datetime'}
-                                          value={ci.reminderAllDay ? remDate : `${remDate}T${remTime}`}
-                                          weekStartsOn={weekStartsOn}
-                                          variant="plain"
-                                          ariaLabel={`Data e hora do lembrete de ${ci.text}`}
-                                          onChange={(nextVal) => {
-                                            if (!nextVal) {
-                                              clearItemReminder(cl.id, ci.id);
-                                              return;
-                                            }
-                                            updateChecklistItem(
-                                              cl.id,
-                                              ci.id,
-                                              (it) => ({
-                                                ...it,
-                                                reminderEnabled: true,
-                                                reminderAt: nextVal
-                                              }),
-                                              true
-                                            );
-                                          }}
-                                        />
-                                      </div>
-                                    )}
                                   </div>
                                 );
                               })}
@@ -636,6 +583,104 @@ export function ProjectChecklistsSection({
           )}
         </div>
       )}
+
+      <ModalDialog
+        open={reminderModalOpen}
+        onClose={() => setReminderModal(null)}
+        ariaLabelledBy="checklist-reminder-modal-title"
+        boxClassName="modal-box checklist-rem-modal-box"
+      >
+        {reminderModalOpen && reminderChecklist && reminderItem && (
+          <>
+            <div className="modal-header">
+              <h2 id="checklist-reminder-modal-title" className="modal-title">
+                <Clock size={16} aria-hidden="true" />
+                Lembrete da etapa
+              </h2>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon btn-sm"
+                aria-label="Fechar lembrete"
+                onClick={() => setReminderModal(null)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="modal-body checklist-rem-modal-body">
+              <p className="checklist-rem-modal-item">{stripMarkdown(reminderItem.text)}</p>
+              <div className="checklist-rem-modal-row">
+                <label className="gc-cl-rem-allday">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(reminderItem.reminderAllDay)}
+                    onChange={(e) => {
+                      const allDay = e.target.checked;
+                      updateChecklistItem(
+                        reminderChecklist.id,
+                        reminderItem.id,
+                        (it) => ({
+                          ...it,
+                          reminderEnabled: true,
+                          reminderAllDay: allDay,
+                          reminderAt: allDay ? remDate : `${remDate}T${remTime}`
+                        }),
+                        true
+                      );
+                    }}
+                  />
+                  <span>Dia inteiro</span>
+                </label>
+                {Boolean(reminderItem.reminderEnabled && reminderItem.reminderAt) && (
+                  <button
+                    type="button"
+                    className="clean-icon-btn gc-cl-rem-clear"
+                    aria-label="Remover lembrete"
+                    title="Remover lembrete"
+                    onClick={() => clearItemReminder(reminderChecklist.id, reminderItem.id)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              <DateTimePicker
+                mode={reminderItem.reminderAllDay ? 'date' : 'datetime'}
+                value={reminderItem.reminderAllDay ? remDate : `${remDate}T${remTime}`}
+                weekStartsOn={weekStartsOn}
+                variant="plain"
+                ariaLabel={`Data e hora do lembrete de ${stripMarkdown(reminderItem.text)}`}
+                onChange={(nextVal) => {
+                  if (!nextVal) {
+                    clearItemReminder(reminderChecklist.id, reminderItem.id);
+                    return;
+                  }
+                  updateChecklistItem(
+                    reminderChecklist.id,
+                    reminderItem.id,
+                    (it) => ({
+                      ...it,
+                      reminderEnabled: true,
+                      reminderAt: nextVal
+                    }),
+                    true
+                  );
+                }}
+              />
+            </div>
+
+            <div className="modal-footer" style={{ justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => setReminderModal(null)}
+              >
+                Concluir
+              </button>
+            </div>
+          </>
+        )}
+      </ModalDialog>
     </div>
   );
 }

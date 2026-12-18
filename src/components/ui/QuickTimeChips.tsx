@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ChevronDown } from 'lucide-react';
 import { addHoursToTime, offsetDateStr } from '../../utils/dates';
 
 export interface QuickTimeSelection {
@@ -117,23 +118,25 @@ export function QuickTimeChips({
         <button
           ref={todayBtnRef}
           type="button"
-          className={`time-chip ${isTodayActive || expandedDay === 'today' ? 'active' : ''}`}
+          className={`time-chip has-menu ${isTodayActive || expandedDay === 'today' ? 'active' : ''}`}
           aria-haspopup="menu"
           aria-expanded={expandedDay === 'today'}
           onClick={() => toggleDay('today')}
         >
-          Hoje
+          <span>Hoje</span>
+          <ChevronDown size={13} strokeWidth={1.75} absoluteStrokeWidth className="time-chip-caret" aria-hidden="true" />
         </button>
 
         <button
           ref={tomorrowBtnRef}
           type="button"
-          className={`time-chip ${isTomorrowActive || expandedDay === 'tomorrow' ? 'active' : ''}`}
+          className={`time-chip has-menu ${isTomorrowActive || expandedDay === 'tomorrow' ? 'active' : ''}`}
           aria-haspopup="menu"
           aria-expanded={expandedDay === 'tomorrow'}
           onClick={() => toggleDay('tomorrow')}
         >
-          Amanhã
+          <span>Amanhã</span>
+          <ChevronDown size={13} strokeWidth={1.75} absoluteStrokeWidth className="time-chip-caret" aria-hidden="true" />
         </button>
 
         <button

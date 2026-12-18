@@ -448,12 +448,7 @@ export function TaskDetailPanel() {
       <ConfirmDialog
         open={pendingDeleteOpen}
         title={item.isProject ? 'Excluir projeto?' : 'Excluir tarefa?'}
-        description={
-          <>
-            Tem certeza que deseja excluir <strong>{item.title || 'sem título'}</strong>? Você ainda poderá
-            desfazer logo depois.
-          </>
-        }
+        itemName={item.title || 'sem título'}
         confirmLabel={item.isProject ? 'Excluir projeto' : 'Excluir tarefa'}
         onConfirm={async () => {
           const targetId = item.id;
@@ -467,12 +462,7 @@ export function TaskDetailPanel() {
       <ConfirmDialog
         open={pendingRemoveDateOpen}
         title="Remover data?"
-        description={
-          <>
-            Tem certeza que deseja remover a data de <strong>{item.title || 'sem título'}</strong>? Você ainda
-            poderá desfazer logo depois.
-          </>
-        }
+        itemName={item.title || 'sem título'}
         confirmLabel="Remover data"
         onConfirm={async () => {
           const previous = {

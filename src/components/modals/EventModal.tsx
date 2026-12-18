@@ -657,12 +657,7 @@ export function EventModal() {
       <ConfirmDialog
         open={pendingDeleteOpen}
         title="Excluir evento?"
-        description={
-          <>
-            Tem certeza que deseja excluir o evento <strong>{draft.title || 'sem título'}</strong>? Você ainda
-            poderá desfazer logo depois.
-          </>
-        }
+        itemName={draft.title || 'sem título'}
         confirmLabel="Excluir evento"
         onConfirm={confirmDeleteEvent}
         onClose={() => setPendingDeleteOpen(false)}

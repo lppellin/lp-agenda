@@ -39,6 +39,43 @@ const MAX_HISTORY = 35;
 export type CalendarLayerId = 'events' | 'reminders' | 'projects' | 'holidays';
 export type CalViewMode = 'month' | 'week' | 'day' | 'agenda';
 
+export interface RightPanelConfig {
+  allTasks: boolean;
+  listIds: string[];
+  columnIds: string[];
+}
+
+const DEFAULT_RIGHT_PANEL_CONFIG: RightPanelConfig = {
+  allTasks: true,
+  listIds: [],
+  columnIds: []
+};
+
+function readRightPanelConfig(): RightPanelConfig {
+  try {
+    const raw = localStorage.getItem('lp_agenda_right_panel_config_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<RightPanelConfig>;
+      return {
+        allTasks: Boolean(parsed.allTasks),
+        listIds: Array.isArray(parsed.listIds) ? parsed.listIds.filter((id): id is string => typeof id === 'string') : [],
+        columnIds: Array.isArray(parsed.columnIds) ? parsed.columnIds.filter((id): id is string => typeof id === 'string') : []
+      };
+    }
+    // Migrate legacy single-source setting if present
+    const legacy = localStorage.getItem('lp_agenda_right_panel_source');
+    if (legacy && legacy.startsWith('kanban:')) {
+      const colId = legacy.slice('kanban:'.length);
+      if (colId) {
+        return { allTasks: false, listIds: [], columnIds: [colId] };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { ...DEFAULT_RIGHT_PANEL_CONFIG };
+}
+
 export interface CalendarLayerConfig {
   id: CalendarLayerId;
   name: string;
@@ -165,8 +202,12 @@ interface WorkspaceContextValue {
   setLeftSidebarOpen: (open: boolean) => void;
   rightPanelOpen: boolean;
   setRightPanelOpen: (open: boolean) => void;
+  rightPanelConfig: RightPanelConfig;
+  setRightPanelConfig: React.Dispatch<React.SetStateAction<RightPanelConfig>>;
   mobileDrawerOpen: boolean;
   setMobileDrawerOpen: (open: boolean) => void;
+  mobileRightDrawerOpen: boolean;
+  setMobileRightDrawerOpen: (open: boolean) => void;
   searchOpen: boolean;
   setSearchOpen: (open: boolean) => void;
   pwaModalOpen: boolean;
@@ -333,13 +374,26 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const [rightPanelOpen, setRightPanelOpenState] = useState<boolean>(() => {
     const saved = localStorage.getItem('lp_agenda_right_panel');
-    return saved === 'false' ? false : true;
+    return saved === 'true';
   });
   const setRightPanelOpen = useCallback((open: boolean) => {
     setRightPanelOpenState(open);
     localStorage.setItem('lp_agenda_right_panel', String(open));
   }, []);
+  const [rightPanelConfig, setRightPanelConfigState] = useState<RightPanelConfig>(readRightPanelConfig);
+  const setRightPanelConfig = useCallback<React.Dispatch<React.SetStateAction<RightPanelConfig>>>((updater) => {
+    setRightPanelConfigState((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      try {
+        localStorage.setItem('lp_agenda_right_panel_config_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [mobileRightDrawerOpen, setMobileRightDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [pwaModalOpen, setPwaModalOpen] = useState(false);
   const [pushModalOpen, setPushModalOpen] = useState(false);
@@ -2048,8 +2102,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setLeftSidebarOpen,
       rightPanelOpen,
       setRightPanelOpen,
+      rightPanelConfig,
+      setRightPanelConfig,
       mobileDrawerOpen,
       setMobileDrawerOpen,
+      mobileRightDrawerOpen,
+      setMobileRightDrawerOpen,
       searchOpen,
       setSearchOpen,
       pwaModalOpen,
@@ -2107,7 +2165,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       clearNotificationHistory
     }),
     [
-      loading, refreshing, refreshWorkspace, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, showCalendarProjects, setShowCalendarProjects, calendarLayers, updateCalendarLayer, typeColors, setTypeColor, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, mobileDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen, syncModalOpen,
+      loading, refreshing, refreshWorkspace, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, showCalendarProjects, setShowCalendarProjects, calendarLayers, updateCalendarLayer, typeColors, setTypeColor, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, setRightPanelOpen, rightPanelConfig, setRightPanelConfig, mobileDrawerOpen, mobileRightDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen, syncModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, editingEventOccurrenceDate, newEventDate, openEventModal, openNewEventModal, closeEventModal,
       saveItem, deleteItem, toggleItemCompleted, toggleChecklistItemCompleted, toggleItemStarred, toggleEventStarred, moveItemToColumn, reorderKanbanColumnItems, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,

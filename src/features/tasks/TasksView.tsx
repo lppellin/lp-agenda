@@ -22,7 +22,6 @@ import { CustomSelect } from '../../components/ui/CustomSelect';
 import { NewItemMenuButton } from '../../components/ui/NewItemMenuButton';
 import { SwipeableRow } from '../../components/ui/SwipeableRow';
 import { ReminderModal } from '../../components/ui/ReminderModal';
-import { useLongPress } from '../../utils/useLongPress';
 import { QuickActionsSheet } from '../../components/modals/QuickActionsSheet';
 import { buildTaskActions } from '../../components/modals/QuickActionsSheet';
 import {
@@ -112,25 +111,7 @@ export function TasksView() {
   const tomorrowStr = offsetDateStr(1);
   const plus7Str = offsetDateStr(7);
 
-  /* Long press — ações rápidas. A ref rastreia qual tarefa está sendo pressionada,
-   * já que o hook é criado uma vez para a lista inteira. */
-  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
-  const [quickActionsItem, setQuickActionsItem] = useState<TaskItem | null>(null);
-  const currentTaskItemRef = useRef<TaskItem | null>(null);
-  const { onPressStart: taskPressStart, onPressMove: taskPressMove, onPressEnd: taskPressEnd, onClickCapture: taskClickCapture } =
-    useLongPress({
-      delay: 350,
-      distanceThreshold: 10,
-      onLongPress: () => {
-        const item = currentTaskItemRef.current;
-        if (item) {
-          setQuickActionsItem(item);
-          setQuickActionsOpen(true);
-        }
-      }
-    });
-
-  /* Modal de editar lembrete (reutilizado pelo swipe Adiar e pelo long press) */
+  /* Modal de editar lembrete (reutilizado pelo swipe Lembrete) */
   const [reminderItem, setReminderItem] = useState<TaskItem | null>(null);
   const [reminderModalTitle, setReminderModalTitle] = useState('Editar lembrete');
 
@@ -255,16 +236,6 @@ export function TasksView() {
     return out;
   }, [filtered, groupBy, activeFilter, activeTitle, lists, todayStr, tomorrowStr, plus7Str]);
 
-  const snoozeToTomorrow = async (task: TaskItem) => {
-    const timePart = task.reminderAt && task.reminderAt.includes('T') ? task.reminderAt.slice(11, 16) : '12:00';
-    await saveItem(
-      { ...task, reminderEnabled: true, reminderAt: `${tomorrowStr}T${timePart}` },
-      false,
-      { silent: true }
-    );
-    notify('Tarefa adiada', 'Movida para amanhã', 'success');
-  };
-
   const completedCount = items.filter((i) => i.completed).length;
 
   const renderTaskRow = (item: TaskItem) => {
@@ -278,15 +249,16 @@ export function TasksView() {
           : formatReminderShort(item.reminderAt, Boolean(item.reminderAllDay))
         : null;
 
-    const handleTaskSnooze = () => {
+    const handleTaskSwipeReminder = () => {
       setPendingDeleteItem(null);
-      setReminderModalTitle('Adiar tarefa');
+      setReminderModalTitle('Lembrete');
       setReminderItem(item);
     };
     const handleTaskDelete = () => {
       setPendingDeleteItem(item);
     };
     const handleTaskReminder = () => {
+      setReminderModalTitle('Editar lembrete');
       setReminderItem(item);
     };
     const handleTaskToggleComplete = () => void toggleItemCompleted(item.id);
@@ -303,17 +275,8 @@ export function TasksView() {
     });
 
     return (
-      <div
-        onTouchStart={(e) => {
-          currentTaskItemRef.current = item;
-          taskPressStart(e);
-        }}
-        onTouchMove={taskPressMove}
-        onTouchEnd={taskPressEnd}
-        onClickCapture={taskClickCapture}
-      >
+      <div key={item.id}>
         <SwipeableRow
-          key={item.id}
           maxOffset={148}
           leftActions={
             <>
@@ -322,11 +285,11 @@ export function TasksView() {
                 className="swipe-row-act-btn later"
                 onClick={(e) => {
                   e.stopPropagation();
-                  handleTaskSnooze();
+                  handleTaskSwipeReminder();
                 }}
               >
                 <Clock size={16} aria-hidden="true" />
-                Adiar
+                Lembrete
               </button>
               <button
                 type="button"
@@ -616,12 +579,7 @@ export function TasksView() {
       <ConfirmDialog
         open={pendingDeleteItem !== null}
         title={pendingDeleteItem?.isProject ? 'Excluir projeto?' : 'Excluir tarefa?'}
-        description={
-          <>
-            Tem certeza que deseja excluir{' '}
-            <strong>{pendingDeleteItem?.title || 'sem título'}</strong>? Você ainda poderá desfazer logo depois.
-          </>
-        }
+        itemName={pendingDeleteItem?.title || 'sem título'}
         confirmLabel={pendingDeleteItem?.isProject ? 'Excluir projeto' : 'Excluir tarefa'}
         onConfirm={async () => {
           if (!pendingDeleteItem) return;
@@ -635,51 +593,38 @@ export function TasksView() {
         open={reminderItem !== null}
         onClose={() => setReminderItem(null)}
         title={reminderModalTitle}
+        itemText={reminderItem?.title}
         reminderEnabled={reminderItem?.reminderEnabled ?? false}
         reminderAt={reminderItem?.reminderAt ?? ''}
         reminderAllDay={reminderItem?.reminderAllDay ?? false}
         onSave={(enabled, at, allDay) => {
           if (!reminderItem) return;
           void saveItem(
-            { ...reminderItem, reminderEnabled: enabled, reminderAt: at || '', reminderAllDay: allDay },
+            { ...reminderItem, reminderEnabled: enabled, reminderAt: enabled ? at : '', reminderAllDay: enabled ? allDay : false },
             false,
             { silent: true }
           );
-          const wasSnooze = reminderModalTitle === 'Adiar tarefa';
           notify(
-            wasSnooze ? (enabled ? 'Tarefa adiada' : 'Sem data e horário') : enabled ? 'Lembrete atualizado' : 'Lembrete removido',
-            enabled ? `Nova data: ${at.slice(0, 16).replace('T', ' ')}` : 'Sem data e horário',
+            enabled ? 'Lembrete atualizado' : 'Lembrete removido',
+            enabled
+              ? `Nova data: ${at.slice(0, 16).replace('T', ' ')}${allDay ? ' · Dia inteiro' : ''}`
+              : 'Sem data e horário',
             'success'
           );
           setReminderItem(null);
           setReminderModalTitle('Editar lembrete');
         }}
-      />
-
-      <QuickActionsSheet
-        open={quickActionsOpen}
-        onClose={() => setQuickActionsOpen(false)}
-        actions={quickActionsItem ? buildTaskActions({
-          completed: quickActionsItem.completed,
-          starred: quickActionsItem.starred,
-          onComplete: () => {
-            void toggleItemCompleted(quickActionsItem!.id);
-            setQuickActionsOpen(false);
-          },
-          onFavorite: () => {
-            void toggleItemStarred(quickActionsItem!.id);
-            setQuickActionsOpen(false);
-          },
-          onReminder: () => {
-            setQuickActionsOpen(false);
-            setReminderItem(quickActionsItem!);
-          },
-          onDelete: () => {
-            setQuickActionsOpen(false);
-            setPendingDeleteItem(quickActionsItem!);
-          }
-        }) : []}
-        title="Ações da tarefa"
+        onRemove={() => {
+          if (!reminderItem) return;
+          void saveItem(
+            { ...reminderItem, reminderEnabled: false, reminderAt: '', reminderAllDay: false },
+            false,
+            { silent: true }
+          );
+          notify('Lembrete removido', 'Sem data e horário', 'success');
+          setReminderItem(null);
+          setReminderModalTitle('Editar lembrete');
+        }}
       />
 
     </div>

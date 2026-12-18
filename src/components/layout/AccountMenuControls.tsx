@@ -9,6 +9,7 @@ import {
   Flag,
   Keyboard,
   Moon,
+  PanelRight,
   RefreshCw,
   RotateCcw,
   Search,
@@ -19,8 +20,8 @@ import {
   Upload,
   X
 } from 'lucide-react';
-import { useWorkspace } from '../../context/WorkspaceContext';
-import type { KanbanColumn } from '../../../shared/types';
+import { useWorkspace, type RightPanelConfig } from '../../context/WorkspaceContext';
+import type { KanbanColumn, TaskList } from '../../../shared/types';
 import { ModalDialog } from '../modals/ModalDialog';
 import { ConfirmDialog } from '../modals/ConfirmDialog';
 import { ShortcutsModal } from '../modals/ShortcutsModal';
@@ -77,6 +78,7 @@ export function AccountMenuControls({
   const {
     items,
     events,
+    lists,
     kanbanColumns,
     updateColumn,
     isDemoMode,
@@ -87,8 +89,14 @@ export function AccountMenuControls({
     weekStartsOn,
     setWeekStartsOn,
     setLeftSidebarOpen,
+    rightPanelOpen,
+    setRightPanelOpen,
+    rightPanelConfig,
+    setRightPanelConfig,
     mobileDrawerOpen,
     setMobileDrawerOpen,
+    mobileRightDrawerOpen,
+    setMobileRightDrawerOpen,
     showBrazilHolidays,
     setShowBrazilHolidays,
     setSearchOpen,
@@ -211,9 +219,45 @@ export function AccountMenuControls({
     theme,
     weekStartsOn,
     showBrazilHolidays,
+    lists,
     kanbanColumns,
     onToggleColumnAgenda: (col: KanbanColumn) => {
       void updateColumn({ ...col, showInAgenda: !col.showInAgenda });
+    },
+    rightPanelOpen,
+    rightPanelConfig,
+    onToggleRightPanel: () => setRightPanelOpen(!rightPanelOpen),
+    onToggleRightPanelAllTasks: () => {
+      setRightPanelConfig((prev) => ({
+        ...prev,
+        allTasks: !prev.allTasks,
+        listIds: !prev.allTasks ? [] : prev.listIds
+      }));
+    },
+    onToggleRightPanelList: (listId: string) => {
+      setRightPanelConfig((prev) => {
+        const exists = prev.listIds.includes(listId);
+        const nextListIds = exists
+          ? prev.listIds.filter((id) => id !== listId)
+          : [...prev.listIds, listId];
+        return {
+          ...prev,
+          allTasks: false,
+          listIds: nextListIds
+        };
+      });
+    },
+    onToggleRightPanelColumn: (colId: string) => {
+      setRightPanelConfig((prev) => {
+        const exists = prev.columnIds.includes(colId);
+        const nextColIds = exists
+          ? prev.columnIds.filter((id) => id !== colId)
+          : [...prev.columnIds, colId];
+        return {
+          ...prev,
+          columnIds: nextColIds
+        };
+      });
     },
     totalDataCount,
     onClose: () => setSettingsOpen(false),
@@ -440,6 +484,23 @@ export function AccountMenuControls({
                 <SlidersHorizontal size={20} aria-hidden="true" />
               </button>
             </div>
+
+            <button
+              type="button"
+              className="clean-icon-btn"
+              style={{ width: 40, height: 40, WebkitTapHighlightColor: 'transparent' }}
+              aria-label={mobileRightDrawerOpen ? 'Fechar painel direito' : 'Abrir painel direito'}
+              aria-expanded={mobileRightDrawerOpen}
+              aria-controls="mobile-right-side-drawer"
+              onClick={() => {
+                setSettingsOpen(false);
+                setNotificationsOpen(false);
+                setMobileDrawerOpen(false);
+                setMobileRightDrawerOpen(!mobileRightDrawerOpen);
+              }}
+            >
+              <PanelRight size={20} aria-hidden="true" />
+            </button>
           </div>
 
           <ModalDialog
@@ -598,12 +659,7 @@ export function AccountMenuControls({
       <ConfirmDialog
         open={pendingDeleteNotification !== null}
         title="Remover notificação?"
-        description={
-          <>
-            Tem certeza que deseja remover a notificação{' '}
-            <strong>{pendingDeleteNotification?.title}</strong>? Você ainda poderá desfazer logo depois.
-          </>
-        }
+        itemName={pendingDeleteNotification?.title}
         confirmLabel="Remover"
         onConfirm={async () => {
           if (!pendingDeleteNotification) return;
@@ -617,10 +673,11 @@ export function AccountMenuControls({
       <ConfirmDialog
         open={clearHistoryConfirmOpen}
         title="Limpar histórico de notificações?"
-        description={
+        itemName={
           <>
-            Isso vai remover as <strong>{notifications.length}</strong> notificações do histórico. Você ainda
-            poderá desfazer logo depois.
+            {notifications.length === 1
+              ? '1 notificação'
+              : `${notifications.length} notificações`}
           </>
         }
         confirmLabel="Limpar histórico"
@@ -766,8 +823,15 @@ function SettingsMenuItems({
   theme,
   weekStartsOn,
   showBrazilHolidays,
+  lists,
   kanbanColumns,
   onToggleColumnAgenda,
+  rightPanelOpen,
+  rightPanelConfig,
+  onToggleRightPanel,
+  onToggleRightPanelAllTasks,
+  onToggleRightPanelList,
+  onToggleRightPanelColumn,
   totalDataCount,
   onClose,
   onToggleTheme,
@@ -787,8 +851,15 @@ function SettingsMenuItems({
   theme: 'dark' | 'light';
   weekStartsOn: 0 | 1;
   showBrazilHolidays: boolean;
+  lists: TaskList[];
   kanbanColumns: KanbanColumn[];
   onToggleColumnAgenda: (col: KanbanColumn) => void;
+  rightPanelOpen: boolean;
+  rightPanelConfig: RightPanelConfig;
+  onToggleRightPanel: () => void;
+  onToggleRightPanelAllTasks: () => void;
+  onToggleRightPanelList: (listId: string) => void;
+  onToggleRightPanelColumn: (colId: string) => void;
   totalDataCount: number;
   onClose: () => void;
   onToggleTheme: () => void;
@@ -914,6 +985,102 @@ function SettingsMenuItems({
           Feriados (Brasil): {showBrazilHolidays ? 'Ativo' : 'Oculto'}
         </span>
       </button>
+
+      <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
+      <div style={{ padding: '4px 10px 2px', fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
+        Painel lateral direito
+      </div>
+      <button type="button" role="menuitem" className="dropdown-item" onClick={onToggleRightPanel}>
+        <PanelRight size={15} color={rightPanelOpen ? 'var(--primary-text)' : 'var(--muted)'} aria-hidden="true" />
+        <span style={{ fontWeight: 500, fontSize: 12.5, flex: 1, textAlign: 'left' }}>
+          {rightPanelOpen ? 'Visível' : 'Oculto'}
+        </span>
+        <kbd className="kbd" style={{ fontSize: 10.5, padding: '1px 5px' }}>Ctrl K</kbd>
+      </button>
+
+      <div style={{ padding: '6px 10px 2px', fontSize: 10.5, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+        Tarefas
+      </div>
+      <label
+        className="dropdown-item"
+        style={{ cursor: 'pointer', gap: 8, paddingTop: 5, paddingBottom: 5 }}
+      >
+        <input
+          type="checkbox"
+          className="checkbox"
+          checked={rightPanelConfig.allTasks}
+          onChange={onToggleRightPanelAllTasks}
+        />
+        <span style={{ fontWeight: 500, fontSize: 12.5 }}>Todas as tarefas</span>
+      </label>
+      {lists.map((list) => (
+        <label
+          key={list.id}
+          className="dropdown-item"
+          style={{ cursor: 'pointer', gap: 8, paddingTop: 5, paddingBottom: 5 }}
+        >
+          <input
+            type="checkbox"
+            className="checkbox"
+            checked={!rightPanelConfig.allTasks && rightPanelConfig.listIds.includes(list.id)}
+            onChange={() => onToggleRightPanelList(list.id)}
+          />
+          <span
+            style={{
+              fontWeight: 500,
+              fontSize: 12.5,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap'
+            }}
+          >
+            {list.name}
+          </span>
+        </label>
+      ))}
+
+      {kanbanColumns.length > 0 && (
+        <>
+          <div style={{ padding: '6px 10px 2px', fontSize: 10.5, fontWeight: 600, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            Colunas do Quadro
+          </div>
+          {kanbanColumns.map((col) => (
+            <label
+              key={col.id}
+              className="dropdown-item"
+              style={{ cursor: 'pointer', gap: 8, paddingTop: 5, paddingBottom: 5 }}
+            >
+              <input
+                type="checkbox"
+                className="checkbox"
+                checked={rightPanelConfig.columnIds.includes(col.id)}
+                onChange={() => onToggleRightPanelColumn(col.id)}
+              />
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: col.color,
+                  flexShrink: 0
+                }}
+              />
+              <span
+                style={{
+                  fontWeight: 500,
+                  fontSize: 12.5,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {col.name}
+              </span>
+            </label>
+          ))}
+        </>
+      )}
 
       {kanbanColumns.length > 0 && (
         <>

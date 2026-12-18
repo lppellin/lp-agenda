@@ -5,6 +5,7 @@ interface ModalDialogProps {
   open: boolean;
   onClose: () => void;
   ariaLabelledBy?: string;
+  ariaDescribedBy?: string;
   ariaLabel?: string;
   dialogClassName?: string;
   boxClassName?: string;
@@ -17,6 +18,7 @@ export function ModalDialog({
   open,
   onClose,
   ariaLabelledBy,
+  ariaDescribedBy,
   ariaLabel,
   dialogClassName = 'modal-dialog',
   boxClassName = 'modal-box',
@@ -70,6 +72,7 @@ export function ModalDialog({
       className={dialogClassName}
       data-state={state}
       aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
       aria-label={ariaLabel}
       onCancel={(e) => {
         e.preventDefault();

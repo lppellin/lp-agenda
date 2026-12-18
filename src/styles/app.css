@@ -1185,10 +1185,11 @@ button, a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 26px;
-  padding: 0 10px;
+  gap: 3px;
+  min-height: 28px;
+  padding: 0 11px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--border-control) 55%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--border-control) 50%, var(--border));
   background: var(--card);
   color: var(--muted);
   font-size: 0.75rem;
@@ -1196,7 +1197,19 @@ button, a {
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out, transform 150ms ease-out;
+}
+.time-chip.has-menu {
+  padding-inline-end: 9px;
+}
+.time-chip-caret {
+  opacity: 0.72;
+  transition: transform 150ms ease-out, opacity 140ms ease-out;
+}
+.time-chip[aria-expanded='true'] .time-chip-caret {
+  transform: rotate(180deg);
+  opacity: 1;
 }
 .time-chip:not(:disabled):active {
   transform: scale(0.96);
@@ -1824,6 +1837,56 @@ button, a {
   flex-shrink: 0;
 }
 
+/* Confirm Dialog — same anatomy as every other modal, without the inner dividers.
+   The selector repeats `dialog.modal-dialog .sm` because at max-width:959px a
+   safe-area rule with specificity (0,5,0) reaches this body through the outer
+   non-.sm modal the confirm dialog is rendered inside; (0,5,1) beats it. */
+dialog.modal-dialog .modal-box.sm.confirm-modal .modal-header {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+dialog.modal-dialog .modal-box.sm.confirm-modal .modal-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+dialog.modal-dialog .modal-box.sm.confirm-modal .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 18px;
+}
+dialog.modal-dialog .modal-box.sm.confirm-modal .confirm-name {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+dialog.modal-dialog .modal-box.sm.confirm-modal .confirm-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+dialog.modal-dialog .modal-box.sm.confirm-modal .modal-footer {
+  border-top: none;
+  justify-content: flex-end;
+  gap: 8px;
+}
+dialog.modal-dialog .modal-box.sm.confirm-modal .confirm-danger {
+  border-color: color-mix(in srgb, var(--error) 30%, transparent);
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+  color: var(--error-text);
+}
+@media (hover: hover) {
+  dialog.modal-dialog .modal-box.sm.confirm-modal .confirm-danger:hover {
+    background: color-mix(in srgb, var(--error) 22%, transparent);
+    color: var(--error-text);
+  }
+}
+
 .modal-box.cmd-modal-box {
   max-width: 600px;
   height: min(500px, calc(100dvh - 48px));
@@ -2329,7 +2392,6 @@ button, a {
   min-height: 120px;
   max-height: 40vh;
   overflow-y: auto;
-  overscroll-behavior: contain;
   border: 0;
   background: transparent;
   color: var(--fg);
@@ -2434,8 +2496,6 @@ button, a {
 .md-preview-pane {
   min-height: 120px;
   padding: 12px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 .md-editor-shell .md-preview-pane.has-floating-edit,
 .md-editor-shell.compact .md-preview-pane.has-floating-edit {
@@ -3611,7 +3671,7 @@ button, a {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  border-radius: 12px;
+  border-radius: 13px;
   border: 1px solid var(--glass-border-outer);
   background: var(--glass-bg-strong);
   box-shadow: var(--glass-specular), var(--glass-shadow-float);

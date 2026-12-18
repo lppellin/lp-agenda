@@ -5,6 +5,7 @@ import { AlertCircle, Check, Info, X } from 'lucide-react';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { shouldIgnoreSingleKeyShortcut } from './utils/shortcuts';
 import { LeftNavRail, MobileBottomNav } from './components/layout/LeftNavRail';
+import { RightSidePanel } from './components/layout/RightSidePanel';
 import { AccountMenuControls } from './components/layout/AccountMenuControls';
 import { PullToRefresh } from './components/layout/PullToRefresh';
 import { ItemModal } from './components/modals/ItemModal';
@@ -112,6 +113,8 @@ function GlobalShortcuts() {
   const {
     leftSidebarOpen,
     setLeftSidebarOpen,
+    rightPanelOpen,
+    setRightPanelOpen,
     openNewItemModal,
     setSearchOpen
   } = useWorkspace();
@@ -179,6 +182,13 @@ function GlobalShortcuts() {
         return;
       }
 
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === 'KeyK' || key === 'k')) {
+        if (isEditable) return;
+        e.preventDefault();
+        setRightPanelOpen(!rightPanelOpen);
+        return;
+      }
+
       if (shouldIgnoreSingleKeyShortcut(e)) return;
 
       if (key === 'n') {
@@ -228,6 +238,8 @@ function GlobalShortcuts() {
     pathname,
     leftSidebarOpen,
     setLeftSidebarOpen,
+    rightPanelOpen,
+    setRightPanelOpen,
     openNewItemModal,
     setSearchOpen
   ]);
@@ -312,6 +324,8 @@ function AppShell() {
             <AnimatedRoutes />
           </PullToRefresh>
         </main>
+
+        <RightSidePanel />
       </div>
 
       <MobileBottomNav />

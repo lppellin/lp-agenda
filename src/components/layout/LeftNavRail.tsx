@@ -709,12 +709,8 @@ export function LeftNavRail() {
       <ConfirmDialog
         open={pendingDeleteList !== null}
         title="Excluir lista?"
-        description={
-          <>
-            Tem certeza que deseja excluir a lista <strong>{pendingDeleteList?.name}</strong>? As tarefas
-            continuam salvas, mas ficam sem lista. Você ainda poderá desfazer logo depois.
-          </>
-        }
+        itemName={pendingDeleteList?.name}
+        hint="As tarefas continuam salvas, mas ficam sem lista. Você ainda poderá desfazer logo depois."
         confirmLabel="Excluir lista"
         onConfirm={async () => {
           if (!pendingDeleteList) return;

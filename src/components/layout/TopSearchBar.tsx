@@ -28,7 +28,6 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { isOverdue, isPastReminderTime } from '../../utils/dates';
-import { ModalDialog } from '../modals/ModalDialog';
 import { ConfirmDialog } from '../modals/ConfirmDialog';
 import { ShortcutsModal } from '../modals/ShortcutsModal';
 import { usePresence } from '../../utils/usePresence';
@@ -96,7 +95,6 @@ export function TopSearchBar() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [clearModalOpen, setClearModalOpen] = useState(false);
-  const [clearing, setClearing] = useState(false);
   const [clearHistoryConfirmOpen, setClearHistoryConfirmOpen] = useState(false);
   const [pendingDeleteNotification, setPendingDeleteNotification] = useState<
     ReturnType<typeof useWorkspace>['notifications'][number] | null
@@ -728,84 +726,30 @@ export function TopSearchBar() {
         </button>
       </div>
 
-      <ModalDialog
+      <ConfirmDialog
         open={clearModalOpen}
-        onClose={() => {
-          if (!clearing) setClearModalOpen(false);
-        }}
-        ariaLabelledBy="clear-all-modal-title"
-        boxClassName="modal-box sm"
-      >
-        <div className="modal-header">
-          <h2 id="clear-all-modal-title" className="modal-title danger">
-            Apagar todos os eventos e tarefas
-          </h2>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon btn-sm"
-            aria-label="Fechar modal"
-            disabled={clearing}
-            onClick={() => setClearModalOpen(false)}
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <p style={{ margin: 0, fontSize: '0.8125rem', lineHeight: 1.5 }}>
+        title="Apagar todos os eventos e tarefas"
+        itemName={
+          <>
             Esta ação apaga permanentemente{' '}
-            <strong>
-              {items.length} {items.length === 1 ? 'tarefa/projeto' : 'tarefas e projetos'}
-            </strong>{' '}
-            e{' '}
-            <strong>
-              {events.length} {events.length === 1 ? 'evento' : 'eventos'}
-            </strong>
-            .
-          </p>
-          <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--muted)', lineHeight: 1.5 }}>
-            Você ainda poderá desfazer logo depois. Suas listas personalizadas e colunas do Quadro serão mantidas.
-          </p>
-        </div>
-
-        <div className="modal-footer" style={{ justifyContent: 'flex-end', gap: 8 }}>
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={clearing}
-            onClick={() => setClearModalOpen(false)}
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger btn-sm"
-            disabled={clearing}
-            onClick={async () => {
-              setClearing(true);
-              try {
-                await clearAllItemsAndEvents();
-                setClearModalOpen(false);
-              } finally {
-                setClearing(false);
-              }
-            }}
-          >
-            <Trash2 size={14} aria-hidden="true" />
-            <span>{clearing ? 'Apagando…' : 'Apagar tudo'}</span>
-          </button>
-        </div>
-      </ModalDialog>
+            {items.length} {items.length === 1 ? 'tarefa/projeto' : 'tarefas e projetos'} e {events.length}{' '}
+            {events.length === 1 ? 'evento' : 'eventos'}.
+          </>
+        }
+        hint="Você ainda poderá desfazer logo depois. Suas listas personalizadas e colunas do Quadro serão mantidas."
+        confirmLabel="Apagar tudo"
+        busyLabel="Apagando…"
+        onConfirm={async () => {
+          await clearAllItemsAndEvents();
+          setClearModalOpen(false);
+        }}
+        onClose={() => setClearModalOpen(false)}
+      />
 
       <ConfirmDialog
         open={pendingDeleteNotification !== null}
         title="Remover notificação?"
-        description={
-          <>
-            Tem certeza que deseja remover a notificação{' '}
-            <strong>{pendingDeleteNotification?.title}</strong>? Você ainda poderá desfazer logo depois.
-          </>
-        }
+        itemName={pendingDeleteNotification?.title}
         confirmLabel="Remover"
         onConfirm={async () => {
           if (!pendingDeleteNotification) return;
@@ -819,11 +763,10 @@ export function TopSearchBar() {
       <ConfirmDialog
         open={clearHistoryConfirmOpen}
         title="Limpar histórico de notificações?"
-        description={
-          <>
-            Isso vai remover as <strong>{notifications.length}</strong> notificações do histórico. Você ainda
-            poderá desfazer logo depois.
-          </>
+        itemName={
+          notifications.length === 1
+            ? '1 notificação'
+            : `${notifications.length} notificações`
         }
         confirmLabel="Limpar histórico"
         onConfirm={async () => {

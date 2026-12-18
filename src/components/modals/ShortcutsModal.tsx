@@ -16,6 +16,7 @@ const GLOBAL_SHORTCUTS: ShortcutRow[] = [
   { keys: ['N'], description: 'Criar nova tarefa' },
   { keys: ['J'], description: 'Abrir Favoritos' },
   { keys: ['Ctrl B'], description: 'Abrir / fechar menu esquerdo' },
+  { keys: ['Ctrl K'], description: 'Abrir / fechar menu direito' },
   { keys: ['Ctrl Enter'], description: 'Salvar (em qualquer tela)' },
   { keys: ['Ctrl Delete'], description: 'Excluir o item aberto no modal' },
   { keys: ['Ctrl Z', 'Ctrl Y'], description: 'Desfazer / Refazer' }

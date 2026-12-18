@@ -1034,7 +1034,7 @@ export function ItemModal() {
       <ConfirmDialog
         open={pendingDeleteCommentId !== null}
         title="Excluir comentário?"
-        description="Tem certeza que deseja excluir este comentário? Você ainda poderá desfazer logo depois."
+        itemName="este comentário"
         confirmLabel="Excluir comentário"
         onConfirm={confirmDeleteComment}
         onClose={() => setPendingDeleteCommentId(null)}
@@ -1043,13 +1043,7 @@ export function ItemModal() {
       <ConfirmDialog
         open={pendingDeleteItem}
         title={draft.isProject ? 'Excluir projeto?' : 'Excluir tarefa?'}
-        description={
-          <>
-            Tem certeza que deseja excluir {draft.isProject ? 'o projeto' : 'a tarefa'}{' '}
-            <strong>{draft.title || (draft.isProject ? 'sem título' : 'sem título')}</strong>? Você ainda poderá
-            desfazer logo depois.
-          </>
-        }
+        itemName={draft.title || (draft.isProject ? 'sem título' : 'sem título')}
         confirmLabel={draft.isProject ? 'Excluir projeto' : 'Excluir tarefa'}
         onConfirm={handleDelete}
         onClose={() => setPendingDeleteItem(false)}

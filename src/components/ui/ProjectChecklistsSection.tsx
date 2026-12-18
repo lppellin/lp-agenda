@@ -10,20 +10,15 @@ import {
   EyeOff,
   Pencil,
   Plus,
-  Trash2,
   X
 } from 'lucide-react';
 import type { Checklist, ChecklistItem } from '../../../shared/types';
 import {
   formatReminderShort,
   getChecklistItemReminderStatus,
-  offsetDateTimeISO,
-  toDateStr,
   uid
 } from '../../utils/dates';
-import { DateTimePicker } from './DateTimePicker';
-import { QuickTimeChips } from './QuickTimeChips';
-import { ModalDialog } from '../modals/ModalDialog';
+import { ReminderModal } from './ReminderModal';
 import { ConfirmDialog } from '../modals/ConfirmDialog';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { renderInlineMarkdownToHtml, stripMarkdown } from '../../utils/markdown';
@@ -217,7 +212,7 @@ function SortableChecklistItem({
     transform,
     transition,
     isDragging
-  } = useSortable({ id: item.id });
+  } = useSortable({ id: item.id, disabled: isEditing });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -236,8 +231,8 @@ function SortableChecklistItem({
     >
       <div
         className="gc-cl-item"
-        {...attributes}
-        {...listeners}
+        {...(!isEditing ? attributes : {})}
+        {...(!isEditing ? listeners : {})}
       >
         <button
           type="button"
@@ -245,6 +240,11 @@ function SortableChecklistItem({
           aria-label={item.done ? `Reabrir ${stripMarkdown(item.text)}` : `Concluir ${stripMarkdown(item.text)}`}
           aria-pressed={item.done}
           onClick={() => updateChecklistItem(clId, item.id, (it) => ({ ...it, done: !it.done }), true)}
+          onKeyDown={(e) => {
+            if (e.key === ' ') {
+              e.preventDefault();
+            }
+          }}
         >
           {item.done && <Check size={10} strokeWidth={3} aria-hidden="true" />}
         </button>
@@ -266,6 +266,15 @@ function SortableChecklistItem({
               className={`gc-cl-item-text editable ${item.done ? 'done' : ''}`}
               title="Clique para editar / Arraste para reordenar"
               onClick={() => startEditingItem(item)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  startEditingItem(item);
+                }
+              }}
+              tabIndex={0}
+              role="button"
+              aria-label={`Editar etapa: ${stripMarkdown(item.text)}`}
               dangerouslySetInnerHTML={{ __html: renderInlineMarkdownToHtml(item.text) }}
             />
           )}
@@ -328,6 +337,9 @@ export function ProjectChecklistsSection({
   const [newChecklistTitle, setNewChecklistTitle] = useState('');
   const [hideCompletedByChecklist, setHideCompletedByChecklist] = useState<Record<string, boolean>>({});
   const [collapsedChecklists, setCollapsedChecklists] = useState<Record<string, boolean>>({});
+
+  // Default hideDone to false so completed items stay visible by default
+  const getHideDone = (clId: string) => hideCompletedByChecklist[clId] ?? false;
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingItemText, setEditingItemText] = useState('');
   const [editingChecklistId, setEditingChecklistId] = useState<string | null>(null);
@@ -484,6 +496,7 @@ export function ProjectChecklistsSection({
   };
 
   const handleEditItemKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>, cl: Checklist, ci: ChecklistItem) => {
+    e.stopPropagation();
     const shortcutKind = resolveMarkdownShortcut(e);
     if (shortcutKind) {
       e.preventDefault();
@@ -530,19 +543,6 @@ export function ProjectChecklistsSection({
 
   const openReminderModal = (clId: string, ci: ChecklistItem) => {
     setEditingItemId(null);
-    if (!ci.reminderEnabled || !ci.reminderAt) {
-      updateChecklistItem(
-        clId,
-        ci.id,
-        (it) => ({
-          ...it,
-          reminderEnabled: true,
-          reminderAt: it.reminderAt || offsetDateTimeISO(0, 12, 0),
-          reminderAllDay: Boolean(it.reminderAllDay)
-        }),
-        true
-      );
-    }
     setReminderModal({ clId, ciId: ci.id });
   };
 
@@ -637,11 +637,6 @@ export function ProjectChecklistsSection({
     ? reminderChecklist?.items.find((ci) => ci.id === reminderModal.ciId)
     : undefined;
   const reminderModalOpen = Boolean(reminderChecklist && reminderItem);
-  const remDate = reminderItem?.reminderAt ? reminderItem.reminderAt.slice(0, 10) : toDateStr(new Date());
-  const remTime =
-    reminderItem?.reminderAt && reminderItem.reminderAt.length >= 16
-      ? reminderItem.reminderAt.slice(11, 16)
-      : '12:00';
 
   return (
     <div className="gc-row">
@@ -737,7 +732,7 @@ export function ProjectChecklistsSection({
                 const total = cl.items.length;
                 const done = cl.items.filter((x) => x.done).length;
                 const pct = total ? Math.round((done / total) * 100) : 0;
-                const hideDone = hideCompletedByChecklist[cl.id] ?? true;
+                const hideDone = getHideDone(cl.id);
                 const isCollapsed = Boolean(collapsedChecklists[cl.id]);
                 const visibleItems = hideDone ? cl.items.filter((x) => !x.done) : cl.items;
 
@@ -804,7 +799,7 @@ export function ProjectChecklistsSection({
                           onClick={() =>
                             setHideCompletedByChecklist((prev) => ({
                               ...prev,
-                              [cl.id]: !(prev[cl.id] ?? true)
+                              [cl.id]: !getHideDone(cl.id)
                             }))
                           }
                         >
@@ -954,129 +949,46 @@ export function ProjectChecklistsSection({
         </div>
       )}
 
-      <ModalDialog
+      <ReminderModal
         open={reminderModalOpen}
         onClose={() => setReminderModal(null)}
-        ariaLabelledBy="checklist-reminder-modal-title"
-        boxClassName="modal-box checklist-rem-modal-box"
-      >
-        {reminderModalOpen && reminderChecklist && reminderItem && (
-          <>
-            <div className="modal-header">
-              <h2 id="checklist-reminder-modal-title" className="modal-title">
-                <Clock size={16} aria-hidden="true" />
-                Lembrete da etapa
-              </h2>
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon btn-sm"
-                aria-label="Fechar lembrete"
-                onClick={() => setReminderModal(null)}
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="modal-body checklist-rem-modal-body">
-              <p className="checklist-rem-modal-item">{stripMarkdown(reminderItem.text)}</p>
-              <div className="checklist-rem-modal-row">
-                <label className="gc-cl-rem-allday">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(reminderItem.reminderAllDay)}
-                    onChange={(e) => {
-                      const allDay = e.target.checked;
-                      updateChecklistItem(
-                        reminderChecklist.id,
-                        reminderItem.id,
-                        (it) => ({
-                          ...it,
-                          reminderEnabled: true,
-                          reminderAllDay: allDay,
-                          reminderAt: allDay ? remDate : `${remDate}T${remTime}`
-                        }),
-                        true
-                      );
-                    }}
-                  />
-                  <span>Dia inteiro</span>
-                </label>
-                {Boolean(reminderItem.reminderEnabled && reminderItem.reminderAt) && (
-                  <button
-                    type="button"
-                    className="clean-icon-btn gc-cl-rem-clear"
-                    aria-label="Remover lembrete"
-                    title="Remover lembrete"
-                    onClick={() => setPendingReminder({ clId: reminderChecklist.id, ciId: reminderItem.id })}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-
-              <DateTimePicker
-                mode={reminderItem.reminderAllDay ? 'date' : 'datetime'}
-                value={reminderItem.reminderAllDay ? remDate : `${remDate}T${remTime}`}
-                weekStartsOn={weekStartsOn}
-                variant="plain"
-                ariaLabel={`Data e hora do lembrete de ${stripMarkdown(reminderItem.text)}`}
-                onChange={(nextVal) => {
-                  if (!nextVal) {
-                    setPendingReminder({ clId: reminderChecklist.id, ciId: reminderItem.id });
-                    return;
-                  }
-                  updateChecklistItem(
-                    reminderChecklist.id,
-                    reminderItem.id,
-                    (it) => ({
-                      ...it,
-                      reminderEnabled: true,
-                      reminderAt: nextVal
-                    }),
-                    true
-                  );
-                }}
-              />
-              <QuickTimeChips
-                selectedDate={remDate}
-                selectedTime={remTime}
-                onSelect={(sel) => {
-                  updateChecklistItem(
-                    reminderChecklist.id,
-                    reminderItem.id,
-                    (it) => ({
-                      ...it,
-                      reminderEnabled: true,
-                      reminderAllDay: false,
-                      reminderAt: sel.iso
-                    }),
-                    true
-                  );
-                }}
-              />
-            </div>
-
-            <div className="modal-footer" style={{ justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => setReminderModal(null)}
-              >
-                Concluir
-              </button>
-            </div>
-          </>
-        )}
-      </ModalDialog>
+        title="Lembrete da etapa"
+        itemText={reminderItem ? stripMarkdown(reminderItem.text) : undefined}
+        reminderEnabled={Boolean(reminderItem?.reminderEnabled)}
+        reminderAt={reminderItem?.reminderAt ?? ''}
+        reminderAllDay={Boolean(reminderItem?.reminderAllDay)}
+        weekStartsOn={weekStartsOn}
+        onSave={(enabled, at, allDay) => {
+          if (!reminderChecklist || !reminderItem) return;
+          updateChecklistItem(
+            reminderChecklist.id,
+            reminderItem.id,
+            (it) => ({
+              ...it,
+              reminderEnabled: enabled,
+              reminderAt: enabled ? at : '',
+              reminderAllDay: enabled ? allDay : false
+            }),
+            true
+          );
+          notify(
+            enabled ? 'Lembrete atualizado' : 'Lembrete removido',
+            stripMarkdown(reminderItem.text),
+            'success'
+          );
+        }}
+        onRemove={() => {
+          if (!reminderChecklist || !reminderItem) return;
+          setPendingReminder({ clId: reminderChecklist.id, ciId: reminderItem.id });
+        }}
+      />
 
       <ConfirmDialog
         open={pendingChecklist !== null}
         title="Excluir checklist?"
-        description={
+        itemName={
           <>
-            Tem certeza que deseja excluir a checklist{' '}
-            <strong>{pendingChecklist?.title}</strong> e todas as suas etapas? Você ainda poderá desfazer logo
-            depois.
+            checklist <strong>{pendingChecklist?.title}</strong> e todas as suas etapas?
           </>
         }
         confirmLabel={removeChecklistAriaPrefix}
@@ -1087,13 +999,7 @@ export function ProjectChecklistsSection({
       <ConfirmDialog
         open={pendingStep !== null}
         title="Excluir etapa?"
-        description={
-          <>
-            Tem certeza que deseja excluir a etapa{' '}
-            <strong>{pendingStep ? stripMarkdown(pendingStep.ci.text) : ''}</strong>? Você ainda poderá desfazer
-            logo depois.
-          </>
-        }
+        itemName={pendingStep ? stripMarkdown(pendingStep.ci.text) : ''}
         confirmLabel="Excluir etapa"
         onConfirm={confirmRemoveStep}
         onClose={() => setPendingStep(null)}
@@ -1102,7 +1008,7 @@ export function ProjectChecklistsSection({
       <ConfirmDialog
         open={pendingReminder !== null}
         title="Remover lembrete?"
-        description="Tem certeza que deseja remover o lembrete desta etapa? Você ainda poderá desfazer logo depois."
+        itemName="o lembrete desta etapa"
         confirmLabel="Remover lembrete"
         onConfirm={confirmClearItemReminder}
         onClose={() => setPendingReminder(null)}

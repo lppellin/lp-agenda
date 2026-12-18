@@ -183,12 +183,7 @@ export function SimpleListModal({
         <ConfirmDialog
           open={confirmDeleteOpen}
           title={`${deleteLabel}?`}
-          description={
-            <>
-              Tem certeza que deseja excluir <strong>{initialName || name || 'este item'}</strong>? Você ainda
-              poderá desfazer logo depois.
-            </>
-          }
+          itemName={initialName || name || 'este item'}
           confirmLabel={deleteLabel}
           onConfirm={() => {
             onDelete();

@@ -5,9 +5,11 @@ import { ModalDialog } from './ModalDialog';
 interface ConfirmDialogProps {
   open: boolean;
   title: string;
-  description?: ReactNode;
+  itemName?: ReactNode;
+  hint?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
+  busyLabel?: string;
   onConfirm: () => void | Promise<void>;
   onClose: () => void;
 }
@@ -15,14 +17,17 @@ interface ConfirmDialogProps {
 export function ConfirmDialog({
   open,
   title,
-  description,
+  itemName,
+  hint = 'Você ainda poderá desfazer logo depois.',
   confirmLabel = 'Excluir',
   cancelLabel = 'Cancelar',
+  busyLabel,
   onConfirm,
   onClose
 }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
+  const bodyId = useId();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -46,11 +51,12 @@ export function ConfirmDialog({
         if (!busy) onClose();
       }}
       ariaLabelledBy={titleId}
-      boxClassName="modal-box sm"
+      ariaDescribedBy={itemName ? bodyId : undefined}
+      boxClassName="modal-box sm confirm-modal"
       initialFocusRef={cancelRef}
     >
       <div className="modal-header">
-        <h2 id={titleId} className="modal-title danger">
+        <h2 id={titleId} className="modal-title">
           {title}
         </h2>
         <button
@@ -60,21 +66,24 @@ export function ConfirmDialog({
           disabled={busy}
           onClick={onClose}
         >
-          <X size={16} aria-hidden="true" />
+          <X size={16} strokeWidth={1.75} stroke="currentColor" aria-hidden="true" />
         </button>
       </div>
 
-      <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <p style={{ margin: 0, fontSize: '0.8125rem', lineHeight: 1.5 }}>
-          {description ?? 'Tem certeza que deseja excluir? Você ainda poderá desfazer logo depois.'}
-        </p>
+      <div className="modal-body">
+        {itemName && (
+          <p id={bodyId} className="confirm-name" style={{ margin: 0 }}>
+            {itemName}
+          </p>
+        )}
+        <p className="confirm-hint" style={{ margin: 0 }}>{hint}</p>
       </div>
 
-      <div className="modal-footer" style={{ justifyContent: 'flex-end', gap: 8 }}>
+      <div className="modal-footer">
         <button
           ref={cancelRef}
           type="button"
-          className="btn btn-sm"
+          className="btn btn-ghost btn-sm"
           disabled={busy}
           onClick={onClose}
         >
@@ -82,12 +91,12 @@ export function ConfirmDialog({
         </button>
         <button
           type="button"
-          className="btn btn-danger btn-sm"
+          className="btn btn-sm confirm-danger"
           disabled={busy}
           onClick={() => void handleConfirm()}
         >
-          <Trash2 size={14} aria-hidden="true" />
-          <span>{confirmLabel}</span>
+          <Trash2 size={14} strokeWidth={1.75} stroke="currentColor" aria-hidden="true" />
+          <span>{busyLabel ?? confirmLabel}</span>
         </button>
       </div>
     </ModalDialog>

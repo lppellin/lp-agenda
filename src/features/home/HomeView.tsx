@@ -37,10 +37,53 @@ export function HomeView() {
   const todayStr = toDateStr(now);
 
   const [selectedDateStr, setSelectedDateStr] = useState<string>(todayStr);
+  const [daySwipeAnim, setDaySwipeAnim] = useState<'next' | 'prev' | null>(null);
+  const daySwipeTimerRef = useRef<number | null>(null);
+  const daySwipeRafRef = useRef<number | null>(null);
+
+  const triggerDayAnim = (dir: 'next' | 'prev') => {
+    if (daySwipeTimerRef.current !== null) {
+      window.clearTimeout(daySwipeTimerRef.current);
+      daySwipeTimerRef.current = null;
+    }
+    if (daySwipeRafRef.current !== null) {
+      window.cancelAnimationFrame(daySwipeRafRef.current);
+      daySwipeRafRef.current = null;
+    }
+    setDaySwipeAnim(null);
+    daySwipeRafRef.current = window.requestAnimationFrame(() => {
+      daySwipeRafRef.current = null;
+      setDaySwipeAnim(dir);
+      daySwipeTimerRef.current = window.setTimeout(() => {
+        daySwipeTimerRef.current = null;
+        setDaySwipeAnim(null);
+      }, 220);
+    });
+  };
+
+  const navigateToDate = (targetDateStr: string) => {
+    if (targetDateStr === selectedDateStr) return;
+    const dir = targetDateStr > selectedDateStr ? 'next' : 'prev';
+    triggerDayAnim(dir);
+    setSelectedDateStr(targetDateStr);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (daySwipeTimerRef.current !== null) window.clearTimeout(daySwipeTimerRef.current);
+      if (daySwipeRafRef.current !== null) window.cancelAnimationFrame(daySwipeRafRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const handleGoToday = () => {
-      setSelectedDateStr(toDateStr(new Date()));
+      const target = toDateStr(new Date());
+      setSelectedDateStr((cur) => {
+        if (cur !== target) {
+          triggerDayAnim(target > cur ? 'next' : 'prev');
+        }
+        return target;
+      });
     };
     window.addEventListener('lp-home-go-today', handleGoToday);
     return () => window.removeEventListener('lp-home-go-today', handleGoToday);
@@ -100,7 +143,11 @@ export function HomeView() {
 
         <div className="clean-view-actions">
           {!isViewingToday && (
-            <button type="button" className="clean-btn outline" onClick={() => setSelectedDateStr(todayStr)}>
+            <button
+              type="button"
+              className="clean-btn outline"
+              onClick={() => navigateToDate(todayStr)}
+            >
               Hoje
             </button>
           )}
@@ -123,7 +170,7 @@ export function HomeView() {
           const dx = e.changedTouches[0].clientX - start.x;
           const dy = e.changedTouches[0].clientY - start.y;
           if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-            setSelectedDateStr((cur) => shiftDateStr(cur, dx < 0 ? 1 : -1));
+            navigateToDate(shiftDateStr(selectedDateStr, dx < 0 ? 1 : -1));
           }
         }}
         onTouchCancel={() => {
@@ -142,7 +189,7 @@ export function HomeView() {
           const dx = e.clientX - start.x;
           const dy = e.clientY - start.y;
           if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-            setSelectedDateStr((cur) => shiftDateStr(cur, dx < 0 ? 1 : -1));
+            navigateToDate(shiftDateStr(selectedDateStr, dx < 0 ? 1 : -1));
           }
         }}
       >
@@ -158,7 +205,7 @@ export function HomeView() {
                   className={`week-strip-btn ${d.isToday ? 'is-today' : ''} ${selected ? 'is-selected' : ''}`}
                   aria-current={d.isToday ? 'date' : undefined}
                   aria-pressed={selected}
-                  onClick={() => setSelectedDateStr(d.str)}
+                  onClick={() => navigateToDate(d.str)}
                 >
                   <span className="week-strip-wd">{d.wd}</span>
                   <span className="week-strip-dn">{d.num}</span>
@@ -172,7 +219,9 @@ export function HomeView() {
             })}
           </div>
 
-          <TodayAgendaSections selectedDateStr={selectedDateStr} />
+          <div className={daySwipeAnim ? `cal-swipe-${daySwipeAnim}` : undefined}>
+            <TodayAgendaSections selectedDateStr={selectedDateStr} />
+          </div>
         </div>
       </div>
     </div>

@@ -175,7 +175,6 @@ export function TodayAgendaSections({
   const [quickActionsOpen, setQuickActionsOpen] = useState(false);
   const [quickActions, setQuickActions] = useState<ReturnType<typeof buildTaskActions> | null>(null);
   const [reminderItem, setReminderItem] = useState<TaskItem | null>(null);
-  const [reminderModalTitle, setReminderModalTitle] = useState('Editar lembrete');
 
   const openQuickActions = (actions: ReturnType<typeof buildTaskActions>) => {
     setQuickActions(actions);
@@ -238,7 +237,6 @@ export function TodayAgendaSections({
           },
           onReminder: () => {
             setQuickActionsOpen(false);
-            setReminderModalTitle('Editar lembrete');
             setReminderItem(cardTask);
           },
           onDelete: () => {
@@ -292,7 +290,6 @@ export function TodayAgendaSections({
         },
         onReminder: () => {
           setQuickActionsOpen(false);
-          setReminderModalTitle('Editar lembrete');
           setReminderItem(task);
         },
         onDelete: () => {
@@ -546,24 +543,36 @@ export function TodayAgendaSections({
       <ReminderModal
         open={reminderItem !== null}
         onClose={() => setReminderItem(null)}
-        title={reminderModalTitle}
+        title="Editar lembrete"
+        itemText={reminderItem?.title}
         reminderEnabled={reminderItem?.reminderEnabled ?? false}
         reminderAt={reminderItem?.reminderAt ?? ''}
         reminderAllDay={reminderItem?.reminderAllDay ?? false}
         onSave={(enabled, at, allDay) => {
           if (!reminderItem) return;
           void saveItem(
-            { ...reminderItem, reminderEnabled: enabled, reminderAt: at || '', reminderAllDay: allDay },
+            { ...reminderItem, reminderEnabled: enabled, reminderAt: enabled ? at : '', reminderAllDay: enabled ? allDay : false },
             false,
             { silent: true }
           );
           notify(
             enabled ? 'Lembrete atualizado' : 'Lembrete removido',
-            enabled ? `Nova data: ${at.slice(0, 16).replace('T', ' ')}` : 'Sem data e horário',
+            enabled
+              ? `Nova data: ${at.slice(0, 16).replace('T', ' ')}${allDay ? ' · Dia inteiro' : ''}`
+              : 'Sem data e horário',
             'success'
           );
           setReminderItem(null);
-          setReminderModalTitle('Editar lembrete');
+        }}
+        onRemove={() => {
+          if (!reminderItem) return;
+          void saveItem(
+            { ...reminderItem, reminderEnabled: false, reminderAt: '', reminderAllDay: false },
+            false,
+            { silent: true }
+          );
+          notify('Lembrete removido', 'Sem data e horário', 'success');
+          setReminderItem(null);
         }}
       />
 

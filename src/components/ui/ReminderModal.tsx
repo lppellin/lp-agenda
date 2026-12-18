@@ -1,98 +1,151 @@
-import { useState } from 'react';
-import { Clock, X } from 'lucide-react';
-import { useWorkspace } from '../../context/WorkspaceContext';
+import { useLayoutEffect, useState } from 'react';
+import { Clock, Trash2, X } from 'lucide-react';
 import { ModalDialog } from '../modals/ModalDialog';
 import { DateTimePicker } from './DateTimePicker';
 import { QuickTimeChips } from './QuickTimeChips';
 import { toDateStr } from '../../utils/dates';
+
+const DEFAULT_TIME = '12:00';
+
+function defaultDateTime(): string {
+  return `${toDateStr(new Date())}T${DEFAULT_TIME}`;
+}
+
+function normalizeDateTime(raw: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/.exec(raw || '');
+  if (!match) return defaultDateTime();
+  return `${match[1]}T${match[2] || DEFAULT_TIME}`;
+}
 
 export interface ReminderModalProps {
   open: boolean;
   onClose: () => void;
   /** Título mostrado no cabeçalho. Padrão: "Editar lembrete" */
   title?: string;
-  /** Item (tarefa ou projeto) ou evento com os campos de lembrete */
+  /** Texto do item exibido acima das opções (etapa ou título da tarefa) */
+  itemText?: string;
+  /** Item (tarefa, projeto ou etapa) com os campos de lembrete */
   reminderEnabled: boolean;
   reminderAt: string;
   reminderAllDay?: boolean;
+  weekStartsOn?: 0 | 1;
   /** Callback de salvamento. Recebe (reminderEnabled, reminderAt, reminderAllDay) */
   onSave: (
     reminderEnabled: boolean,
     reminderAt: string,
     reminderAllDay: boolean
   ) => void;
+  /** Remove um lembrete existente. O pai decide confirmação/Desfazer e fechamento. */
+  onRemove?: () => void;
 }
 
 export function ReminderModal({
   open,
   onClose,
   title = 'Editar lembrete',
+  itemText,
   reminderEnabled,
   reminderAt,
   reminderAllDay = false,
-  onSave
+  weekStartsOn = 0,
+  onSave,
+  onRemove
 }: ReminderModalProps) {
-  const { notify } = useWorkspace();
-  const initialValue = reminderEnabled && reminderAt ? reminderAt : toDateStr(new Date()) + 'T12:00';
-  const [value, setValue] = useState(initialValue);
-  const [allDay, setAllDay] = useState(reminderAllDay);
-  const [enabled, setEnabled] = useState(reminderEnabled);
+  const [value, setValue] = useState(() =>
+    normalizeDateTime(reminderEnabled && reminderAt ? reminderAt : defaultDateTime())
+  );
+  const [allDay, setAllDay] = useState(Boolean(reminderEnabled && reminderAt && reminderAllDay));
+  const [hadReminder, setHadReminder] = useState(Boolean(reminderEnabled && reminderAt));
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const hasReminder = Boolean(reminderEnabled && reminderAt);
+    setValue(normalizeDateTime(hasReminder ? reminderAt : defaultDateTime()));
+    setAllDay(Boolean(hasReminder && reminderAllDay));
+    setHadReminder(hasReminder);
+  }, [open, reminderEnabled, reminderAt, reminderAllDay]);
+
+  const datePart = value.slice(0, 10);
+  const timePart = value.slice(11, 16) || DEFAULT_TIME;
 
   return (
     <ModalDialog
       open={open}
       onClose={onClose}
       ariaLabelledBy="reminder-modal-title"
-      boxClassName="modal-box sm"
+      boxClassName="modal-box sm reminder-modal-box"
     >
-      <div className="modal-header">
-        <h2 id="reminder-modal-title" className="modal-title">{title}</h2>
+      <div className="modal-header reminder-modal-header">
+        <h2 id="reminder-modal-title" className="modal-title">
+          <Clock size={16} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
+          {title}
+        </h2>
         <button
           type="button"
           className="btn btn-ghost btn-icon btn-sm"
           aria-label="Fechar modal"
           onClick={onClose}
         >
-          <X size={16} aria-hidden="true" />
+          <X size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
         </button>
       </div>
-      <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--fg-2)' }}>
-          {enabled
-            ? `Nova data e hora <strong>${value.slice(0, 16).replace('T', ' ')}</strong>`
-            : 'Definir data e hora para este item:'}
-        </p>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.875rem' }}>
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => setEnabled(e.target.checked)}
+
+      <div className="modal-body reminder-modal-body">
+        {itemText && <p className="reminder-modal-item">{itemText}</p>}
+
+        <div className="reminder-modal-picker-group">
+          <DateTimePicker
+            weekStartsOn={weekStartsOn}
+            mode={allDay ? 'date' : 'datetime'}
+            value={allDay ? datePart : `${datePart}T${timePart}`}
+            onChange={(nextVal) => {
+              if (!nextVal) return;
+              if (allDay) {
+                setValue(`${nextVal.slice(0, 10)}T${timePart}`);
+              } else {
+                setValue(normalizeDateTime(nextVal));
+              }
+            }}
           />
-          <span>Lembrete ativo</span>
+          <QuickTimeChips
+            selectedDate={datePart}
+            selectedTime={timePart}
+            allDay={allDay}
+            onSelect={(selection) => {
+              setValue(selection.iso);
+              setAllDay(false);
+            }}
+          />
+        </div>
+
+        <label className="reminder-modal-option-row">
+          <span className="reminder-modal-allday-label">Dia inteiro</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={allDay}
+            aria-label="Dia inteiro"
+            className="reminder-switch"
+            onClick={() => setAllDay((prev) => !prev)}
+          >
+            <span className="reminder-switch-thumb" aria-hidden="true" />
+          </button>
         </label>
-        <DateTimePicker
-          weekStartsOn={0}
-          mode="datetime"
-          value={value}
-          onChange={(val) => setValue(val)}
-        />
-        <QuickTimeChips
-          selectedDate={value.slice(0, 10)}
-          selectedTime={value.slice(11, 16)}
-          onSelect={(sel) => setValue(sel.iso)}
-        />
-        <button
-          type="button"
-          className="gc-sub-action"
-          style={{ marginTop: 4 }}
-          onClick={() => {
-            setValue('');
-            setAllDay(false);
-          }}
-        >
-          Sem data e horário
-        </button>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+      </div>
+
+      <div className="modal-footer reminder-modal-footer">
+        {hadReminder && onRemove && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm reminder-modal-remove"
+            aria-label="Remover lembrete"
+            onClick={onRemove}
+          >
+            <Trash2 size={14} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
+            <span>Remover</span>
+          </button>
+        )}
+        <div className="reminder-modal-actions">
           <button
             type="button"
             className="btn btn-ghost btn-sm"
@@ -103,17 +156,13 @@ export function ReminderModal({
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            disabled={!enabled && !value}
+            disabled={!value}
             onClick={() => {
-              if (enabled && value) {
-                onSave(true, value, allDay);
-              } else if (!enabled) {
-                onSave(false, '', false);
-              }
+              onSave(true, `${datePart}T${timePart}`, allDay);
               onClose();
             }}
           >
-            {enabled ? 'Salvar' : 'Remover lembrete'}
+            Salvar
           </button>
         </div>
       </div>

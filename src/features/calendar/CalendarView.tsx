@@ -107,6 +107,10 @@ export function CalendarView() {
   const [mobileViewMenuOpen, setMobileViewMenuOpen] = useState(false);
   const [swipeDragX, setSwipeDragX] = useState(0);
   const [swipeAnim, setSwipeAnim] = useState<'next' | 'prev' | null>(null);
+  const [weekSwipeAnim, setWeekSwipeAnim] = useState<'next' | 'prev' | null>(null);
+  const [todayFade, setTodayFade] = useState(false);
+  const todayFadeTimerRef = useRef<number | null>(null);
+  const todayFadeRafRef = useRef<number | null>(null);
   const swipeTouchRef = useRef<{ x: number; y: number; locked: 'x' | 'y' | null } | null>(null);
   const { mounted: mobileViewMenuMounted, state: mobileViewMenuState } = usePresence(mobileViewMenuOpen, 150);
 
@@ -306,7 +310,29 @@ export function CalendarView() {
   useEffect(() => {
     return () => {
       weekDragCleanupRef.current?.();
+      if (todayFadeTimerRef.current !== null) window.clearTimeout(todayFadeTimerRef.current);
+      if (todayFadeRafRef.current !== null) window.cancelAnimationFrame(todayFadeRafRef.current);
     };
+  }, []);
+
+  const triggerTodayFade = useCallback(() => {
+    if (todayFadeTimerRef.current !== null) {
+      window.clearTimeout(todayFadeTimerRef.current);
+      todayFadeTimerRef.current = null;
+    }
+    if (todayFadeRafRef.current !== null) {
+      window.cancelAnimationFrame(todayFadeRafRef.current);
+      todayFadeRafRef.current = null;
+    }
+    setTodayFade(false);
+    todayFadeRafRef.current = window.requestAnimationFrame(() => {
+      todayFadeRafRef.current = null;
+      setTodayFade(true);
+      todayFadeTimerRef.current = window.setTimeout(() => {
+        todayFadeTimerRef.current = null;
+        setTodayFade(false);
+      }, 240);
+    });
   }, []);
 
   const handleWeekMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -365,7 +391,24 @@ export function CalendarView() {
   const navigatePeriod = useCallback(
     (dir: 'prev' | 'next' | 'today') => {
       if (dir === 'today') {
-        setSwipeAnim(null);
+        // Trigger animation for "today" - slide from current position to today
+        const isToday = toDateStr(cursor) === toDateStr(new Date());
+        if (view === 'agenda') {
+          triggerTodayFade();
+        } else if (!isToday) {
+          // Determine direction based on cursor vs today
+          const cursorTime = cursor.getTime();
+          const todayTime = new Date().getTime();
+          const animDir = cursorTime < todayTime ? 'next' : 'prev';
+          setSwipeAnim(animDir);
+          setWeekSwipeAnim(animDir);
+          setTimeout(() => {
+            setSwipeAnim(null);
+            setWeekSwipeAnim(null);
+          }, 220);
+        } else if (view === 'week') {
+          triggerTodayFade();
+        }
         setCursor(new Date());
         setSelectedMonthDate(toDateStr(new Date()));
         scrollToTodayImmediate();
@@ -375,6 +418,10 @@ export function CalendarView() {
         return;
       }
       setSwipeAnim(dir);
+      if (view === 'week') {
+        setWeekSwipeAnim(dir);
+        setTimeout(() => setWeekSwipeAnim(null), 220);
+      }
       const delta = dir === 'next' ? 1 : -1;
       setCursor((prev) => {
         const d = new Date(prev);
@@ -394,7 +441,7 @@ export function CalendarView() {
         return d;
       });
     },
-    [view, setCursor]
+    [view, setCursor, cursor, triggerTodayFade, scrollToTodayImmediate]
   );
 
   useEffect(() => {
@@ -450,6 +497,10 @@ export function CalendarView() {
     swipeTouchRef.current = null;
     setSwipeDragX(0);
   };
+
+  // Touch handlers removed from week view so native horizontal scrolling
+  // lets users drag between the 7 day columns on mobile instead of
+  // jumping to the previous/next week.
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -868,7 +919,7 @@ export function CalendarView() {
 
     return (
       <div
-        className="cal-week-clean-scroll"
+        className={`cal-week-clean-scroll ${weekSwipeAnim ? `cal-swipe-${weekSwipeAnim}` : todayFade ? 'cal-today-fade' : ''}`}
         ref={weekScrollRef}
         onMouseDown={handleWeekMouseDown}
         onDragStart={(e) => e.preventDefault()}
@@ -1021,7 +1072,7 @@ export function CalendarView() {
 
     return (
       <div className="clean-scroll" ref={agendaScrollRef} style={{ borderTop: '1px solid var(--border)' }}>
-        <div className="clean-narrow">
+        <div className={`clean-narrow ${todayFade ? 'cal-today-fade' : ''}`}>
           {daysWithEntries.length === 0 ? (
             <div style={{ padding: '40px 8px', textAlign: 'center', color: 'var(--muted)' }}>
               Nenhum compromisso neste mês.

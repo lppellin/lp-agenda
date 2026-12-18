@@ -899,7 +899,7 @@ export function MobileCreateSheet({
     <ConfirmDialog
       open={pendingDeleteComment !== null}
       title="Excluir comentário?"
-      description="Tem certeza que deseja excluir este comentário? Você ainda poderá desfazer logo depois."
+      itemName="este comentário"
       confirmLabel="Excluir comentário"
       onConfirm={confirmDeleteComment}
       onClose={() => setPendingDeleteComment(null)}

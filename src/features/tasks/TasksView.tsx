@@ -14,7 +14,7 @@ import {
   X
 } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
-import { useWorkspace } from '../../context/WorkspaceContext';
+import { sortTaskItems, TASK_SORT_OPTIONS, useWorkspace, type TaskSortMode } from '../../context/WorkspaceContext';
 import { SimpleListModal } from '../../components/modals/SimpleListModal';
 import { ConfirmDialog } from '../../components/modals/ConfirmDialog';
 import { AgendaItemCard } from '../../components/ui/AgendaItemCard';
@@ -26,7 +26,6 @@ import { QuickActionsSheet } from '../../components/modals/QuickActionsSheet';
 import { buildTaskActions } from '../../components/modals/QuickActionsSheet';
 import {
   formatReminderShort,
-  getReminderSortTimestamp,
   getReminderStatus,
   offsetDateStr,
   toDateStr
@@ -39,13 +38,9 @@ const GROUP_BY_OPTIONS = [
   { value: 'none', label: 'Agrupar: Nenhum' }
 ];
 
-const SORT_BY_OPTIONS = [
-  { value: 'default', label: 'Ordenar: Padrão' },
-  { value: 'starred', label: 'Favoritas primeiro' },
-  { value: 'newest', label: 'Mais recentes' },
-  { value: 'oldest', label: 'Mais antigas' },
-  { value: 'title', label: 'Título (A–Z)' }
-];
+const SORT_BY_OPTIONS = TASK_SORT_OPTIONS.map((opt) =>
+  opt.value === 'default' ? { value: opt.value, label: 'Ordenar: Padrão' } : opt
+);
 
 interface DateGroup {
   id: string;
@@ -73,7 +68,7 @@ export function TasksView() {
   } = useWorkspace();
 
   const activeFilter = listId || 'all';
-  const [sortBy, setSortBy] = useState<'default' | 'newest' | 'oldest' | 'title' | 'starred'>('default');
+  const [sortBy, setSortBy] = useState<TaskSortMode>('default');
   const [groupBy, setGroupBy] = useState<'date' | 'list' | 'none'>('list');
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({ nodate: false });
   const [editListOpen, setEditListOpen] = useState(false);
@@ -141,8 +136,7 @@ export function TasksView() {
   };
 
   const filtered = useMemo(() => {
-    return items
-      .filter((i) => {
+    const list = items.filter((i) => {
         if (activeFilter === 'today')
           return !i.completed && i.reminderEnabled && i.reminderAt && i.reminderAt.slice(0, 10) <= todayStr;
         if (activeFilter === 'scheduled') return !i.completed && i.reminderEnabled && i.reminderAt;
@@ -151,27 +145,8 @@ export function TasksView() {
         if (activeFilter === 'projects') return !i.completed && i.isProject;
         if (activeFilter === 'completed') return i.completed;
         return !i.completed && i.listId === activeFilter;
-      })
-      .sort((a, b) => {
-        if (sortBy === 'newest') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-        if (sortBy === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-        if (sortBy === 'title') return a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' });
-        if (sortBy === 'starred') {
-          if (a.starred !== b.starred) return a.starred ? -1 : 1;
-          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-        }
-        const statusRank = (s: ReturnType<typeof getReminderStatus>) =>
-          s === 'overdue' ? 0 : s === 'past-time' ? 1 : 2;
-        const ao = statusRank(getReminderStatus(a));
-        const bo = statusRank(getReminderStatus(b));
-        if (ao !== bo) return ao - bo;
-        if (a.reminderEnabled && a.reminderAt && b.reminderEnabled && b.reminderAt) {
-          return getReminderSortTimestamp(a) - getReminderSortTimestamp(b);
-        }
-        if (a.reminderEnabled && a.reminderAt) return -1;
-        if (b.reminderEnabled && b.reminderAt) return 1;
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
+    return sortTaskItems(list, sortBy);
   }, [items, activeFilter, todayStr, sortBy]);
 
   const groups: DateGroup[] = useMemo(() => {
@@ -465,7 +440,7 @@ export function TasksView() {
               size="sm"
               ariaLabel="Ordenar tarefas"
               value={sortBy}
-              onChange={(val) => setSortBy(val as typeof sortBy)}
+              onChange={(val) => setSortBy(val as TaskSortMode)}
               options={SORT_BY_OPTIONS}
             />
           </div>
@@ -505,7 +480,7 @@ export function TasksView() {
           size="sm"
           ariaLabel="Ordenar tarefas"
           value={sortBy}
-          onChange={(val) => setSortBy(val as typeof sortBy)}
+          onChange={(val) => setSortBy(val as TaskSortMode)}
           options={SORT_BY_OPTIONS}
         />
       </div>

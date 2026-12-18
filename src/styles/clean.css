@@ -4490,6 +4490,8 @@
 }
 
 .right-today-head {
+  position: relative;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4533,6 +4535,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   padding: 12px 14px 16px;
 }
@@ -4558,8 +4561,10 @@
 .right-today-drawer-inner {
   display: flex;
   flex-direction: column;
+  flex: 1;
   height: 100%;
   min-height: 0;
+  overflow: hidden;
   background: var(--bg);
 }
 

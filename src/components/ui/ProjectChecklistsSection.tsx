@@ -338,8 +338,8 @@ export function ProjectChecklistsSection({
   const [hideCompletedByChecklist, setHideCompletedByChecklist] = useState<Record<string, boolean>>({});
   const [collapsedChecklists, setCollapsedChecklists] = useState<Record<string, boolean>>({});
 
-  // Default hideDone to false so completed items stay visible by default
-  const getHideDone = (clId: string) => hideCompletedByChecklist[clId] ?? false;
+  // Default hideDone to true so completed items start hidden when opening the modal
+  const getHideDone = (clId: string) => hideCompletedByChecklist[clId] ?? true;
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingItemText, setEditingItemText] = useState('');
   const [editingChecklistId, setEditingChecklistId] = useState<string | null>(null);
@@ -808,7 +808,7 @@ export function ProjectChecklistsSection({
                       )}
 
                       <span className="gc-cl-card-cnt tabular">
-                        {done}/{total} ({pct}%)
+                        {done}/{total}
                       </span>
 
                       <div className="gc-cl-sort-wrap">

@@ -22,7 +22,7 @@ import {
   resetDemoLocal,
   writeLocal
 } from '../services/api';
-import { isOverdue, uid } from '../utils/dates';
+import { getReminderSortTimestamp, getReminderStatus, isOverdue, uid } from '../utils/dates';
 import { addDaysToDateStr, diffDaysBetween, resolveTaskCompletion } from '../utils/recurrence';
 import { syncBrazilHolidaysFromGoogle } from '../utils/brazilHolidays';
 import { installGlobalTextUndoRedo } from '../utils/textHistory';
@@ -38,6 +38,51 @@ const MAX_HISTORY = 35;
 
 export type CalendarLayerId = 'events' | 'reminders' | 'projects' | 'holidays';
 export type CalViewMode = 'month' | 'week' | 'day' | 'agenda';
+
+export type TaskSortMode = 'default' | 'starred' | 'newest' | 'oldest' | 'title';
+
+export const TASK_SORT_OPTIONS: { value: TaskSortMode; label: string }[] = [
+  { value: 'default', label: 'Padrão' },
+  { value: 'starred', label: 'Favoritas primeiro' },
+  { value: 'newest', label: 'Mais recentes' },
+  { value: 'oldest', label: 'Mais antigas' },
+  { value: 'title', label: 'Título (A–Z)' }
+];
+
+const VALID_TASK_SORT_MODES = new Set<TaskSortMode>(['default', 'starred', 'newest', 'oldest', 'title']);
+
+function readTaskSortBy(): TaskSortMode {
+  try {
+    const saved = localStorage.getItem('lp_agenda_right_panel_sort_v1') as TaskSortMode | null;
+    if (saved && VALID_TASK_SORT_MODES.has(saved)) return saved;
+  } catch {
+    // ignore
+  }
+  return 'default';
+}
+
+export function sortTaskItems(items: TaskItem[], sortBy: TaskSortMode): TaskItem[] {
+  return [...items].sort((a, b) => {
+    if (sortBy === 'newest') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    if (sortBy === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    if (sortBy === 'title') return a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' });
+    if (sortBy === 'starred') {
+      if (a.starred !== b.starred) return a.starred ? -1 : 1;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    }
+    const statusRank = (s: ReturnType<typeof getReminderStatus>) =>
+      s === 'overdue' ? 0 : s === 'past-time' ? 1 : 2;
+    const ao = statusRank(getReminderStatus(a));
+    const bo = statusRank(getReminderStatus(b));
+    if (ao !== bo) return ao - bo;
+    if (a.reminderEnabled && a.reminderAt && b.reminderEnabled && b.reminderAt) {
+      return getReminderSortTimestamp(a) - getReminderSortTimestamp(b);
+    }
+    if (a.reminderEnabled && a.reminderAt) return -1;
+    if (b.reminderEnabled && b.reminderAt) return 1;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+}
 
 export interface RightPanelConfig {
   allTasks: boolean;
@@ -204,6 +249,8 @@ interface WorkspaceContextValue {
   setRightPanelOpen: (open: boolean) => void;
   rightPanelConfig: RightPanelConfig;
   setRightPanelConfig: React.Dispatch<React.SetStateAction<RightPanelConfig>>;
+  rightPanelSortBy: TaskSortMode;
+  setRightPanelSortBy: (mode: TaskSortMode) => void;
   mobileDrawerOpen: boolean;
   setMobileDrawerOpen: (open: boolean) => void;
   mobileRightDrawerOpen: boolean;
@@ -391,6 +438,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }
       return next;
     });
+  }, []);
+  const [rightPanelSortBy, setRightPanelSortByState] = useState<TaskSortMode>(readTaskSortBy);
+  const setRightPanelSortBy = useCallback((mode: TaskSortMode) => {
+    setRightPanelSortByState(mode);
+    try {
+      localStorage.setItem('lp_agenda_right_panel_sort_v1', mode);
+    } catch {
+      // ignore
+    }
   }, []);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [mobileRightDrawerOpen, setMobileRightDrawerOpen] = useState(false);
@@ -2104,6 +2160,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setRightPanelOpen,
       rightPanelConfig,
       setRightPanelConfig,
+      rightPanelSortBy,
+      setRightPanelSortBy,
       mobileDrawerOpen,
       setMobileDrawerOpen,
       mobileRightDrawerOpen,
@@ -2165,7 +2223,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       clearNotificationHistory
     }),
     [
-      loading, refreshing, refreshWorkspace, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, showCalendarProjects, setShowCalendarProjects, calendarLayers, updateCalendarLayer, typeColors, setTypeColor, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, setRightPanelOpen, rightPanelConfig, setRightPanelConfig, mobileDrawerOpen, mobileRightDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen, syncModalOpen,
+      loading, refreshing, refreshWorkspace, isDemoMode, backendMode, resetDemoData, snapshot, theme, toggleTheme, weekStartsOn, setWeekStartsOn, calendarView, setCalendarView, calendarCursor, showBrazilHolidays, setShowBrazilHolidays, holidaysVersion, showCalendarEvents, setShowCalendarEvents, showCalendarReminders, setShowCalendarReminders, showCalendarProjects, setShowCalendarProjects, calendarLayers, updateCalendarLayer, typeColors, setTypeColor, leftSidebarOpen, setLeftSidebarOpen, rightPanelOpen, setRightPanelOpen, rightPanelConfig, setRightPanelConfig, rightPanelSortBy, setRightPanelSortBy, mobileDrawerOpen, mobileRightDrawerOpen, searchOpen, pwaModalOpen, pushModalOpen, importModalOpen, syncModalOpen,
       editingItemId, newItemDefaults, openItemModal, openNewItemModal, closeItemModal,
       editingEventId, editingEventOccurrenceDate, newEventDate, openEventModal, openNewEventModal, closeEventModal,
       saveItem, deleteItem, toggleItemCompleted, toggleChecklistItemCompleted, toggleItemStarred, toggleEventStarred, moveItemToColumn, reorderKanbanColumnItems, saveEvent, saveRecurringEvent, importEvents, deleteEvent, deleteRecurringEvent,

@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
+  ArrowUpDown,
+  Check,
   Inbox,
   PanelRightClose,
   PanelRightOpen,
@@ -8,14 +10,14 @@ import {
   X
 } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
-import { useWorkspace } from '../../context/WorkspaceContext';
+import { sortTaskItems, TASK_SORT_OPTIONS, useWorkspace, type TaskSortMode } from '../../context/WorkspaceContext';
 import { ModalDialog } from '../modals/ModalDialog';
 import { AgendaItemCard } from '../ui/AgendaItemCard';
 import {
   formatReminderShort,
-  getReminderSortTimestamp,
   getReminderStatus
 } from '../../utils/dates';
+import { usePresence } from '../../utils/usePresence';
 
 const EDGE_SWIPE_ZONE_PX = 32;
 const SWIPE_OPEN_THRESHOLD_PX = 42;
@@ -27,21 +29,6 @@ interface PanelSection {
   dotColor?: string;
   route: string;
   items: TaskItem[];
-}
-
-function sortTasksForPanel(items: TaskItem[]): TaskItem[] {
-  const rank = (s: ReturnType<typeof getReminderStatus>) =>
-    s === 'overdue' ? 0 : s === 'past-time' ? 1 : 2;
-  return [...items].sort((a, b) => {
-    const ar = rank(getReminderStatus(a));
-    const br = rank(getReminderStatus(b));
-    if (ar !== br) return ar - br;
-    if (a.starred !== b.starred) return a.starred ? -1 : 1;
-    const at = getReminderSortTimestamp(a);
-    const bt = getReminderSortTimestamp(b);
-    if (at !== bt) return at - bt;
-    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-  });
 }
 
 function sortKanbanItemsForPanel(items: TaskItem[]): TaskItem[] {
@@ -56,7 +43,8 @@ function buildPanelSections(
   items: TaskItem[],
   lists: ReturnType<typeof useWorkspace>['lists'],
   kanbanColumns: ReturnType<typeof useWorkspace>['kanbanColumns'],
-  config: ReturnType<typeof useWorkspace>['rightPanelConfig']
+  config: ReturnType<typeof useWorkspace>['rightPanelConfig'],
+  taskSortBy: TaskSortMode
 ): PanelSection[] {
   const sections: PanelSection[] = [];
 
@@ -65,7 +53,7 @@ function buildPanelSections(
       id: 'tasks:all',
       title: 'Tarefas',
       route: '/tarefas',
-      items: sortTasksForPanel(items.filter((i) => !i.completed))
+      items: sortTaskItems(items.filter((i) => !i.completed), taskSortBy)
     });
   } else if (config.listIds.length > 0) {
     const selected = new Set(config.listIds);
@@ -75,7 +63,7 @@ function buildPanelSections(
         id: `list:${list.id}`,
         title: list.name,
         route: `/tarefas/${encodeURIComponent(list.id)}`,
-        items: sortTasksForPanel(items.filter((i) => !i.completed && i.listId === list.id))
+        items: sortTaskItems(items.filter((i) => !i.completed && i.listId === list.id), taskSortBy)
       });
     }
   }
@@ -97,6 +85,94 @@ function buildPanelSections(
   return sections;
 }
 
+function PanelSortButton({
+  sortBy,
+  onSelect
+}: {
+  sortBy: TaskSortMode;
+  onSelect: (mode: TaskSortMode) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const { mounted, state } = usePresence(open, 150);
+
+  useEffect(() => {
+    if (!open) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  const currentLabel = TASK_SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? 'Padrão';
+
+  return (
+    <div ref={wrapRef} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+      <button
+        type="button"
+        className={`clean-icon-btn ${open ? 'active' : ''}`}
+        aria-label={`Ordenar tarefas do painel (${currentLabel})`}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        title={`Ordenar: ${currentLabel}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+      >
+        <ArrowUpDown size={14} aria-hidden="true" />
+      </button>
+
+      {mounted && (
+        <div
+          className="ui-popover kanban-sort-menu"
+          data-state={state}
+          role="menu"
+          aria-label="Ordenação das tarefas do painel"
+          style={{ right: 0, left: 'auto', top: 'calc(100% + 4px)', minWidth: 180 }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="tracking-config-title">Ordenar tarefas</div>
+          {TASK_SORT_OPTIONS.map((opt) => {
+            const selected = sortBy === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={selected}
+                className={`ui-select-option ${selected ? 'selected' : ''}`}
+                onClick={() => {
+                  onSelect(opt.value);
+                  setOpen(false);
+                }}
+              >
+                <span>{opt.label}</span>
+                {selected && (
+                  <Check size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" className="ui-select-check" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function RightSidePanelContent({
   sections,
   onClose,
@@ -109,6 +185,8 @@ function RightSidePanelContent({
   const {
     lists,
     rightPanelConfig,
+    rightPanelSortBy,
+    setRightPanelSortBy,
     openItemModal,
     openNewItemModal,
     toggleItemCompleted,
@@ -158,15 +236,18 @@ function RightSidePanelContent({
           </div>
         </div>
 
-        <button
-          type="button"
-          className="clean-icon-btn"
-          aria-label={isMobile ? 'Fechar painel direito' : 'Recolher painel direito (Ctrl+K)'}
-          title={isMobile ? 'Fechar painel' : 'Recolher painel (Ctrl+K)'}
-          onClick={onClose}
-        >
-          {isMobile ? <X size={16} aria-hidden="true" /> : <PanelRightClose size={15} aria-hidden="true" />}
-        </button>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+          <PanelSortButton sortBy={rightPanelSortBy} onSelect={setRightPanelSortBy} />
+          <button
+            type="button"
+            className="clean-icon-btn"
+            aria-label={isMobile ? 'Fechar painel direito' : 'Recolher painel direito (Ctrl+K)'}
+            title={isMobile ? 'Fechar painel' : 'Recolher painel (Ctrl+K)'}
+            onClick={onClose}
+          >
+            {isMobile ? <X size={16} aria-hidden="true" /> : <PanelRightClose size={15} aria-hidden="true" />}
+          </button>
+        </div>
       </div>
 
       <div className="right-today-scroll">
@@ -267,6 +348,7 @@ export function RightSidePanel() {
     rightPanelOpen,
     setRightPanelOpen,
     rightPanelConfig,
+    rightPanelSortBy,
     mobileRightDrawerOpen,
     setMobileRightDrawerOpen
   } = useWorkspace();
@@ -277,8 +359,8 @@ export function RightSidePanel() {
   }, [pathname, setMobileRightDrawerOpen]);
 
   const sections = useMemo(
-    () => buildPanelSections(items, lists, kanbanColumns, rightPanelConfig),
-    [items, lists, kanbanColumns, rightPanelConfig]
+    () => buildPanelSections(items, lists, kanbanColumns, rightPanelConfig, rightPanelSortBy),
+    [items, lists, kanbanColumns, rightPanelConfig, rightPanelSortBy]
   );
 
   // Mobile right-edge swipe to open drawer
